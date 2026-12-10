@@ -23,7 +23,7 @@ export async function proxy(request: NextRequest) {
   // API routes (used by the mobile app via Bearer tokens, not the session
   // cookie) do their own auth check per the Next.js data-security guidance —
   // a redirect response makes no sense for a JSON API anyway.
-  if (pathname === "/" || pathname.startsWith("/api") || PUBLIC_PATHS.some((path) => pathname.startsWith(path))) {
+  if (pathname === "/" || pathname === "/privacy" || pathname.startsWith("/api") || PUBLIC_PATHS.some((path) => pathname.startsWith(path))) {
     return NextResponse.next();
   }
 
