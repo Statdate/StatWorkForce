@@ -72,7 +72,7 @@ export default function Home() {
         <div className="mt-5 flex flex-wrap gap-6 text-teal-800 font-semibold"><a href="tel:+16612353941">(661) 235-3941</a><a href="mailto:support@statworkforce.com">support@statworkforce.com</a></div>
         <p className="mt-4 text-sm text-slate-600">Southern California. Please do not send medical records, identification documents, patient information or other sensitive records by email. Your email will be used to respond to your inquiry.</p>
       </section>
-      <footer className="bg-[#102940] text-slate-300"><div className={shell + " flex flex-wrap items-center justify-between gap-4 py-8 text-sm"}><p>© {new Date().getFullYear()} Stat Workforce</p><Link href="/login" className="underline">Stat Workforce Systems login</Link><p>Staffing services in development.</p></div></footer>
+      <footer className="bg-[#102940] text-slate-300"><div className={shell + " flex flex-wrap items-center justify-between gap-4 py-8 text-sm"}><p>© {new Date().getFullYear()} Stat Workforce</p><Link href="/login" className="underline">Stat Workforce Systems login</Link><Link href="/privacy" className="underline">Privacy Policy</Link><p>Staffing services in development.</p></div></footer>
     </main>
   );
 }
