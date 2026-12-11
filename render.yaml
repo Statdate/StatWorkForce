@@ -22,6 +22,8 @@ services:
         sync: false
       - key: SESSION_SECRET
         sync: false
+      - key: AGENCY_ADMIN_EMAIL
+        value: anthony@statworkforce.com
       # Shared secret for the GitHub Actions daily cron
       # (.github/workflows/credential-sweep.yml) — must match the repo's
       # CRON_SECRET Actions secret. Generate with: openssl rand -base64 32

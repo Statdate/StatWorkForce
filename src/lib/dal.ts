@@ -69,12 +69,24 @@ export const getCurrentUser = cache(async () => {
 
 export type CurrentUser = Awaited<ReturnType<typeof getCurrentUser>>;
 
+export function isAgencyAdmin(user: CurrentUser) {
+  const configuredEmail = process.env.AGENCY_ADMIN_EMAIL?.trim().toLowerCase();
+  return Boolean(configuredEmail && user.email?.trim().toLowerCase() === configuredEmail && user.accountType === "ADMIN");
+}
+
 /** Redirects away if the current user's accountType isn't one of `allowed`. */
 export async function requireRole(...allowed: AccountType[]) {
   const user = await getCurrentUser();
   if (!allowed.includes(user.accountType)) {
     redirect("/unauthorized");
   }
+  return user;
+}
+
+/** Restrict agency-wide records to the configured founder account. */
+export async function requireAgencyAdmin() {
+  const user = await requireRole("ADMIN");
+  if (!isAgencyAdmin(user)) redirect("/unauthorized");
   return user;
 }
 

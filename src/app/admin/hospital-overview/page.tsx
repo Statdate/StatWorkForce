@@ -1,6 +1,6 @@
 import { AdminNav } from "../admin-nav";
 import { getOrgOverview } from "@/lib/data/admin";
-import { getCurrentUser } from "@/lib/dal";
+import { getCurrentUser, isAgencyAdmin } from "@/lib/dal";
 import { DashboardShell } from "@/components/dashboard-shell";
 
 export default async function AdminPage() {
@@ -10,7 +10,7 @@ export default async function AdminPage() {
   ]);
 
   return (
-    <DashboardShell roleLabel="Admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin/hospital-overview" />}>
+    <DashboardShell roleLabel="Admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin/hospital-overview" hasAgencyAccess={isAgencyAdmin(user)} />}>
       <h1 className="text-2xl font-semibold text-slate-900">{hospital.name}</h1>
       <p className="mt-1 text-sm text-slate-500">Org-wide overview across all units.</p>
 
