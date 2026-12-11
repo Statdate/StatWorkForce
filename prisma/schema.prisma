@@ -120,8 +120,9 @@ model Hospital {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  units Unit[]
-  users User[]
+  units         Unit[]
+  users         User[]
+  staffingNeeds StaffingNeed[]
 }
 
 model Unit {
@@ -496,4 +497,29 @@ model StaffingInquiry {
   createdAt DateTime    @default(now())
 
   @@index([createdAt])
+}
+
+model StaffingNeed {
+  id          String         @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  facilityKey String
+  specialty   String
+  startTime   DateTime
+  endTime     DateTime
+  slots       StaffingSlot[]
+
+  @@index([hospitalId, startTime])
+}
+
+model StaffingSlot {
+  id        String       @id @default(cuid())
+  needId    String
+  need      StaffingNeed @relation(fields: [needId], references: [id], onDelete: Cascade)
+  position  Int
+  nurseKey  String?
+
+  @@unique([needId, position])
+  @@unique([needId, nurseKey])
+  @@index([nurseKey])
 }

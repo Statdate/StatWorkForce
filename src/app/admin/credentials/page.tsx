@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AdminNav } from "../admin-nav";
 import { getCurrentUser } from "@/lib/dal";
 import { getHospitalCredentials } from "@/lib/data/admin";
 import { ensureCredentialExpiryNotifications } from "@/lib/data/notifications";
@@ -19,20 +19,8 @@ export default async function AdminCredentialsPage() {
     unitNames: credential.user.unitMemberships.map((m) => m.unit.name),
   }));
 
-  const nav = (
-    <div className="flex flex-wrap gap-2 print:hidden">
-      <Link
-        href="/admin"
-        className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600 hover:bg-slate-200"
-      >
-        Overview
-      </Link>
-      <span className="rounded-full bg-slate-900 px-3 py-1 text-sm text-white">Credentials</span>
-    </div>
-  );
-
   return (
-    <DashboardShell roleLabel="Admin" userName={`${user.firstName} ${user.lastName}`} nav={nav}>
+    <DashboardShell roleLabel="Admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin/credentials" />}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Worker credentials — all units</h1>
