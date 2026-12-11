@@ -672,3 +672,15 @@ against how the app actually queries data or routes pages).
 ### Public staffing site imagery
 
 The homepage uses [A Doctor and Nurses having Conversation by RDNE Stock project](https://www.pexels.com/photo/a-doctor-and-nurses-having-conversation-6129159/) under the [Pexels license](https://www.pexels.com/license/). The photo illustrates a hospital setting.
+
+### Admin password recovery
+
+An operator with access to the hosting environment can enable a one-time reset
+for a unique, active admin badge. Generate a random 32-byte code in hex and
+set `ADMIN_RESET_GRANT` to the badge number, current Unix time in milliseconds,
+and the SHA-256 hex digest of the code, separated by colons. Share the original
+code privately with the intended account holder. Keep it out of URLs, logs,
+and source control. The account holder enters it at `/login/reset-admin` and
+chooses their own password. The grant expires after two hours or on successful
+use. Remove the environment variable after recovery. Resetting signs the
+account holder in and invalidates that admin's earlier web and mobile sessions.

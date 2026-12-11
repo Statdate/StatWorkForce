@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
 
   const { user } = result;
-  const token = await createMobileToken(user.id, user.accountType);
+  const token = await createMobileToken(user.id, user.accountType, user.passwordChangedAt);
 
   return corsJson({
     token,

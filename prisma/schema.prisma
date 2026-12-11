@@ -163,6 +163,7 @@ model User {
   accountType  AccountType
   badgeNumber  String
   passwordHash String
+  passwordChangedAt DateTime?
   firstName    String
   lastName     String
   email        String?     @unique

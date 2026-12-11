@@ -26,7 +26,7 @@ export async function login(_state: LoginFormState, formData: FormData): Promise
     return { message: "Invalid badge number or password." };
   }
 
-  await createSession(result.user.id, result.user.accountType);
+  await createSession(result.user.id, result.user.accountType, result.user.passwordChangedAt);
   redirect(dashboardPathFor(result.user.accountType));
 }
 

@@ -69,6 +69,10 @@ export async function authenticateUser(badgeNumber: string, password: string): P
   return { ok: true, user };
 }
 
+export function clearLoginAttempts(badgeNumber: string) {
+  loginAttempts.delete(attemptKey(badgeNumber));
+}
+
 export function dashboardPathFor(accountType: "ADMIN" | "MANAGER" | "WORKER") {
   switch (accountType) {
     case "ADMIN":

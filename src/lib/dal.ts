@@ -22,7 +22,7 @@ export const verifySession = cache(async () => {
     redirect("/login");
   }
 
-  return { userId: session.userId, accountType: session.accountType };
+  return session;
 });
 
 const CURRENT_USER_SELECT = {
@@ -36,6 +36,7 @@ const CURRENT_USER_SELECT = {
   title: true,
   shiftPattern: true,
   isActive: true,
+  passwordChangedAt: true,
   hospital: { select: { name: true } },
   jobType: { select: { id: true, name: true } },
   unitMemberships: {
@@ -59,7 +60,7 @@ export const getCurrentUser = cache(async () => {
     select: CURRENT_USER_SELECT,
   });
 
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || user.passwordChangedAt?.toISOString() !== session.passwordChangedAt) {
     redirect("/login");
   }
 
@@ -98,6 +99,6 @@ export const getApiUser = cache(async () => {
     select: CURRENT_USER_SELECT,
   });
 
-  if (!user || !user.isActive) return null;
+  if (!user || !user.isActive || user.passwordChangedAt?.toISOString() !== session.passwordChangedAt) return null;
   return user;
 });
