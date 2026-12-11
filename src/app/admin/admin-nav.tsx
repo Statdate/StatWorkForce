@@ -2,12 +2,14 @@ import Link from "next/link";
 
 const screens = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/action-center", label: "Action Center" },
+  { href: "/admin/hospitals", label: "Hospital CRM" },
   { href: "/admin/hospital-overview", label: "Workforce units" },
   { href: "/admin/credentials", label: "Legacy credentials" },
 ] as const;
 
 export function AdminNav({ current, hasAgencyAccess = false }: { current: string; hasAgencyAccess?: boolean }) {
-  const links = hasAgencyAccess ? [...screens.slice(0, 2), { href: "/admin/inquiries", label: "Website inquiries" }, screens[2]] : screens;
+  const links = hasAgencyAccess ? [...screens.slice(0, 3), { href: "/admin/inquiries", label: "Website inquiries" }, ...screens.slice(3)] : [screens[0], ...screens.slice(3)];
   return (
     <nav aria-label="Admin navigation" className="flex flex-wrap gap-2 print:hidden">
       {links.map(({ href, label }) => (

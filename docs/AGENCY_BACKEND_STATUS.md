@@ -8,12 +8,14 @@ Updated: December 11, 2026
 - `/admin/inquiries` requires the existing `ADMIN` account type plus an email match to `AGENCY_ADMIN_EMAIL`; it lists public website inquiries with type filters and pagination.
 - `/contact/inbox` redirects to the authenticated admin inquiry page. The previous shared-key cookie gate and hardcoded key digest were removed.
 - The old staffing-board records and workforce scheduling tables were not deleted or migrated. The workforce product remains separate from agency records.
+- An additive hospital CRM is now in the review branch: real facility/contact records, vendor and insurance requirements, payment terms, internal notes, status tracking, follow-up dates, and recoverable archiving. It contains no sample hospitals.
+- An Action Center is now in the review branch for due/overdue hospital follow-ups and public nurse/hospital inquiry review.
 
 ## Not ready for production agency operations
 
 The current identity system is the legacy workforce system: badge-number login and `ADMIN` / `MANAGER` / `WORKER` roles. It does not yet provide the requested isolated email-based administrator, hospital, and employee accounts. There is no agency tenant model, account invitation/reset workflow, mandatory admin MFA, or hospital/employee authorization boundary.
 
-This change does not implement email-based agency accounts, hospital or employee portals, mandatory administrator MFA, password-reset workflows, employee personnel files, occupational-health separation, hospital CRM records, staffing requests, assignments, contracts, timesheets, payroll, billing, email notifications, or audit logs. Do not collect new sensitive employee documents through this application. The existing workforce credential feature remains separate and has not been validated as agency document storage.
+The hospital CRM is administrator-only and does not provide hospital user accounts. This change does not implement separate email-based agency accounts, hospital or employee portals, mandatory administrator MFA, password-reset workflows, employee profiles or personnel files, occupational-health separation, staffing requests, assignments, contracts, timesheets, payroll, billing, email notifications, or audit logs. Do not collect new sensitive employee documents through this application. The existing workforce credential feature remains separate and has not been validated as agency document storage.
 
 Render is configured with `AGENCY_ADMIN_EMAIL=anthony@statworkforce.com`. If the existing admin account has a different or missing email, access fails closed and the account record must be corrected through a controlled process. This environment-variable check does not provide MFA or replace the planned independent agency identity system.
 

@@ -1,0 +1,94 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireAgencyAdmin } from "@/lib/dal";
+import { prisma } from "@/lib/prisma";
+
+const optionalText = (max: number) => z.string().trim().max(max).transform((value) => value || null);
+const optionalEmail = z.union([z.email(), z.literal("")]).transform((value) => value.toLowerCase() || null);
+const statuses = ["PROSPECT", "INQUIRY_RECEIVED", "CONTACTED", "FOLLOW_UP_REQUIRED", "VENDOR_ONBOARDING", "CONTRACT_PENDING", "APPROVED", "ACTIVE_CLIENT", "INACTIVE"] as const;
+
+const newHospitalSchema = z.object({
+  facilityName: z.string().trim().min(2).max(160),
+  healthSystem: optionalText(160),
+  website: z.union([z.url(), z.literal("")]).transform((value) => value || null),
+  address: optionalText(240),
+  city: optionalText(100),
+  state: z.string().trim().length(2).transform((value) => value.toUpperCase()),
+  primaryContactName: optionalText(120),
+  primaryContactTitle: optionalText(120),
+  primaryContactEmail: optionalEmail,
+  primaryContactPhone: optionalText(40),
+  staffingContactName: optionalText(120),
+  staffingContactEmail: optionalEmail,
+  staffingContactPhone: optionalText(40),
+  procurementContactName: optionalText(120),
+  procurementContactEmail: optionalEmail,
+  hrContactName: optionalText(120),
+  hrContactEmail: optionalEmail,
+  vendorManagementSystem: optionalText(160),
+  vendorRequirements: optionalText(4000),
+  insuranceRequirements: optionalText(2000),
+  paymentTerms: optionalText(1000),
+  internalNotes: optionalText(4000),
+  followUpAt: z.union([z.iso.date(), z.literal("")]).transform((value) => value ? new Date(`${value}T00:00:00.000Z`) : null),
+});
+
+function parseForm<T extends z.ZodType>(schema: T, formData: FormData) {
+  return schema.safeParse(Object.fromEntries(formData));
+}
+
+export async function createAgencyHospital(formData: FormData) {
+  await requireAgencyAdmin();
+  const fields = parseForm(newHospitalSchema, formData);
+  if (!fields.success) redirect("/admin/hospitals?result=invalid");
+
+  await prisma.agencyHospital.create({ data: fields.data });
+  revalidatePath("/admin");
+  revalidatePath("/admin/hospitals");
+  revalidatePath("/admin/action-center");
+  redirect("/admin/hospitals?result=created");
+}
+
+const updateHospitalSchema = z.object({
+  hospitalId: z.string().cuid(),
+  status: z.enum(statuses),
+  followUpAt: z.union([z.iso.date(), z.literal("")]).transform((value) => value ? new Date(`${value}T00:00:00.000Z`) : null),
+});
+
+export async function updateAgencyHospital(formData: FormData) {
+  await requireAgencyAdmin();
+  const fields = parseForm(updateHospitalSchema, formData);
+  if (!fields.success) redirect("/admin/hospitals?result=invalid");
+
+  const { hospitalId, ...data } = fields.data;
+  const { count } = await prisma.agencyHospital.updateMany({
+    where: { id: hospitalId, archivedAt: null },
+    data,
+  });
+  if (!count) redirect("/admin/hospitals?result=not-found");
+  revalidatePath("/admin");
+  revalidatePath("/admin/hospitals");
+  revalidatePath("/admin/action-center");
+  redirect("/admin/hospitals?result=updated");
+}
+
+const archiveSchema = z.object({ hospitalId: z.string().cuid() });
+
+export async function archiveAgencyHospital(formData: FormData) {
+  await requireAgencyAdmin();
+  const fields = parseForm(archiveSchema, formData);
+  if (!fields.success) redirect("/admin/hospitals?result=invalid");
+
+  const { count } = await prisma.agencyHospital.updateMany({
+    where: { id: fields.data.hospitalId, archivedAt: null },
+    data: { archivedAt: new Date() },
+  });
+  if (!count) redirect("/admin/hospitals?result=not-found");
+  revalidatePath("/admin");
+  revalidatePath("/admin/hospitals");
+  revalidatePath("/admin/action-center");
+  redirect("/admin/hospitals?result=archived");
+}

@@ -487,6 +487,18 @@ enum InquiryType {
   GENERAL
 }
 
+enum AgencyHospitalStatus {
+  PROSPECT
+  INQUIRY_RECEIVED
+  CONTACTED
+  FOLLOW_UP_REQUIRED
+  VENDOR_ONBOARDING
+  CONTRACT_PENDING
+  APPROVED
+  ACTIVE_CLIENT
+  INACTIVE
+}
+
 model StaffingInquiry {
   id        String      @id @default(cuid())
   type      InquiryType
@@ -497,6 +509,42 @@ model StaffingInquiry {
   createdAt DateTime    @default(now())
 
   @@index([createdAt])
+}
+
+// Agency CRM records are kept separate from the legacy hospital scheduling
+// tenant above. Access is restricted to the configured agency administrator.
+model AgencyHospital {
+  id                      String               @id @default(cuid())
+  facilityName            String
+  healthSystem            String?
+  website                 String?
+  address                 String?
+  city                    String?
+  state                   String               @default("CA")
+  primaryContactName      String?
+  primaryContactTitle     String?
+  primaryContactEmail     String?
+  primaryContactPhone     String?
+  staffingContactName     String?
+  staffingContactEmail    String?
+  staffingContactPhone    String?
+  procurementContactName  String?
+  procurementContactEmail String?
+  hrContactName           String?
+  hrContactEmail          String?
+  vendorManagementSystem  String?
+  vendorRequirements      String?
+  insuranceRequirements   String?
+  paymentTerms            String?
+  internalNotes           String?
+  status                  AgencyHospitalStatus @default(PROSPECT)
+  followUpAt              DateTime?            @db.Date
+  archivedAt              DateTime?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+
+  @@index([status, archivedAt, updatedAt])
+  @@index([followUpAt, archivedAt])
 }
 
 model StaffingNeed {
