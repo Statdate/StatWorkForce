@@ -1,66 +1,97 @@
 "use client";
 
-import { useActionState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useActionState, useState } from "react";
 import { login } from "@/app/actions/auth";
+import corridor from "../(staffing)/surgical-corridor.webp";
+
+const inputStyle = "mt-2 h-12 w-full rounded-lg border border-[#aabdc5] bg-white px-3.5 text-base text-[#0c2238] caret-[#086b64] outline-none focus:border-[#086b64] focus:ring-2 focus:ring-[#086b64] aria-invalid:border-red-700";
+const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#086b64]";
 
 export default function LoginPage() {
   const [state, action, pending] = useActionState(login, undefined);
+  const [showPassword, setShowPassword] = useState(false);
+  const badgeError = state?.errors?.badgeNumber?.[0];
+  const passwordError = state?.errors?.password?.[0];
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Stat Workforce</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Sign in with your badge number and password.
-        </p>
+    <main className="grid min-h-dvh flex-1 place-items-center bg-[#edf6f5] text-[#0c2238] [color-scheme:light] [font-family:var(--font-geist-sans),Arial,sans-serif] sm:p-8 lg:p-12">
+      <div className="grid w-full max-w-5xl overflow-hidden bg-white sm:rounded-3xl sm:border sm:border-[#dce6e7] sm:shadow-[0_24px_60px_-38px_#23475266] md:grid-cols-[0.85fr_1fr]">
+        <div className="relative isolate flex min-h-28 flex-col justify-between gap-8 overflow-hidden bg-[#0c2238] px-6 py-7 text-white sm:px-9 md:min-h-[560px] md:p-10">
+          <Image
+            src={corridor}
+            alt=""
+            fill
+            preload
+            sizes="(max-width: 767px) 100vw, 470px"
+            className="-z-20 object-cover object-[center_38%] md:object-[65%_center]"
+          />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-br from-[#0c2238] via-[#0c2238]/60 to-[#0c2238]/25 md:bg-gradient-to-b md:from-[#0c2238] md:via-[#0c2238]/25 md:to-[#0c2238]/95" />
+          <Link href="/" aria-label="Stat Workforce home" className="inline-flex w-fit items-center gap-3 rounded-sm text-[15px] font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9adbd2]">
+            <span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-[#d7efec] text-lg text-[#0c2238]">✚</span>
+            <span>STAT <span className="text-[#a9e3db]">WORKFORCE</span></span>
+          </Link>
+          <p className="hidden text-xl font-medium tracking-tight md:block">Scheduling, time off,<br />and credentials in one place.</p>
+        </div>
 
-        <form action={action} className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="badgeNumber" className="block text-sm font-medium text-slate-700">
-              Badge number
-            </label>
-            <input
-              id="badgeNumber"
-              name="badgeNumber"
-              autoComplete="username"
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
-            />
-            {state?.errors?.badgeNumber && (
-              <p className="mt-1 text-xs text-red-600">{state.errors.badgeNumber[0]}</p>
-            )}
-          </div>
+        <div className="flex flex-col justify-center px-6 py-9 sm:px-10 sm:py-12 lg:px-16">
+          <p className="mb-2 text-xs font-bold tracking-[0.14em] text-[#086b64] uppercase">Workforce Systems</p>
+          <h1 className="text-4xl font-bold tracking-[-0.055em] sm:text-5xl">Welcome back.</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-[#465a68]">Sign in with your badge number and password.</p>
 
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-              Password
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
-            />
-            {state?.errors?.password && (
-              <p className="mt-1 text-xs text-red-600">{state.errors.password[0]}</p>
-            )}
-          </div>
+          <form action={action} className="mt-7 space-y-5">
+            <div>
+              <label htmlFor="badgeNumber" className="block text-sm font-semibold">Badge number</label>
+              <input
+                id="badgeNumber"
+                name="badgeNumber"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                className={inputStyle}
+                aria-invalid={badgeError ? true : undefined}
+                aria-describedby={badgeError ? "badge-error" : undefined}
+              />
+              {badgeError && <p id="badge-error" role="alert" className="mt-2 text-sm text-red-700">{badgeError}</p>}
+            </div>
 
-          {state?.message && <p className="text-sm text-red-600">{state.message}</p>}
+            <div>
+              <label htmlFor="password" className="block text-sm font-semibold">Password</label>
+              <div className="relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={`${inputStyle} pr-20`}
+                  aria-invalid={passwordError ? true : undefined}
+                  aria-describedby={passwordError ? "password-error" : undefined}
+                />
+                <button
+                  type="button"
+                  aria-controls="password"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className={`${focusStyle} absolute right-1.5 bottom-1.5 inline-flex h-9 items-center rounded-md px-3 text-sm font-bold text-[#086b64] hover:bg-[#edf6f5]`}
+                >
+                  {showPassword ? "Hide" : "Show"}<span className="sr-only"> password</span>
+                </button>
+              </div>
+              {passwordError && <p id="password-error" role="alert" className="mt-2 text-sm text-red-700">{passwordError}</p>}
+            </div>
 
-          <button
-            type="submit"
-            disabled={pending}
-            className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
-          >
-            {pending ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
+            {state?.message && <p role="alert" className="rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{state.message}</p>}
 
-        <p className="mt-6 text-xs text-slate-400">
-          Shared hospital computer? This same login works — just sign out when you&apos;re done.
-        </p>
+            <button type="submit" disabled={pending} className={`${focusStyle} flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#086b64] px-4 py-3 text-base font-semibold text-white hover:bg-[#07564f] disabled:opacity-70`}>
+              {pending ? "Signing in…" : "Sign in"} <span aria-hidden="true">→</span>
+            </button>
+          </form>
+
+          <p className="mt-6 border-t border-[#dce6e7] pt-5 text-sm leading-relaxed text-[#465a68]">On a shared computer, sign out when you’re done.</p>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }
