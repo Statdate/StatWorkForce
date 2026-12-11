@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Stat Workforce",
-  description: "Hospital scheduling, timekeeping, and credential tracking.",
+  description: "Nurse-led healthcare staffing in development, with planned per diem, local contract and travel nursing services.",
 };
 
 export default function RootLayout({
