@@ -88,3 +88,45 @@
   .navigation { column-gap: 14px; }
   .actions > a { flex: 1 0 auto; }
 }
+
+.inquiryLayout { align-items: start; padding-block: clamp(42px, 6vw, 78px); }
+.inquiryLayout h1 { font-size: clamp(2.7rem, 4.9vw, 4.5rem); }
+.nextSteps { margin-top: 30px; padding: 22px 0 0; border-top: 1px solid var(--line); }
+.nextSteps h2 { font-size: 1.4rem; }
+.nextSteps p { max-width: 49ch; margin-block: 10px 14px; color: var(--muted); line-height: 1.65; }
+.nextSteps a, .formNote a, .inboxList a { color: var(--teal); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+
+.inquiryForm { max-width: 40rem; margin-top: 22px; display: grid; gap: 15px; color-scheme: light; }
+.fieldPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.inquiryForm label { display: block; color: var(--navy); font-size: 14px; font-weight: 650; }
+.inquiryForm label span { color: var(--muted); font-weight: 450; }
+.inquiryForm input, .inquiryForm textarea {
+  display: block;
+  width: 100%;
+  min-height: 45px;
+  margin-top: 5px;
+  border: 1px solid #aabdc5;
+  border-radius: 8px;
+  background: white;
+  padding: 9px 11px;
+  color: var(--navy);
+  font-size: 16px;
+  font-weight: 450;
+}
+.inquiryForm textarea { resize: vertical; }
+.inquiryForm .primary { justify-self: start; margin-top: 0; }
+.inquiryForm button:disabled { opacity: 0.7; }
+.panel .inquiryForm p, .inquiryForm p { margin-top: 0; font-size: 13px; }
+.inquiryForm p.formError { color: #a52323; font-weight: 650; }
+.thanks, .inbox { padding-block: clamp(46px, 7vw, 90px); }
+.thanks h1 { max-width: 15ch; }
+.inboxList { margin-top: 24px; display: grid; gap: 12px; }
+.inboxList li { border: 1px solid var(--line); border-radius: 12px; padding: 18px; overflow-wrap: anywhere; }
+.inboxList .eyebrow { margin-bottom: 7px; }
+.inboxList li > p:not(.eyebrow) { margin-top: 8px; }
+.inboxMessage { white-space: pre-wrap; }
+
+@media (max-width: 460px) {
+  .fieldPair { grid-template-columns: 1fr; }
+}
+.status a { display: inline-block; margin-left: 0.4em; color: var(--teal); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }

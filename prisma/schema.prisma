@@ -478,3 +478,21 @@ model CallIn {
   handledAt    DateTime?
   notes        String?
 }
+
+enum InquiryType {
+  NURSE
+  HOSPITAL
+  GENERAL
+}
+
+model StaffingInquiry {
+  id        String      @id @default(cuid())
+  type      InquiryType
+  name      String
+  email     String
+  details   String
+  message   String
+  createdAt DateTime    @default(now())
+
+  @@index([createdAt])
+}

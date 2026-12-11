@@ -40,6 +40,7 @@ export default function StaffingLayout({ children }: { children: React.ReactNode
         <div className={`${styles.shell} ${styles.footerInner}`}>
           <Wordmark />
           <nav aria-label="Footer">
+            <a href="tel:+16612353941">Call (661) 235-3941</a>
             <Link href="/contact">Contact</Link>
             <Link href="/privacy">Privacy Policy</Link>
             <Link href="/login">Systems login</Link>

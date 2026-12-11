@@ -20,7 +20,7 @@ export default function Home() {
           <Link className={styles.primary} href="/nurses">For nurses <span aria-hidden="true">→</span></Link>
           <Link className={styles.secondary} href="/hospitals">For hospitals <span aria-hidden="true">→</span></Link>
         </div>
-        <p className={styles.status}>Preparing to launch. Inquiries welcome.</p>
+        <p className={styles.status}>Preparing to launch. Inquiries welcome. <a href="tel:+16612353941">Call (661) 235-3941</a></p>
       </div>
       <div className={styles.heroVisual}>
         <Image src={corridor} alt="" fill preload sizes="(max-width: 860px) 100vw, (max-width: 1240px) 50vw, 620px" />

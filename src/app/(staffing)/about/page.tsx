@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import styles from "../staffing.module.css";
 
 export const metadata: Metadata = { title: "About | Stat Workforce" };
@@ -10,6 +11,11 @@ export default function About() {
         <p className={styles.eyebrow}>About Stat Workforce</p>
         <h1>Built by a nurse.</h1>
         <p className={styles.lede}>Stat Workforce brings a bedside perspective to staffing, with a focus on transparent compensation, clinical standards, and direct communication.</p>
+        <section className={styles.nextSteps}>
+          <h2>Why start with surgical care?</h2>
+          <p>Pre-op and PACU teams support patients before and after surgery. Starting with these departments lets Stat Workforce focus on the clinical experience and coverage patterns they need.</p>
+          <Link href="/hospitals">Explore our specialty focus</Link>
+        </section>
       </div>
       <div className={`${styles.panel} ${styles.founder}`}>
         <p className={styles.eyebrow}>Founder</p>

@@ -15,7 +15,7 @@ const ROLE_PREFIXES: Record<string, string> = {
   "/worker": "WORKER",
 };
 
-const STAFFING_PATHS = new Set(["/", "/nurses", "/hospitals", "/about", "/contact", "/privacy"]);
+const STAFFING_PATHS = new Set(["/", "/nurses", "/hospitals", "/about", "/contact", "/contact/thanks", "/contact/inbox", "/privacy"]);
 
 const PUBLIC_PATHS = ["/login", "/unauthorized"];
 
