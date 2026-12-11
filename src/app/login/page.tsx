@@ -12,7 +12,7 @@ const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-4 focus
 export default function LoginPage() {
   const [state, action, pending] = useActionState(login, undefined);
   const [showPassword, setShowPassword] = useState(false);
-  const badgeError = state?.errors?.badgeNumber?.[0];
+  const identifierError = state?.errors?.identifier?.[0];
   const passwordError = state?.errors?.password?.[0];
 
   return (
@@ -38,22 +38,22 @@ export default function LoginPage() {
         <div className="flex flex-col justify-center px-6 py-9 sm:px-10 sm:py-12 lg:px-16">
           <p className="mb-2 text-xs font-bold tracking-[0.14em] text-[#086b64] uppercase">Workforce Systems</p>
           <h1 className="text-4xl font-bold tracking-[-0.055em] sm:text-5xl">Welcome back.</h1>
-          <p className="mt-3 text-[15px] leading-relaxed text-[#465a68]">Sign in with your badge number and password.</p>
+          <p className="mt-3 text-[15px] leading-relaxed text-[#465a68]">Sign in with your badge number or agency email and password.</p>
 
           <form action={action} className="mt-7 space-y-5">
             <div>
-              <label htmlFor="badgeNumber" className="block text-sm font-semibold">Badge number</label>
+              <label htmlFor="identifier" className="block text-sm font-semibold">Badge number or agency email</label>
               <input
-                id="badgeNumber"
-                name="badgeNumber"
+                id="identifier"
+                name="identifier"
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
                 className={inputStyle}
-                aria-invalid={badgeError ? true : undefined}
-                aria-describedby={badgeError ? "badge-error" : undefined}
+                aria-invalid={identifierError ? true : undefined}
+                aria-describedby={identifierError ? "identifier-error" : undefined}
               />
-              {badgeError && <p id="badge-error" role="alert" className="mt-2 text-sm text-red-700">{badgeError}</p>}
+              {identifierError && <p id="identifier-error" role="alert" className="mt-2 text-sm text-red-700">{identifierError}</p>}
             </div>
 
             <div>

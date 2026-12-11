@@ -1,11 +1,16 @@
 import { authenticateUser } from "@/lib/auth";
 import { createMobileToken } from "@/lib/session";
 import { corsJson, corsOptionsResponse } from "@/lib/cors";
-import { LoginFormSchema } from "@/lib/validation/auth";
+import { z } from "zod";
+
+const MobileLoginSchema = z.object({
+  badgeNumber: z.string().trim().min(1),
+  password: z.string().min(1),
+});
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
-  const validatedFields = LoginFormSchema.safeParse(body);
+  const validatedFields = MobileLoginSchema.safeParse(body);
 
   if (!validatedFields.success) {
     return corsJson({ error: "Badge number and password are required." }, { status: 400 });
