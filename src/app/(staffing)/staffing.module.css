@@ -20,9 +20,8 @@
 .header { border-bottom: 1px solid var(--line); }
 .headerInner, .footerInner { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
 .headerInner { min-height: 88px; }
-.wordmark { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; letter-spacing: -0.035em; white-space: nowrap; }
-.wordmark b { color: var(--teal); }
-.mark { display: grid; width: 35px; aspect-ratio: 1; place-items: center; border-radius: 8px; background: var(--navy); color: white; font-size: 19px; }
+.wordmark { display: block; width: 220px; max-width: 100%; }
+.wordmark img { display: block; width: 100%; height: auto; }
 .navigation, .footer nav { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(12px, 2.6vw, 36px); font-size: 14px; font-weight: 550; }
 .navigation a { padding-block: 10px; }
 .navigation a:hover, .footer nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -62,8 +61,7 @@
 
 .footer { background: var(--navy); color: #e6eff3; }
 .footerInner { padding-block: 28px; }
-.footer .wordmark b { color: #9adbd2; }
-.footer .mark { background: #d7efec; color: var(--navy); }
+.footer .wordmark { padding: 10px 12px; border-radius: 6px; background: white; }
 .footer p { font-size: 13px; }
 .footer :focus-visible { outline-color: #9adbd2; }
 
@@ -74,7 +72,7 @@
 
 @media (max-width: 860px) {
   .shell { width: calc(100% - 40px); }
-  .headerInner { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; min-height: auto; padding-block: 13px 5px; }
+  .headerInner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; min-height: auto; padding-block: 13px 5px; }
   .navigation { grid-row: 2; grid-column: 1 / -1; gap: 8px 19px; font-size: 13px; }
   .hero, .interior { grid-template-columns: 1fr; }
   .hero { padding-block: 43px 32px; }
@@ -86,8 +84,6 @@
 
 @media (max-width: 360px) {
   .shell { width: calc(100% - 32px); }
-  .wordmark { font-size: 12px; gap: 6px; }
-  .mark { width: 29px; }
   .login { gap: 6px; padding-inline: 8px; font-size: 12px; }
   .navigation { column-gap: 14px; }
   .actions > a { flex: 1 0 auto; }

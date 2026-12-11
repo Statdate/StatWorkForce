@@ -1,4 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
+import wordmark from "./stat-workforce-modern-wordmark.png";
 import styles from "./staffing.module.css";
 
 const links = [
@@ -11,8 +13,11 @@ const links = [
 function Wordmark() {
   return (
     <Link href="/" className={styles.wordmark} aria-label="Stat Workforce home">
-      <span className={styles.mark} aria-hidden="true">✚</span>
-      <span>STAT <b>WORKFORCE</b></span>
+      <Image
+        src={wordmark}
+        alt=""
+        unoptimized
+      />
     </Link>
   );
 }
