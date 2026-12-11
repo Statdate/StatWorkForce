@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { InquiryForm } from "../contact/inquiry-form";
-import { Specialties } from "../specialties";
+import { ServiceLines, Specialties } from "../specialties";
 import styles from "../staffing.module.css";
 
 export const metadata: Metadata = { title: "For Hospitals | Stat Workforce" };
@@ -11,11 +11,11 @@ export default function Hospitals() {
       <section className={`${styles.interior} ${styles.inquiryLayout}`}>
         <div>
           <p className={styles.eyebrow}>For hospitals</p>
-          <h1>Plan ahead for surgical staffing.</h1>
-          <p className={styles.lede}>We’re developing a focused service for surgical departments in Southern California, with careful screening and a direct point of contact.</p>
+          <h1>Plan ahead for nursing coverage.</h1>
+          <p className={styles.lede}>We’re developing scheduled per diem, local contract and travel nursing coverage in Southern California, initially for PACU and PreOp teams.</p>
           <section className={styles.nextSteps}>
             <h2>What to bring to the conversation</h2>
-            <p>Share the department, anticipated dates or shifts, and any vendor onboarding requirements. We’re taking preliminary inquiries as we prepare to launch.</p>
+            <p>Share the department, anticipated dates or shifts, staffing service you need and vendor onboarding requirements. We’re taking preliminary inquiries as we prepare to launch; coverage is not yet guaranteed.</p>
             <a href="tel:+16612353941">Call (661) 235-3941</a>
           </section>
         </div>
@@ -24,6 +24,7 @@ export default function Hospitals() {
           <InquiryForm type="HOSPITAL" />
         </div>
       </section>
+      <ServiceLines />
       <Specialties />
     </div>
   );

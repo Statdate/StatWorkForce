@@ -10,10 +10,10 @@ export default function About() {
       <div>
         <p className={styles.eyebrow}>About Stat Workforce</p>
         <h1>Built by a nurse.</h1>
-        <p className={styles.lede}>Stat Workforce brings a bedside perspective to staffing, with a focus on transparent compensation, clinical standards, and direct communication.</p>
+        <p className={styles.lede}>Stat Workforce is developing a nurse-led healthcare staffing company for scheduled per diem, local contracts and travel nursing, with transparent compensation, clinical standards and direct communication.</p>
         <section className={styles.nextSteps}>
-          <h2>Why start with surgical care?</h2>
-          <p>Pre-op and PACU teams support patients before and after surgery. Starting with these departments lets Stat Workforce focus on the clinical experience and coverage patterns they need.</p>
+          <h2>Why begin with PACU and PreOp?</h2>
+          <p>Starting with PACU and PreOp allows us to focus on facility-specific competencies and predictable staffing needs. ICU, Telemetry and Medical-Surgical nursing are planned expansion areas, subject to operational and clinical readiness.</p>
           <Link href="/hospitals">Explore our specialty focus</Link>
         </section>
       </div>

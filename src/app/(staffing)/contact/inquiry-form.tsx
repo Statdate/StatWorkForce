@@ -7,8 +7,8 @@ import { submitInquiry } from "./actions";
 import styles from "../staffing.module.css";
 
 const copy: Record<InquiryType, { details: string; placeholder: string; message: string }> = {
-  NURSE: { details: "Specialty and preferred location", placeholder: "PACU, Los Angeles", message: "What would you like us to know about your interest?" },
-  HOSPITAL: { details: "Hospital or department", placeholder: "Facility name and unit", message: "Tell us about coverage needs or vendor onboarding." },
+  NURSE: { details: "Specialty and preferred location", placeholder: "PACU, Los Angeles, local contract", message: "Share your preferred service: scheduled per diem, local contract or travel, and your general availability." },
+  HOSPITAL: { details: "Hospital or department", placeholder: "Facility name and unit", message: "Tell us your anticipated coverage type (per diem, local or travel), specialty, dates and vendor onboarding requirements." },
   GENERAL: { details: "Organization", placeholder: "Your organization", message: "How can we help?" },
 };
 

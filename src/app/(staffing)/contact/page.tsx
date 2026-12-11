@@ -13,7 +13,7 @@ export default function Contact() {
         <p className={styles.lede}>We welcome preliminary inquiries from nurses and hospitals in Southern California.</p>
         <div className={styles.nextSteps}>
           <h2>Prefer to call?</h2>
-          <p>Ask about our specialty focus, future assignments, or vendor onboarding.</p>
+          <p>Ask about planned scheduled per diem shifts, local contracts, travel assignments, specialties or vendor onboarding.</p>
           <address className={styles.contact}>
             <a href="tel:+16612353941">Call (661) 235-3941</a>
             <a href="mailto:support@statworkforce.com">support@statworkforce.com</a>
