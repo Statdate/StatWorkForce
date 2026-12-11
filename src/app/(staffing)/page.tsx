@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import nurse from "./nurse-in-hospital.webp";
+import hospitalTeam from "./hospital-team.webp";
 import { Specialties } from "./specialties";
 import styles from "./staffing.module.css";
 
@@ -25,7 +25,7 @@ export default function Home() {
             </div>
           </div>
           <div className={styles.heroVisual}>
-            <Image src={nurse} alt="Nurse in blue scrubs in a hospital corridor" fill preload sizes="(max-width: 860px) calc(100vw - 40px), 600px" />
+            <Image src={hospitalTeam} alt="Nurses and a doctor talking at a hospital station" fill preload sizes="(max-width: 860px) calc(100vw - 40px), 600px" />
           </div>
         </div>
       </section>

@@ -1,6 +1,6 @@
 .site {
   --navy: #0c2238;
-  --accent: #a01218;
+  --accent: #9b1017;
   --muted: #465a68;
   --line: #dce4eb;
   --wash: #f2f5f8;
@@ -34,7 +34,7 @@
 
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr); align-items: center; gap: clamp(30px, 5vw, 76px); padding-block: clamp(48px, 6vw, 88px); }
 .heroVisual { position: relative; overflow: hidden; width: 100%; min-height: 440px; aspect-ratio: 1.13; border-radius: 16px; background: var(--wash); }
-.heroVisual img { object-fit: cover; object-position: center 38%; }
+.heroVisual img { object-fit: cover; object-position: left center; }
 .eyebrow { color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 18px; }
 .site h1 { font-size: clamp(2.8rem, 5.3vw, 5.15rem); line-height: 1.02; font-weight: 710; letter-spacing: -0.07em; text-wrap: balance; }
 .hero h1 { text-wrap: initial; }
@@ -62,7 +62,7 @@
 .footerInner { padding-block: 28px; }
 .footer .wordmark { width: 108px; padding: 10px 12px; border-radius: 6px; background: white; }
 .footer p { font-size: 13px; }
-.footer :focus-visible { outline-color: #ffa6a6; }
+.footer :focus-visible { outline-color: #fff; }
 
 @media (max-width: 980px) {
   .footerInner { flex-wrap: wrap; }
@@ -142,21 +142,19 @@
   background: radial-gradient(ellipse at 85% 5%, #243e59, transparent 66%), var(--navy);
   color: #fff;
 }
-.heroBackdrop .eyebrow { color: #ffacaa; }
+.heroBackdrop .eyebrow { color: inherit; }
 .heroBackdrop .hero h1 { font-size: clamp(3rem, 5.65vw, 5.45rem); }
-.heroBackdrop .hero h1 em { color: #ffacaa; }
+.heroBackdrop .hero h1 em { color: inherit; }
 .heroBackdrop .lede { color: #dde6ef; }
 .heroBackdrop .heroVisual {
-  aspect-ratio: 1.06;
+  aspect-ratio: 1.25;
   border-radius: 8px 56px 8px 8px;
   outline: 1px solid #a7bac94d;
   outline-offset: 8px;
 }
-.heroBackdrop .primary { background: #ffb0ab; color: #2e121a; }
-.heroBackdrop .primary:hover { background: #ffc8c4; }
 .heroBackdrop .secondary { border-color: #a5b4c6; }
 .heroBackdrop .secondary:hover { background: #ffffff1a; }
-.heroBackdrop :focus-visible { outline-color: #ffacaa; }
+.heroBackdrop :focus-visible { outline-color: #fff; }
 .audience {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

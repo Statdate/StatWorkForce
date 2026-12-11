@@ -671,4 +671,4 @@ against how the app actually queries data or routes pages).
 
 ### Public staffing site imagery
 
-The homepage uses [Female Nurse in Blue Scrubsuit by RDNE Stock project](https://www.pexels.com/photo/female-nurse-in-blue-scrubsuit-6129577/) under the [Pexels license](https://www.pexels.com/license/). The photo illustrates a hospital setting.
+The homepage uses [A Doctor and Nurses having Conversation by RDNE Stock project](https://www.pexels.com/photo/a-doctor-and-nurses-having-conversation-6129159/) under the [Pexels license](https://www.pexels.com/license/). The photo illustrates a hospital setting.
