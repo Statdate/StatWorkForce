@@ -1,5 +1,5 @@
 import { AdminNav } from "../admin-nav";
-import { getCurrentUser } from "@/lib/dal";
+import { getCurrentUser, isAgencyAdmin } from "@/lib/dal";
 import { getHospitalCredentials } from "@/lib/data/admin";
 import { ensureCredentialExpiryNotifications } from "@/lib/data/notifications";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -20,7 +20,7 @@ export default async function AdminCredentialsPage() {
   }));
 
   return (
-    <DashboardShell roleLabel="Admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin/credentials" />}>
+    <DashboardShell roleLabel="Admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin/credentials" hasAgencyAccess={isAgencyAdmin(user)} />}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Worker credentials — all units</h1>

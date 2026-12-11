@@ -1,0 +1,34 @@
+# Stat Workforce agency backend status
+
+Updated: December 11, 2026
+
+## Implemented in this change
+
+- The admin landing page now reads counts and recent inquiries from PostgreSQL rather than showing the fictional coverage-board roster.
+- `/admin/inquiries` requires the existing `ADMIN` account type plus an email match to `AGENCY_ADMIN_EMAIL`; it lists public website inquiries with type filters and pagination.
+- `/contact/inbox` redirects to the authenticated admin inquiry page. The previous shared-key cookie gate and hardcoded key digest were removed.
+- The old staffing-board records and workforce scheduling tables were not deleted or migrated. The workforce product remains separate from agency records.
+
+## Not ready for production agency operations
+
+The current identity system is the legacy workforce system: badge-number login and `ADMIN` / `MANAGER` / `WORKER` roles. It does not yet provide the requested isolated email-based administrator, hospital, and employee accounts. There is no agency tenant model, account invitation/reset workflow, mandatory admin MFA, or hospital/employee authorization boundary.
+
+This change does not implement email-based agency accounts, hospital or employee portals, mandatory administrator MFA, password-reset workflows, employee personnel files, occupational-health separation, hospital CRM records, staffing requests, assignments, contracts, timesheets, payroll, billing, email notifications, or audit logs. Do not collect new sensitive employee documents through this application. The existing workforce credential feature remains separate and has not been validated as agency document storage.
+
+Render's `AGENCY_ADMIN_EMAIL` is set to the requested founder address, `anthony@statworkforce.com`. If the existing admin account has a different or missing email, access fails closed and the account record must be corrected through a controlled process. This environment-variable check does not provide MFA or replace the planned independent agency identity system.
+
+## Validation and deployment
+
+- No schema or database migration was added.
+- `git diff --check` passed.
+- Lint and TypeScript passed using the bundled Node runtime. The production build could not complete locally: the installed native Next.js, Lightning CSS, and Sharp binaries are unusable in this signed runtime, while the build also needs Google Fonts network access. A GitHub Actions verification workflow now runs install, Prisma generation, lint, type checking, and the production build on Linux.
+- This branch has not been pushed, merged, or deployed. The full agency security and authorization requirements are not met by this first implementation slice.
+
+## Required next engineering work
+
+1. Add a separate agency identity and tenant model with invitation, activation, reset, MFA, and revocation workflows.
+2. Implement server-side authorization and isolation tests for admin, hospital, and employee accounts.
+3. Add agency hospital CRM, employee recruitment/onboarding, credential metadata, competency, requests, assignments, and communication workflows.
+4. Select and validate private durable document storage, access controls, malware handling, retention, backups, and audit logging before accepting sensitive files.
+5. Implement timesheets, payroll preparation, billing, and notification integrations without executing financial actions automatically.
+6. Run migrations against a disposable database, complete lint/type/build and security checks, back up production, then deploy and verify every portal.
