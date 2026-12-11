@@ -13,13 +13,20 @@ const dateTime = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles",
 });
 
+function pacificTodayStart() {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return new Date(`${value.year}-${value.month}-${value.day}T00:00:00.000Z`);
+}
+
 export default async function AdminPage() {
   const user = await requireRole("ADMIN");
   const now = new Date();
+  const todayPT = pacificTodayStart();
   const expiringBy = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
   const workerWhere = { hospitalId: user.hospitalId, accountType: "WORKER" as const };
   const canViewAgencyInquiries = isAgencyAdmin(user);
-  const [totalWorkers, activeWorkers, workersWithoutCredentials, expiredCredentials, expiringCredentials, openCallIns, hospitalInquiries, nurseInquiries, recentInquiries] = await Promise.all([
+  const [totalWorkers, activeWorkers, workersWithoutCredentials, expiredCredentials, expiringCredentials, openCallIns, hospitalInquiries, nurseInquiries, recentInquiries, hospitalProspects, dueFollowUps] = await Promise.all([
     prisma.user.count({ where: workerWhere }),
     prisma.user.count({ where: { ...workerWhere, isActive: true } }),
     prisma.user.count({ where: { ...workerWhere, credentials: { none: {} } } }),
@@ -29,6 +36,8 @@ export default async function AdminPage() {
     canViewAgencyInquiries ? prisma.staffingInquiry.count({ where: { type: "HOSPITAL" } }) : 0,
     canViewAgencyInquiries ? prisma.staffingInquiry.count({ where: { type: "NURSE" } }) : 0,
     canViewAgencyInquiries ? prisma.staffingInquiry.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5 }) : [],
+    canViewAgencyInquiries ? prisma.agencyHospital.count({ where: { archivedAt: null } }) : 0,
+    canViewAgencyInquiries ? prisma.agencyHospital.count({ where: { archivedAt: null, status: { not: "INACTIVE" }, followUpAt: { lte: todayPT } } }) : 0,
   ]);
 
   const cards = [
@@ -40,6 +49,8 @@ export default async function AdminPage() {
     ...(canViewAgencyInquiries ? [
       { label: "Hospital inquiries", value: hospitalInquiries, detail: "Public contact form submissions", href: "/admin/inquiries?type=HOSPITAL" },
       { label: "Nurse inquiries", value: nurseInquiries, detail: "Public contact form submissions", href: "/admin/inquiries?type=NURSE" },
+      { label: "Hospital CRM records", value: hospitalProspects, detail: "Active prospect and client records", href: "/admin/hospitals" },
+      { label: "Follow-ups due", value: dueFollowUps, detail: "Due today or overdue", href: "/admin/action-center" },
     ] : []),
   ];
 
@@ -49,7 +60,7 @@ export default async function AdminPage() {
         <p className="text-sm font-semibold uppercase tracking-wide text-[#086b64]">Stat Workforce · Admin</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Overview</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-          Live records from the existing workforce system and the public website inquiry form. Hospital and employee staffing portals are not active yet.
+          Live records from the legacy workforce system, public website inquiries, and the agency hospital CRM. Hospital and employee staffing portals are not active yet.
         </p>
 
         <section aria-label="Current records" className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -86,7 +97,7 @@ export default async function AdminPage() {
         </section>}
 
         <p className="mt-6 text-xs leading-5 text-slate-500">
-          Workforce units, call-ins, and legacy credentials belong to the separate scheduling product. Do not use its sample or hospital-specific accounts for Stat Workforce agency onboarding.
+          Workforce units, call-ins, and legacy credentials belong to the separate scheduling product. Keep agency prospect/client records separate from its sample facilities and hospital-specific accounts.
         </p>
       </div>
     </DashboardShell>

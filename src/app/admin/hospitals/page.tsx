@@ -1,0 +1,123 @@
+import type { Metadata } from "next";
+import { DashboardShell } from "@/components/dashboard-shell";
+import { requireAgencyAdmin } from "@/lib/dal";
+import { prisma } from "@/lib/prisma";
+import { AdminNav } from "../admin-nav";
+import { archiveAgencyHospital, createAgencyHospital, updateAgencyHospital } from "./actions";
+
+export const metadata: Metadata = { title: "Hospital CRM | Stat Workforce" };
+
+const input = "mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+const label = "block text-sm font-medium text-slate-700";
+const statusOptions = [
+  ["PROSPECT", "Prospect"], ["INQUIRY_RECEIVED", "Inquiry received"], ["CONTACTED", "Contacted"],
+  ["FOLLOW_UP_REQUIRED", "Follow-up required"], ["VENDOR_ONBOARDING", "Vendor onboarding"],
+  ["CONTRACT_PENDING", "Contract pending"], ["APPROVED", "Approved"], ["ACTIVE_CLIENT", "Active client"],
+  ["INACTIVE", "Inactive"],
+] as const;
+const statusLabels = Object.fromEntries(statusOptions) as Record<(typeof statusOptions)[number][0], string>;
+
+const resultMessages: Record<string, string> = {
+  created: "Hospital record added.", updated: "Hospital record updated.", archived: "Hospital record archived.",
+  invalid: "Check the highlighted fields and try again.", "not-found": "That hospital record is no longer available.",
+};
+
+function dateValue(value: Date | null) {
+  return value ? value.toISOString().slice(0, 10) : "";
+}
+
+export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
+  const user = await requireAgencyAdmin();
+  const [{ result }, hospitals] = await Promise.all([
+    searchParams,
+    prisma.agencyHospital.findMany({ where: { archivedAt: null }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
+  ]);
+  const notice = result && resultMessages[result] ? resultMessages[result] : null;
+
+  return (
+    <DashboardShell roleLabel="Agency admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin/hospitals" hasAgencyAccess />}>
+      <div className="text-slate-900 [color-scheme:light]">
+        <p className="text-sm font-semibold uppercase tracking-wide text-[#086b64]">Stat Workforce · Client development</p>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight">Hospital CRM</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Track real prospects, contacts, vendor requirements, payment terms, and follow-up dates. No sample facilities are preloaded.</p>
+          </div>
+          <p className="text-sm text-slate-600">{hospitals.length} active {hospitals.length === 1 ? "record" : "records"}</p>
+        </div>
+
+        {notice && <p role="status" className="mt-5 rounded-lg border border-[#c2ddd9] bg-[#edf6f5] px-4 py-3 text-sm text-[#075e58]">{notice}</p>}
+
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">Add hospital prospect</h2>
+          <form action={createAgencyHospital} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <label className={label}>Facility name<input className={input} name="facilityName" required maxLength={160} /></label>
+            <label className={label}>Health system<input className={input} name="healthSystem" maxLength={160} /></label>
+            <label className={label}>Website<input className={input} name="website" type="url" placeholder="https://" /></label>
+            <label className={label}>Address<input className={input} name="address" maxLength={240} /></label>
+            <label className={label}>City<input className={input} name="city" maxLength={100} /></label>
+            <label className={label}>State<input className={input} name="state" defaultValue="CA" maxLength={2} required /></label>
+            <label className={label}>Primary contact<input className={input} name="primaryContactName" maxLength={120} /></label>
+            <label className={label}>Contact title<input className={input} name="primaryContactTitle" maxLength={120} /></label>
+            <label className={label}>Contact email<input className={input} name="primaryContactEmail" type="email" maxLength={254} /></label>
+            <label className={label}>Contact phone<input className={input} name="primaryContactPhone" type="tel" maxLength={40} /></label>
+            <label className={label}>Staffing contact<input className={input} name="staffingContactName" maxLength={120} /></label>
+            <label className={label}>Staffing email<input className={input} name="staffingContactEmail" type="email" maxLength={254} /></label>
+            <label className={label}>Staffing phone<input className={input} name="staffingContactPhone" type="tel" maxLength={40} /></label>
+            <label className={label}>Procurement contact<input className={input} name="procurementContactName" maxLength={120} /></label>
+            <label className={label}>Procurement email<input className={input} name="procurementContactEmail" type="email" maxLength={254} /></label>
+            <label className={label}>HR contact<input className={input} name="hrContactName" maxLength={120} /></label>
+            <label className={label}>HR email<input className={input} name="hrContactEmail" type="email" maxLength={254} /></label>
+            <label className={label}>Vendor management system<input className={input} name="vendorManagementSystem" maxLength={160} /></label>
+            <label className={label}>Follow-up date<input className={input} name="followUpAt" type="date" /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Vendor onboarding requirements<textarea className={`${input} min-h-20`} name="vendorRequirements" maxLength={4000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Insurance requirements<textarea className={`${input} min-h-20`} name="insuranceRequirements" maxLength={2000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Payment terms<textarea className={`${input} min-h-16`} name="paymentTerms" maxLength={1000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" maxLength={4000} /></label>
+            <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">Save hospital</button></div>
+          </form>
+        </section>
+
+        <section aria-label="Hospital records" className="mt-8 space-y-4">
+          {hospitals.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-600">No hospital prospects yet. Add a real contact above to start the CRM.</div> : hospitals.map((hospital) => (
+            <article key={hospital.id} className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-semibold">{hospital.facilityName}</h2>
+                  <p className="mt-1 text-sm text-slate-600">{[hospital.healthSystem, hospital.city, hospital.state].filter(Boolean).join(" · ")}</p>
+                  {hospital.website && <a href={hospital.website} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-[#075e58] underline">{hospital.website}</a>}
+                </div>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{statusLabels[hospital.status]}</span>
+              </div>
+              <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div><p className="font-medium text-slate-500">Primary contact</p><p className="mt-1">{hospital.primaryContactName || "—"}{hospital.primaryContactTitle ? ` · ${hospital.primaryContactTitle}` : ""}</p>{hospital.primaryContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.primaryContactEmail}`}>{hospital.primaryContactEmail}</a>}{hospital.primaryContactPhone && <p>{hospital.primaryContactPhone}</p>}</div>
+                <div><p className="font-medium text-slate-500">Staffing contact</p><p className="mt-1">{hospital.staffingContactName || "—"}</p>{hospital.staffingContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.staffingContactEmail}`}>{hospital.staffingContactEmail}</a>}{hospital.staffingContactPhone && <p>{hospital.staffingContactPhone}</p>}</div>
+                <div><p className="font-medium text-slate-500">Procurement</p><p className="mt-1">{hospital.procurementContactName || "—"}</p>{hospital.procurementContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.procurementContactEmail}`}>{hospital.procurementContactEmail}</a>}</div>
+                <div><p className="font-medium text-slate-500">Follow-up</p><p className="mt-1">{hospital.followUpAt ? hospital.followUpAt.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" }) : "No date set"}</p></div>
+              </div>
+              {(hospital.vendorManagementSystem || hospital.vendorRequirements || hospital.insuranceRequirements || hospital.paymentTerms || hospital.internalNotes) && <details className="mt-4 rounded-lg bg-slate-50 p-4">
+                <summary className="cursor-pointer text-sm font-semibold">Vendor requirements and internal notes</summary>
+                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                  {hospital.vendorManagementSystem && <div><dt className="font-medium text-slate-500">Vendor system</dt><dd>{hospital.vendorManagementSystem}</dd></div>}
+                  {hospital.vendorRequirements && <div><dt className="font-medium text-slate-500">Vendor requirements</dt><dd className="whitespace-pre-wrap">{hospital.vendorRequirements}</dd></div>}
+                  {hospital.insuranceRequirements && <div><dt className="font-medium text-slate-500">Insurance requirements</dt><dd className="whitespace-pre-wrap">{hospital.insuranceRequirements}</dd></div>}
+                  {hospital.paymentTerms && <div><dt className="font-medium text-slate-500">Payment terms</dt><dd className="whitespace-pre-wrap">{hospital.paymentTerms}</dd></div>}
+                  {hospital.internalNotes && <div className="sm:col-span-2"><dt className="font-medium text-slate-500">Internal notes</dt><dd className="whitespace-pre-wrap">{hospital.internalNotes}</dd></div>}
+                </dl>
+              </details>}
+              <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
+                <form action={updateAgencyHospital} className="flex flex-wrap items-end gap-3">
+                  <input type="hidden" name="hospitalId" value={hospital.id} />
+                  <label className="text-sm font-medium text-slate-700">Status<select className="mt-1 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" name="status" defaultValue={hospital.status}>{statusOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
+                  <label className="text-sm font-medium text-slate-700">Follow-up date<input className="mt-1 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" type="date" name="followUpAt" defaultValue={dateValue(hospital.followUpAt)} /></label>
+                  <button className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Update</button>
+                </form>
+                <form action={archiveAgencyHospital}><input type="hidden" name="hospitalId" value={hospital.id} /><button className="min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Archive record</button></form>
+              </div>
+            </article>
+          ))}
+        </section>
+      </div>
+    </DashboardShell>
+  );
+}
