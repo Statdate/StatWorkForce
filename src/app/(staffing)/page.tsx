@@ -1,30 +1,40 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import corridor from "./surgical-corridor.webp";
 import Link from "next/link";
+import nurse from "./nurse-in-hospital.webp";
+import { Specialties } from "./specialties";
 import styles from "./staffing.module.css";
 
 export const metadata: Metadata = {
-  title: "Stat Workforce | Nurse-Led Healthcare Staffing",
-  description: "Nurse-led staffing in development for pre-op, PACU, and perioperative care in Southern California.",
+  title: "Stat Workforce | Nurse-Led PACU & PreOp Staffing",
+  description: "Stat Workforce is preparing a nurse-led staffing service for PACU and PreOp teams in Southern California.",
 };
 
 export default function Home() {
   return (
-    <section aria-labelledby="home-title" className={`${styles.shell} ${styles.hero}`}>
-      <div>
-        <p className={styles.eyebrow}>Southern California</p>
-        <h1 id="home-title">Nurse-led<br />healthcare <em>staffing.</em></h1>
-        <p className={styles.lede}>Focused on pre-op, PACU, and perioperative care.</p>
-        <div className={styles.actions}>
-          <Link className={styles.primary} href="/nurses">For nurses <span aria-hidden="true">→</span></Link>
-          <Link className={styles.secondary} href="/hospitals">For hospitals <span aria-hidden="true">→</span></Link>
+    <>
+      <section aria-labelledby="home-title" className={`${styles.shell} ${styles.hero}`}>
+        <div>
+          <p className={styles.eyebrow}>Southern California</p>
+          <h1 id="home-title">Nurse-led staffing for <em>PACU and PreOp.</em></h1>
+          <p className={styles.lede}>Stat Workforce is preparing to connect experienced registered nurses with surgical teams. We welcome early inquiries from nurses and hospitals.</p>
+          <div className={styles.actions}>
+            <Link className={styles.primary} href="/nurses">For nurses <span aria-hidden="true">→</span></Link>
+            <Link className={styles.secondary} href="/hospitals">For hospitals <span aria-hidden="true">→</span></Link>
+          </div>
         </div>
-        <p className={styles.status}>Preparing to launch. Inquiries welcome. <a href="tel:+16612353941">Call (661) 235-3941</a></p>
+        <div className={styles.heroVisual}>
+          <Image src={nurse} alt="Nurse in blue scrubs in a hospital corridor" fill preload sizes="(max-width: 860px) calc(100vw - 40px), 600px" />
+        </div>
+      </section>
+      <div className={styles.focusBand}>
+        <div className={styles.shell}><Specialties /></div>
       </div>
-      <div className={styles.heroVisual}>
-        <Image src={corridor} alt="" fill preload sizes="(max-width: 860px) 100vw, (max-width: 1240px) 50vw, 620px" />
-      </div>
-    </section>
+      <section className={`${styles.shell} ${styles.aboutStrip}`}>
+        <h2>Founded by a nurse</h2>
+        <p>Anthony Brown, RN, CCRN, brings bedside experience in intensive care and post-anesthesia recovery to Stat Workforce.</p>
+        <Link href="/about">About Stat Workforce</Link>
+      </section>
+    </>
   );
 }

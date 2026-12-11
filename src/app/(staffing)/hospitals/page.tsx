@@ -1,14 +1,9 @@
 import type { Metadata } from "next";
 import { InquiryForm } from "../contact/inquiry-form";
+import { Specialties } from "../specialties";
 import styles from "../staffing.module.css";
 
 export const metadata: Metadata = { title: "For Hospitals | Stat Workforce" };
-
-const specialties = [
-  ["Pre-op", "Preoperative assessment and preparation."],
-  ["PACU", "Post-anesthesia recovery and monitoring."],
-  ["Perioperative", "Nursing support across the surgical care journey."],
-];
 
 export default function Hospitals() {
   return (
@@ -29,12 +24,7 @@ export default function Hospitals() {
           <InquiryForm type="HOSPITAL" />
         </div>
       </section>
-      <section className={styles.specialties} aria-labelledby="specialties">
-        <h2 id="specialties">Our specialty focus</h2>
-        <ul>
-          {specialties.map(([name, description]) => <li key={name}><h3>{name}</h3><p>{description}</p></li>)}
-        </ul>
-      </section>
+      <Specialties />
     </div>
   );
 }

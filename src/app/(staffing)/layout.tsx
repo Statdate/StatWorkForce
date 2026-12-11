@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import wordmark from "./stat-workforce-modern-wordmark.png";
+import logo from "./stat-workforce-stacked-logo.png";
 import styles from "./staffing.module.css";
 
 const links = [
@@ -14,7 +14,7 @@ function Wordmark() {
   return (
     <Link href="/" className={styles.wordmark} aria-label="Stat Workforce home">
       <Image
-        src={wordmark}
+        src={logo}
         alt=""
         unoptimized
       />
@@ -32,7 +32,6 @@ export default function StaffingLayout({ children }: { children: React.ReactNode
           <nav className={styles.navigation} aria-label="Main navigation">
             {links.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}
           </nav>
-          <Link className={styles.login} href="/login">Systems login <span aria-hidden="true">↗</span></Link>
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className={styles.main}>{children}</main>

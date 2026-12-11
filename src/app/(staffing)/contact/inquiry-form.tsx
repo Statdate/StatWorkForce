@@ -27,6 +27,7 @@ export function InquiryForm({ type }: { type: InquiryType }) {
       <div hidden><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
       <p className={styles.formNote}>Please keep patient information, medical records, and identity documents out of this form. <Link href="/privacy">Privacy Policy</Link></p>
       {state.error && <p className={styles.formError} role="alert">{state.error}</p>}
+      <p className={styles.formNote}>Prefer email? <a href="mailto:support@statworkforce.com">support@statworkforce.com</a></p>
       <button className={styles.primary} disabled={pending}>{pending ? "Sending…" : "Send message"} <span aria-hidden="true">→</span></button>
     </form>
   );
