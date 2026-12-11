@@ -14,8 +14,8 @@ export async function resetAdminPassword(_state: string | null, form: FormData):
   if (!grant || !matchesAdminResetCode(form.get("code"), grant.digest)) return unavailable;
 
   const password = form.get("password");
-  if (typeof password !== "string" || password.trim().length < 15 || Buffer.byteLength(password, "utf8") > 72) {
-    return "Use at least 15 characters and at most 72 bytes. A mix of unrelated words works well.";
+  if (typeof password !== "string" || password.trim().length < 10 || Buffer.byteLength(password, "utf8") > 72) {
+    return "Use at least 10 characters and at most 72 bytes. A mix of unrelated words works well.";
   }
   if (password !== form.get("confirmation")) return "The new passwords don’t match.";
 

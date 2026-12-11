@@ -16,12 +16,12 @@ export function ResetForm() {
       </label>
       <label className="block text-sm font-semibold">
         New password
-        <input name="password" type="password" autoComplete="new-password" required minLength={15} maxLength={72} className={inputStyle} aria-describedby="password-hint" />
+        <input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={72} className={inputStyle} aria-describedby="password-hint" />
       </label>
-      <p id="password-hint" className="text-sm text-slate-600">Use at least 15 characters. A passphrase or a password manager works well.</p>
+      <p id="password-hint" className="text-sm text-slate-600">Use at least 10 characters. A passphrase or a password manager works well.</p>
       <label className="block text-sm font-semibold">
         Confirm new password
-        <input name="confirmation" type="password" autoComplete="new-password" required minLength={15} maxLength={72} className={inputStyle} />
+        <input name="confirmation" type="password" autoComplete="new-password" required minLength={10} maxLength={72} className={inputStyle} />
       </label>
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       <button disabled={pending} className="min-h-12 w-full rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white hover:bg-teal-900 disabled:opacity-70">
