@@ -33,19 +33,25 @@ export type AuthResult =
   | { ok: false; reason: "locked"; retryAfterSeconds: number };
 
 /**
- * Badge numbers are unique per-hospital, not globally. This scaffold
- * resolves login by badge number alone (single-tenant assumption) — see
- * README "Decisions needed" for the multi-hospital login question.
+ * Staff can sign in by badge number; the dedicated agency owner can use the
+ * globally unique email address. Badge login retains the existing
+ * single-hospital assumption documented in README.
  */
-export async function authenticateUser(badgeNumber: string, password: string): Promise<AuthResult> {
-  const key = attemptKey(badgeNumber);
+export async function authenticateUser(identifier: string, password: string): Promise<AuthResult> {
+  const normalizedIdentifier = identifier.trim();
+  const key = attemptKey(normalizedIdentifier);
   const existing = loginAttempts.get(key);
   if (existing?.lockedUntil && existing.lockedUntil > Date.now()) {
     return { ok: false, reason: "locked", retryAfterSeconds: secondsUntil(existing.lockedUntil) };
   }
 
   const user = await prisma.user.findFirst({
-    where: { badgeNumber, isActive: true },
+    where: {
+      isActive: true,
+      ...(normalizedIdentifier.includes("@")
+        ? { email: normalizedIdentifier.toLowerCase() }
+        : { badgeNumber: normalizedIdentifier }),
+    },
   });
   // Always run the bcrypt compare, even for a badge number that doesn't
   // exist — against a fixed dummy hash so a non-existent badge takes the
@@ -69,8 +75,8 @@ export async function authenticateUser(badgeNumber: string, password: string): P
   return { ok: true, user };
 }
 
-export function clearLoginAttempts(badgeNumber: string) {
-  loginAttempts.delete(attemptKey(badgeNumber));
+export function clearLoginAttempts(identifier: string) {
+  loginAttempts.delete(attemptKey(identifier));
 }
 
 export function dashboardPathFor(accountType: "ADMIN" | "MANAGER" | "WORKER") {

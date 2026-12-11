@@ -17,7 +17,7 @@ const ROLE_PREFIXES: Record<string, string> = {
 
 const STAFFING_PATHS = new Set(["/", "/nurses", "/hospitals", "/about", "/contact", "/contact/thanks", "/privacy"]);
 
-const PUBLIC_PATHS = ["/login", "/unauthorized"];
+const PUBLIC_PATHS = ["/login", "/unauthorized", "/owner/setup"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
