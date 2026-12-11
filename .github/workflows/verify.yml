@@ -20,6 +20,10 @@ jobs:
         env:
           DATABASE_URL: postgresql://localhost:5432/statworkforce
       - run: npm run lint
+      - run: npx next typegen
+        env:
+          DATABASE_URL: postgresql://localhost:5432/statworkforce
+          SESSION_SECRET: ci-only-build-secret-743f9952c5904dcfa9475f73756c325b
       - run: npx tsc --noEmit
       - run: npm run build
         env:
