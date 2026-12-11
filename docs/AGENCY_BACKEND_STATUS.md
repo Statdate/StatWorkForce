@@ -15,14 +15,16 @@ The current identity system is the legacy workforce system: badge-number login a
 
 This change does not implement email-based agency accounts, hospital or employee portals, mandatory administrator MFA, password-reset workflows, employee personnel files, occupational-health separation, hospital CRM records, staffing requests, assignments, contracts, timesheets, payroll, billing, email notifications, or audit logs. Do not collect new sensitive employee documents through this application. The existing workforce credential feature remains separate and has not been validated as agency document storage.
 
-Render's `AGENCY_ADMIN_EMAIL` is set to the requested founder address, `anthony@statworkforce.com`. If the existing admin account has a different or missing email, access fails closed and the account record must be corrected through a controlled process. This environment-variable check does not provide MFA or replace the planned independent agency identity system.
+Render is configured with `AGENCY_ADMIN_EMAIL=anthony@statworkforce.com`. If the existing admin account has a different or missing email, access fails closed and the account record must be corrected through a controlled process. This environment-variable check does not provide MFA or replace the planned independent agency identity system.
 
 ## Validation and deployment
 
 - No schema or database migration was added.
 - `git diff --check` passed.
-- Lint and TypeScript passed using the bundled Node runtime. The production build could not complete locally: the installed native Next.js, Lightning CSS, and Sharp binaries are unusable in this signed runtime, while the build also needs Google Fonts network access. A GitHub Actions verification workflow now runs install, Prisma generation, lint, type checking, and the production build on Linux.
-- This branch has not been pushed, merged, or deployed. The full agency security and authorization requirements are not met by this first implementation slice.
+- Lint and TypeScript passed using the bundled Node runtime. The production build could not complete locally because native Next.js, Lightning CSS, and Sharp binaries are unusable in this signed runtime, and the build also needs Google Fonts network access.
+- GitHub Actions completed the Linux verification workflow, including install, Prisma generation, lint, type checking, disposable PostgreSQL migration/seed, and production build.
+- The change was merged to `main` and Render deployed commit `d350505` successfully on December 11, 2026. The live `/admin` page shows the new overview. A hospital-admin session was denied at `/admin/inquiries`, confirming the route fails closed for that account.
+- The deployment is a limited foundation only. The full agency security and authorization requirements are not met.
 
 ## Required next engineering work
 
