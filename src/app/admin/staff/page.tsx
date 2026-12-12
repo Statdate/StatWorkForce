@@ -1,6 +1,6 @@
 import { MailCheck } from "./mail-check";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { roster, shift } from "@/lib/agency";
+import { roster, shift, team } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { card, input, Intro, line, type PageProps, pill, RoleFields, small } from "../../portal-ui";
 import { InviteForm } from "../invite-form";
@@ -35,6 +35,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
       </InviteForm>
       <MailCheck />
     </details>}
+    {!demo && !due && <Subscribers />}
     {waiting.length>0 && <section className={card+" mb-5 scroll-mt-4"} id="applications">
       <h2 className="text-lg font-bold">Applications & invitations ({waiting.length})</h2>
       <p className={small}>Check each applicant’s identity and role before granting access. Active employees appear below after activation.</p>
@@ -72,4 +73,38 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
       </article>)}
     </div>
   </DashboardShell>;
+}
+
+async function Subscribers() {
+  const people = await prisma.user.findMany({
+    where: { ...team(false), email: { not: null }, jobSubscriptions: { some: {} } },
+    orderBy: { lastName: "asc" },
+    select: { firstName: true, lastName: true, email: true, nurseType: true, specialties: true,
+      jobSubscriptions: { select: { kind: true, email: true } } },
+  });
+  const list = people.map(p => ({
+    ...p, kinds: p.jobSubscriptions.filter(s => s.email === p.email).map(s => s.kind),
+  })).filter(p => p.kinds.length);
+  const failed = await prisma.jobAlert.count({
+    where: { nextAttemptAt: null, acceptedAt: null, request: { closedAt: null, startsAt: { gt: new Date() } } },
+  });
+  return <details className={card + " mb-5"} id="subscribers">
+    <summary className="font-semibold">Job alert subscribers ({list.length}){failed > 0 &&
+      <span className="ml-2 text-sm text-red-900">{failed} undelivered</span>}</summary>
+    <div className="mt-3 flex flex-wrap gap-2">
+      <span className={pill}>Travel jobs · {list.filter(p => p.kinds.includes("TRAVEL")).length}</span>
+      <span className={pill}>Registry shifts · {list.filter(p => p.kinds.includes("REGISTRY")).length}</span>
+    </div>
+    <p className={small + " mt-2"}>Active staff who opted in receive individual emails for new openings in their role and specialty.</p>
+    {failed > 0 && <p className="mt-2 text-sm text-red-900">Some alerts couldn’t be sent after three attempts. Check the Gmail connection under Add employee.</p>}
+    <ul className="mt-2 max-h-80 divide-y divide-slate-100 overflow-y-auto">
+      {list.map(p => <li key={p.email} className={line + " py-3 text-sm"}>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <b>{p.firstName} {p.lastName} · {p.nurseType}</b> · {p.specialties.join(" / ")}
+          <p className={small}>{p.email}</p>
+        </div>
+        <span className={pill}>{p.kinds.length === 2 ? "Travel + registry" : p.kinds[0] === "TRAVEL" ? "Travel" : "Registry"}</span>
+      </li>)}
+    </ul>
+  </details>;
 }

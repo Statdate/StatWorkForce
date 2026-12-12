@@ -4,21 +4,22 @@ import { useActionState, useState } from "react";
 import type { LoginAction, PublicPortal } from "@/lib/validation/auth";
 import { inputClass, NewPasswordFields, PasswordField, submitClass } from "./fields";
 
-type Props = { portal?: PublicPortal; action: LoginAction };
+type Props = { portal?: PublicPortal; action: LoginAction; job?: string };
 
-export function SignInForm({ action, portal }: Props) {
+export function SignInForm({ action, portal, job }: Props) {
   const [identifier, setIdentifier] = useState("");
   const [legacy,setLegacy]=useState(false);
   const [changing, setChanging] = useState(false);
-  return <Credentials legacy={legacy} setLegacy={setLegacy} identifier={identifier} setIdentifier={setIdentifier} key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
+  return <Credentials job={job} legacy={legacy} setLegacy={setLegacy} identifier={identifier} setIdentifier={setIdentifier} key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
 }
 
-function Credentials({ action, portal, changing, toggle, identifier, setIdentifier, legacy, setLegacy }: Props & { legacy:boolean;setLegacy:(v:boolean)=>void; identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
+function Credentials({ action, portal, job, changing, toggle, identifier, setIdentifier, legacy, setLegacy }: Props & { legacy:boolean;setLegacy:(v:boolean)=>void; identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
   const [state, submit, pending] = useActionState(action, undefined);
   const label = portal === "hospital" ? "Hospital badge number" : portal === "staff" ? legacy?"Staff badge number":"Staff email" : "Agency email";
 
   return (
     <form action={submit} className="mt-6 space-y-5">
+      {portal === "staff" && typeof job === "string" && <input type="hidden" name="job" value={job} />}
       {portal && <input type="hidden" name="loginType" value={portal} />}
       <input type="hidden" name="intent" value={changing ? "change" : "login"} />
       <div>

@@ -28,6 +28,14 @@ export function Signup({children}:{children:ReactNode}){
     <label className="block">Experience & preferred location (optional)<textarea className={inputClass+" py-3 font-normal"} name="notes" rows={2} maxLength={600} placeholder="PACU, 3 years • Santa Clarita"/></label>
     <input type="text" name="website" tabIndex={-1} autoComplete="off" hidden/>
     <NewPasswordFields/>
+    <fieldset className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+      <legend className="px-1 font-bold">Email me about new openings (optional)</legend>
+      <div className="flex flex-wrap gap-x-6">
+        <label className="flex min-h-10 items-center gap-2"><input className="size-5 accent-teal-800" type="checkbox" name="travelAlerts" value="yes"/>Travel jobs</label>
+        <label className="flex min-h-10 items-center gap-2"><input className="size-5 accent-teal-800" type="checkbox" name="registryAlerts" value="yes"/>Registry shifts</label>
+      </div>
+      <p className="text-xs font-normal leading-5 text-slate-600">After activation, we’ll email you when a new opening matches your role and specialty. Unsubscribe anytime.</p>
+    </fieldset>
     <div className="text-xs font-normal leading-5 text-slate-600">We use this email for sign-in and account updates. Please leave out patient information and personal documents. <Link href="/privacy" className="underline">Privacy policy</Link></div>
     {state.error && <div role="alert" className="rounded-lg bg-red-50 p-3 text-red-900">{state.error}</div>}
     <button className={submitClass} disabled={pending}>{pending?"Submitting…":"Create account & apply"}</button>

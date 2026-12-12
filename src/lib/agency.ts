@@ -5,12 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { makeWindow, type Window } from "@/lib/shift-time";
 export { localDate, day, shift, type Window } from "@/lib/shift-time";
 
-export const staffId = "sw-agency-staff";
-export const demoId = "sw-demo-staff";
-export const isStaff = (id: string) => id === staffId || id === demoId;
-export const team = (demo: boolean) => ({
-  hospitalId: demo ? demoId : staffId, accountType: "WORKER" as const, isActive: true,
-});
+import { isStaff, team } from "./agency-scope";
+export { isStaff, team, staffId, demoId } from "./agency-scope";
 export const nurseTypes = ["RN", "LVN", "CNA", "Surgical tech", "Other"];
 export const services = ["PACU", "PreOp", "Perioperative", "OR", "ICU", "Telemetry", "Med-Surg", "ED", "Other"];
 export const dateOnly = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });

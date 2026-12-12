@@ -39,7 +39,10 @@ export async function applyForWork(_:Outcome,form:FormData):Promise<Outcome>{
     const passwordHash=await hashPassword(next.password);
     if(!await unavailable(email)){
       await prisma.staffEnrollment.createMany({
-        data:[{...parsed.data,preference,notes,passwordHash}],skipDuplicates:true
+        data:[{...parsed.data,preference,notes,passwordHash,
+          travelAlerts: form.get("travelAlerts") === "yes",
+          registryAlerts: form.get("registryAlerts") === "yes",
+        }],skipDuplicates:true
       });
     }
   } catch {return {error:"Couldn’t save your application. Try again or call (661) 235-3941."};}
@@ -147,7 +150,11 @@ export async function activateStaff(_:Outcome,form:FormData):Promise<Outcome>{
         type:"NURSE",name:firstName+" "+lastName,email,
         details:[nurseType,specialty,record.preference].join(" · "),message:"Staff account activated. "+(record.notes??"")
       }});
+      const subscriptions = (["TRAVEL","REGISTRY"] as const)
+        .filter(kind => kind === "TRAVEL" ? record.travelAlerts : record.registryAlerts)
+        .map(kind => ({ kind, email }));
       return tx.user.create({data:{
+        jobSubscriptions: { create: subscriptions },
         email,firstName,lastName,nurseType,specialties:[specialty],passwordHash:hash,passwordChangedAt:new Date(),
         badgeNumber:"SW-S-"+randomBytes(8).toString("hex").toUpperCase(),accountType:"WORKER",
         hospital:{connectOrCreate:{where:{id:staffId},create:{id:staffId,name:"Stat Workforce staff"}}},
