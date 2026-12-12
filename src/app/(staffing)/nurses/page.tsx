@@ -19,7 +19,7 @@ export default function Nurses() {
           <p>Choose registry shifts, travel contracts or both. We’ll review your information and email you if we invite you to the staff portal. Signing up doesn’t guarantee an assignment.</p>
           <a href="tel:+16612353941">Call (661) 235-3941</a>
         </section>
-        <Link className={styles.secondary} href="/login/staff">Already registered? Sign in</Link>
+        <Link className={styles.secondary+" mt-5"} href="/login/staff">Already registered? Sign in</Link>
       </div>
       <div id="signup" className={styles.panel}>
         <h2>Sign up for work opportunities</h2>

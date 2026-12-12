@@ -8,13 +8,13 @@ type Props = { portal?: PublicPortal; action: LoginAction };
 
 export function SignInForm({ action, portal }: Props) {
   const [identifier, setIdentifier] = useState("");
+  const [legacy,setLegacy]=useState(false);
   const [changing, setChanging] = useState(false);
-  return <Credentials identifier={identifier} setIdentifier={setIdentifier} key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
+  return <Credentials legacy={legacy} setLegacy={setLegacy} identifier={identifier} setIdentifier={setIdentifier} key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
 }
 
-function Credentials({ action, portal, changing, toggle, identifier, setIdentifier }: Props & { identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
+function Credentials({ action, portal, changing, toggle, identifier, setIdentifier, legacy, setLegacy }: Props & { legacy:boolean;setLegacy:(v:boolean)=>void; identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
   const [state, submit, pending] = useActionState(action, undefined);
-  const [legacy,setLegacy]=useState(false);
   const label = portal === "hospital" ? "Hospital badge number" : portal === "staff" ? legacy?"Staff badge number":"Staff email" : "Agency email";
 
   return (

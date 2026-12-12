@@ -322,10 +322,15 @@ test("public application, pending status, review, resend and email confirmation"
   await open(agency,"/admin/staff");await button(agency,"Resend invitation").click();
   const latest=await activationLink(agency);assert.ok(old!==latest);
   for(const path of [old,latest]){
+    if(path===latest)await open(p,"/login/staff");
     await open(p,path);await field(p,"Staff email").fill(account);await field(p,"Password").fill(pass);
     await button(p,"Activate & sign in").click();
     if(path===old)await see(p,"This invitation is invalid");else await p.waitForURL("**/worker");
   }
   await see(p,"Available assignments");await open(agency,"/admin/staff");
   await button(agency,"Jordan Sample, RN").waitFor();await p.close();
+  await open(agency,"/admin/staff");await agency.getByText("Add employee",{exact:true}).click();
+  await field(agency,"First name").fill("Jordan");await field(agency,"Last name").fill("Sample");
+  await field(agency,"Staff email").fill(account.toUpperCase());await button(agency,"Create invitation").click();
+  await see(agency,"This email belongs to an existing account");
 });
