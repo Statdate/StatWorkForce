@@ -50,12 +50,15 @@ export async function Assignments({ query }: { query: Query }) {
   });
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
     <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} demo={demo} notice={query.notice} />
+    <div className="mb-3 -mt-3 lg:hidden">
+      <a href="#email-alerts" className={subtle}>Manage email alerts</a>
+    </div>
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(19rem,1fr)]">
       <div className="min-w-0 space-y-4">
         <AssignmentBoard listings={listings} />
-        <EmailAlerts email={demo ? null : user.email} demo={demo} kinds={profile.jobSubscriptions.map(s => s.kind)} />
       </div>
       <aside className="min-w-0 space-y-5">
+        <EmailAlerts email={demo ? null : user.email} demo={demo} kinds={profile.jobSubscriptions.map(s => s.kind)} />
         <section id="availability" className={card + " space-y-4"}>
           <h2 className={heading}>My availability</h2>
           <p className={small}>Choose multiple dates or repeat your hours by weekday.</p>

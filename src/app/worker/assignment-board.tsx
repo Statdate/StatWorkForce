@@ -93,7 +93,7 @@ function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; link
   }
 
   return <>
-    <div className="flex items-center gap-2 px-3 pt-3 sm:px-5 sm:pt-4">
+    <div className="flex items-center gap-2 px-3 pt-3 sm:px-5 sm:pt-4 [&>button]:shrink-0">
       {jobs.length > 0 ? <label className="relative min-w-0 grow">
         <svg aria-hidden="true" className="absolute left-3 top-3 text-slate-500" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
@@ -101,7 +101,7 @@ function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; link
         <input type="search" aria-label="Search assignments" value={search} onChange={e => {
           setSearch(e.target.value);
           viewport.current?.scrollTo(0, 0);
-        }} placeholder="Hospital, city or specialty" className="h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-2 text-sm"/>
+        }} placeholder="Hospital, city, specialty" className="h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-2 text-sm"/>
       </label> : <div className="grow"/>}
       <RefreshBoard/>
     </div>
@@ -135,8 +135,8 @@ function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; link
 function JobCard({ job, featured }: { job: Listing; featured: boolean }) {
   return <article className={"rounded-xl border p-3 [overflow-wrap:anywhere] sm:p-4 " + (featured ? "border-teal-600 bg-teal-50/50" : "border-slate-200")}>
     <div className="flex flex-wrap items-center justify-between gap-1.5">
-      <h3 className="text-lg font-bold leading-6 tracking-tight">{job.role}
-        <span className="ml-2 text-sm font-medium tracking-normal text-slate-600">{job.unit}</span>
+      <h3 className="text-lg font-bold leading-6 tracking-tight">{job.role}{" "}
+        <span className="ml-1 text-sm font-medium tracking-normal text-slate-600">{job.unit}</span>
       </h3>
       <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-900">{job.status}</span>
     </div>

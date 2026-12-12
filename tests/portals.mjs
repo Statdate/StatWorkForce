@@ -383,6 +383,8 @@ test("switch an existing badge to verified email and preserve tasks and files",a
 test("assignment tabs, scroll buttons, search, keyboard and phone layout",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  // The badge migration test rotates this worker's session.
+  await login(nurse,"Staff",...staffAccess);
   const hospital=await db.agencyHospital.findFirstOrThrow({where:{facilityName:"Example Recovery Center"}});
   const ids=[];
   try {
