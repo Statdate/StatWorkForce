@@ -1,6 +1,7 @@
 import * as z from "zod";
 
 export const LoginFormSchema = z.object({
+  loginType: z.enum(["agency", "staff"]),
   identifier: z
     .string()
     .trim()
@@ -11,6 +12,7 @@ export const LoginFormSchema = z.object({
 export type LoginFormState =
   | {
       errors?: {
+        loginType?: string[];
         identifier?: string[];
         password?: string[];
       };
