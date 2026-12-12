@@ -1,0 +1,52 @@
+import "server-only";
+import { redirect } from "next/navigation";
+import { authenticateUser, dashboardPathFor, type Portal } from "@/lib/auth";
+import { hashPassword, validateNewPassword } from "@/lib/password";
+import { prisma } from "@/lib/prisma";
+import { createSession } from "@/lib/session";
+import { LoginFormSchema, type LoginFormState } from "@/lib/validation/auth";
+
+export async function signIn(portal: Exclude<Portal, "mobile">, form: FormData): Promise<LoginFormState> {
+  const parsed = LoginFormSchema.safeParse({
+    identifier: form.get("identifier"),
+    password: form.get("password"),
+    intent: form.get("intent"),
+  });
+  const agency = portal === "agency";
+  const label = agency ? "email address" : "badge number";
+  if (!parsed.success || parsed.data.identifier.includes("@") !== agency) {
+    return { message: `Enter your ${label} and current password.` };
+  }
+
+  const { identifier, password, intent } = parsed.data;
+  const result = await authenticateUser(identifier, password, portal);
+  if (!result.ok) {
+    if (result.reason === "locked") {
+      const minutes = Math.ceil(result.retryAfterSeconds / 60);
+      return { message: `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` };
+    }
+    return { message: agency ? "Check your email and password." : "Check your portal, badge number and password." };
+  }
+
+  const { user } = result;
+  let changedAt = user.passwordChangedAt;
+  if (intent === "change") {
+    const next = validateNewPassword(form);
+    if (!next.password) return { message: next.error ?? "Check your new password." };
+    if (next.password === password) return { message: "Choose a different password." };
+    const passwordHash = await hashPassword(next.password);
+    changedAt = new Date();
+    const updated = await prisma.user.updateMany({
+      where: {
+        id: user.id, isActive: true, accountType: user.accountType, hospitalId: user.hospitalId,
+        badgeNumber: user.badgeNumber, email: user.email, passwordChangedAt: user.passwordChangedAt,
+        passwordHash: user.passwordHash,
+      },
+      data: { passwordHash, passwordChangedAt: changedAt },
+    });
+    if (updated.count !== 1) return { message: "Your account changed. Please sign in again." };
+  }
+
+  await createSession(user.id, user.accountType, changedAt);
+  redirect(agency ? "/admin/hospitals" : dashboardPathFor(user.accountType));
+}

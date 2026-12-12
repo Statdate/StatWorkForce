@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { agencyHospitalId } from "@/lib/agency-owner";
 import { prisma } from "@/lib/prisma";
 
 const grantLifetimeMs = 2 * 60 * 60 * 1000;
@@ -23,7 +24,7 @@ export function matchesAdminResetCode(code: FormDataEntryValue | null, digest: s
 
 export async function findEligibleAdmin(grant: NonNullable<ReturnType<typeof readAdminResetGrant>>) {
   const users = await prisma.user.findMany({
-    where: { badgeNumber: grant.badgeNumber, isActive: true },
+    where: { badgeNumber: grant.badgeNumber, isActive: true, hospitalId: { not: agencyHospitalId } },
     take: 2,
     select: { id: true, accountType: true, passwordChangedAt: true },
   });

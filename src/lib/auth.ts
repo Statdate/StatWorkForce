@@ -1,4 +1,6 @@
 import "server-only";
+import { agencyHospitalId, isOwner } from "@/lib/agency-owner";
+import type { PublicPortal } from "@/lib/validation/auth";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 
@@ -32,27 +34,36 @@ export type AuthResult =
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "locked"; retryAfterSeconds: number };
 
-/**
- * Staff can sign in by badge number; the dedicated agency owner can use the
- * globally unique email address. Badge login retains the existing
- * single-hospital assumption documented in README.
- */
-export async function authenticateUser(identifier: string, password: string): Promise<AuthResult> {
+export type Portal = PublicPortal | "agency" | "mobile";
+
+export async function authenticateUser(identifier: string, password: string, portal: Portal): Promise<AuthResult> {
   const normalizedIdentifier = identifier.trim();
+  if (portal !== "agency" && normalizedIdentifier.includes("@")) return { ok: false, reason: "invalid" };
   const key = attemptKey(normalizedIdentifier);
   const existing = loginAttempts.get(key);
   if (existing?.lockedUntil && existing.lockedUntil > Date.now()) {
     return { ok: false, reason: "locked", retryAfterSeconds: secondsUntil(existing.lockedUntil) };
   }
 
-  const user = await prisma.user.findFirst({
-    where: {
-      isActive: true,
-      ...(normalizedIdentifier.includes("@")
-        ? { email: normalizedIdentifier.toLowerCase() }
-        : { badgeNumber: normalizedIdentifier }),
-    },
-  });
+  // Never let a public or mobile badge select the dedicated owner. Fail
+  // closed if a badge is ambiguous across hospitals.
+  const users = portal === "agency"
+    ? await prisma.user.findMany({
+        where: { email: normalizedIdentifier.toLowerCase(), hospitalId: agencyHospitalId, isActive: true },
+        take: 1,
+      })
+    : await prisma.user.findMany({
+        where: {
+          isActive: true,
+          hospitalId: { not: agencyHospitalId },
+          badgeNumber: normalizedIdentifier,
+          ...(portal === "staff" ? { accountType: "WORKER" as const } :
+            portal === "hospital" ? { accountType: { in: ["ADMIN" as const, "MANAGER" as const] } } : {}),
+        },
+        take: 2,
+      });
+  const user = users.length === 1 && (portal !== "agency" ||
+    isOwner(users[0])) ? users[0] : null;
   // Always run the bcrypt compare, even for a badge number that doesn't
   // exist — against a fixed dummy hash so a non-existent badge takes the
   // same time as a wrong password, instead of returning near-instantly and

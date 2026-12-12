@@ -1,0 +1,39 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import type { LoginAction, PublicPortal } from "@/lib/validation/auth";
+import { inputClass, NewPasswordFields, PasswordField, submitClass } from "./fields";
+
+type Props = { portal?: PublicPortal; action: LoginAction };
+
+export function SignInForm({ action, portal }: Props) {
+  const [changing, setChanging] = useState(false);
+  return <Credentials key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
+}
+
+function Credentials({ action, portal, changing, toggle }: Props & { changing: boolean; toggle: () => void }) {
+  const [state, submit, pending] = useActionState(action, undefined);
+  const label = portal === "hospital" ? "Hospital badge number" : portal === "staff" ? "Staff badge number" : "Agency email";
+
+  return (
+    <form action={submit} className="mt-6 space-y-5">
+      {portal && <input type="hidden" name="loginType" value={portal} />}
+      <input type="hidden" name="intent" value={changing ? "change" : "login"} />
+      <div>
+        <label htmlFor="identifier" className="block text-sm font-semibold">{label}</label>
+        <input id="identifier" name="identifier" type={portal ? "text" : "email"}
+          required autoCapitalize="none" spellCheck={false} maxLength={254} autoComplete="username" className={inputClass} />
+      </div>
+      <PasswordField name="password" label={changing ? "Current password" : "Password"} />
+      {changing && <NewPasswordFields />}
+      {state?.message && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{state.message}</p>}
+      <button type="submit" disabled={pending} className={submitClass}>
+        {pending ? "Please wait…" : changing ? "Change password and sign in" : "Sign in"}
+      </button>
+      <button type="button" disabled={pending} onClick={toggle}
+        className="block text-sm font-semibold text-[#8b1020] underline underline-offset-4">
+        {changing ? "Back to sign in" : "Change password"}
+      </button>
+    </form>
+  );
+}

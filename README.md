@@ -673,7 +673,22 @@ against how the app actually queries data or routes pages).
 
 The homepage uses [A Doctor and Nurses having Conversation by RDNE Stock project](https://www.pexels.com/photo/a-doctor-and-nurses-having-conversation-6129159/) under the [Pexels license](https://www.pexels.com/license/). The photo illustrates a hospital setting.
 
-### Admin password recovery
+### Portal access
+
+`/login` accepts badges for Hospitals (hospital admins and managers) and
+Staff (workers). Change password requires the current password. A successful
+change invalidates earlier web and mobile sessions for that account.
+
+The unlisted owner sign-in is `/owner/login`. Only the active owner matching
+the configured email, agency ID, owner badge and admin role can open the CRM.
+For first setup or recovery, use an authenticated interactive shell on the
+production service to run `npm run owner:code`. Use the result at
+`/owner/setup` within 30 minutes. Keep the code out of URLs, logs and messages.
+Only the password submission creates or updates the owner. It invalidates
+older codes and sessions. A disabled account or conflicting identity blocks
+setup. No static bootstrap credential is needed.
+
+### Hospital admin password recovery
 
 An operator with access to the hosting environment can enable a one-time reset
 for a unique, active admin badge. Generate a random 32-byte code in hex and
