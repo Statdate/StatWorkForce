@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getApiUser, isAgencyAdmin } from "@/lib/dal";
 import { shift } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
@@ -5,16 +6,27 @@ import { prisma } from "@/lib/prisma";
 export async function GET() {
   const user = await getApiUser();
   if (!user || !isAgencyAdmin(user)) return new Response(null, { status: 403 });
-  const requests = await prisma.agencyRequest.findMany({
-    where: { client: { archivedAt: null }, startsAt: { gt: new Date() }, closedAt: null },
-    select: { id: true, startsAt: true, endsAt: true, reviewedAt: true, specialty: true, nurseType: true, quantity: true,
-      client: { select: { isDemo: true, facilityName: true } }, _count: { select: { responses: true } } },
-    orderBy: { createdAt: "desc" },
-  });
-  const item = requests.find(r => !r.reviewedAt && !r.client.isDemo);
+  const now = new Date();
+  const [requests, availability] = await Promise.all([
+    prisma.agencyRequest.findMany({
+    where: { client: { archivedAt: null }, startsAt: { gt: now }, closedAt: null },
+    select: { id: true, unit: true, startsAt: true, endsAt: true, reviewedAt: true, specialty: true, nurseType: true, quantity: true,
+      client: { select: { isDemo: true, facilityName: true } }, responses: { select: { workerId: true, matchedAt: true, interestedAt: true }, orderBy: { workerId: "asc" } } },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    }),
+    prisma.agencyAvailability.findMany({
+      where: { endsAt: { gt: now } }, select: { id: true }, orderBy: { id: "asc" },
+    }),
+  ]);
+  function summary(demo: boolean) {
+    const unread = requests.filter(r => !r.reviewedAt && r.client.isDemo === demo);
+    const item = unread[0];
+    if (!item) return "";
+    return (demo ? "Demo · " : "") + unread.length + " new · " + item.client.facilityName + " · " +
+      item.quantity + " × " + item.specialty + " " + item.nurseType + " · " + item.unit + " · " + shift(item);
+  }
   return Response.json({
-    summary: item ? item.client.facilityName + " · " + item.quantity + " × " + item.specialty + " " + item.nurseType + " · " + shift(item) : "",
-    count: requests.filter(r => !r.reviewedAt && !r.client.isDemo).length,
-    stamp: requests.map(r => r.id + "/" + r._count.responses + "/" + Number(!!r.reviewedAt)).join(","),
+    live: summary(false), demo: summary(true),
+    stamp: createHash("sha256").update(JSON.stringify([requests, availability])).digest("hex"),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

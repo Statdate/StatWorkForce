@@ -9,7 +9,11 @@ const screens = [
   { href: "/admin/credentials", label: "Credentials" },
 ] as const;
 
-export function AdminNav({ current, hasAgencyAccess = false }: { current: string; hasAgencyAccess?: boolean }) {
+export function AdminNav({ current, hasAgencyAccess = false, demo = false }: { current: string; hasAgencyAccess?: boolean; demo?: boolean }) {
+  function destination(path: string) {
+    if (!demo || !["/admin", "/admin/staff", "/admin/staff?tab=due"].includes(path)) return path;
+    return path + (path.includes("?") ? "&" : "?") + "mode=demo";
+  }
   const links = hasAgencyAccess
     ? [screens[0], screens[2], { href: "/admin/staff", label: "Agency staff" },
        { href: "/admin/staff?tab=due", label: "Expiring & tasks" },
@@ -18,12 +22,12 @@ export function AdminNav({ current, hasAgencyAccess = false }: { current: string
   return (
     <nav aria-label="Admin navigation" className="flex flex-wrap gap-2 print:hidden">
       {links.map(({ href, label }) => (
-        <Link key={href} href={href} aria-current={href === current ? "page" : undefined}
+        <Link key={href} href={destination(href)} aria-current={href === current ? "page" : undefined}
           className={`rounded-full px-3 py-1.5 text-sm font-medium ${href === current ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
           {label}
         </Link>
       ))}
-      {hasAgencyAccess && <Alerts />}
+      {hasAgencyAccess && <Alerts demo={demo} />}
     </nav>
   );
 }

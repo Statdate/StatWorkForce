@@ -21,7 +21,7 @@ export async function Overview({ query }: { query: Query }) {
   const suffix = demo ? "?mode=demo" : "";
   const pending = requests.filter(r => !r.reviewedAt).length;
   const open = requests.reduce((sum,r) => sum + r.quantity - r.responses.filter(a => a.matchedAt).length, 0);
-  return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current="/admin" hasAgencyAccess />}>
+  return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current="/admin" hasAgencyAccess demo={demo} />}>
     <Intro title="Hospital requests" subtitle="Review shift needs, compare availability and match staff. All times Pacific." path="/admin" notice={query.notice} demo={demo} />
     <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
       {[[pending,"New requests"],[open,"Open positions"],[available.length,"Staff available"],[requests.flatMap(r => r.responses).filter(r => r.interestedAt && !r.matchedAt).length,"Staff responses"]].map(([count,title]) =>
