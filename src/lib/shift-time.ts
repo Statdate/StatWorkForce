@@ -16,10 +16,13 @@ export type Window = {startsAt: Date; endsAt: Date};
 export const day = 86400000;
 export const localDate = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
 export const clock = (v: Date) => v.toLocaleTimeString("en-GB",{timeZone:"America/Los_Angeles", hourCycle:"h23", hour:"2-digit", minute:"2-digit"});
+export function shiftHours(slot: Window) {
+  const overnight = localDate(slot.startsAt)!==localDate(slot.endsAt);
+  return clock(slot.startsAt)+"–"+clock(slot.endsAt)+(overnight?" (+1 day)":"")+" PT";
+}
 export function shift(slot: Window) {
   const date = (d:Date)=>d.toLocaleDateString("en-US",{timeZone:"America/Los_Angeles",month:"short",day:"numeric",weekday:"short",year:"numeric"});
-  const overnight = localDate(slot.startsAt)!==localDate(slot.endsAt);
-  return date(slot.startsAt)+" · "+clock(slot.startsAt)+"–"+clock(slot.endsAt)+(overnight?" (+1 day)":"")+" PT";
+  return date(slot.startsAt)+" · "+shiftHours(slot);
 }
 export const addDays = (date:string, days:number)=>new Date(Date.parse(date)+days*day).toISOString().slice(0,10);
 export function normalizeTime(raw:string) {
