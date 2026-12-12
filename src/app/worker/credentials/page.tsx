@@ -17,7 +17,7 @@ export default async function CredentialsPage() {
       issuingBody: true, fileName: true, fileMimeType: true, updatedAt: true, deletedAt: true },
   });
   return <DashboardShell roleLabel={agency ? "Agency staff" : "Worker"} userName={user.firstName + " " + user.lastName}
-    nav={agency ? <StaffNav /> : <WorkerNav active="/worker/credentials" />}>
+    nav={agency ? <StaffNav active="credentials" /> : <WorkerNav active="/worker/credentials" />}>
     <CredentialDesk demo={user.hospitalId === demoId} today={localDate(new Date())} records={records.map(c => ({
       ...c, updatedAt: c.updatedAt.toISOString(), expirationDate: c.expirationDate.toISOString().slice(0,10), deletedAt: c.deletedAt?.toISOString() ?? null,
     }))} />

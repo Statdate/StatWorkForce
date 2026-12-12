@@ -21,16 +21,4 @@ export function canCover(nurseKey: string, specialty: string) {
   return Object.hasOwn(roster, nurseKey) && roster[nurseKey].specialties.some((candidate) => candidate === specialty);
 }
 
-const pacificLocal = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-});
-
-export function parsePacificTime(local: string) {
-  const asUtc = new Date(local + "Z").getTime();
-  if (!Number.isFinite(asUtc)) return null;
-
-  // Pacific time is UTC−7 or UTC−8. A wall time can map to zero or two instants on a DST change.
-  const matches = [7, 8].map((hours) => new Date(asUtc + hours * 60 * 60 * 1000))
-    .filter((instant) => pacificLocal.format(instant).replace(" ", "T") === local);
-  return matches.length === 1 ? matches[0] : null;
-}
+export { parsePacificTime } from "@/lib/shift-time";

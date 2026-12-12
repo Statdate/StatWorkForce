@@ -15,7 +15,7 @@ const exceptions = [];
 const role = (p,kind,name)=>p.getByRole(kind,{name,exact:true});
 const button = (p,label)=>role(p,"button",label);
 const field = (p,label)=>p.getByLabel(label,{exact:true});
-const see = (p,text)=>p.getByText(text).first().waitFor({state:"visible"});
+const see = (p,text)=>p.getByText(text).filter({visible:true}).first().waitFor({state:"visible"});
 const open = async(p,path)=>{
   const response = await p.goto(url+path,{waitUntil:"networkidle"});
   assert.ok(response.ok(),path+" failed");
@@ -121,6 +121,7 @@ test("onboard staff, issue badge, assign work and authenticate",async()=>{
   await field(agency,"Task for employee").fill("Add BLS document");
   await field(agency,"Due").fill(day(6));
   await button(agency,"Add task").click();
+  await see(agency,"Staff record updated.");
   await see(agency,"Add BLS document");
   await login(nurse,"Staff",badge,pass);
   await see(nurse,"Add BLS document");await fits(nurse);

@@ -1,3 +1,4 @@
+import { ShiftHours } from "@/components/shift-hours";
 import Link from "next/link";
 import { localDate, nurseTypes, services, shift } from "@/lib/agency";
 import type { AgencyRequest } from "@/generated/prisma/client";
@@ -30,9 +31,7 @@ export function Times({ slot }: { slot?: { startsAt: Date; endsAt: Date } }) {
   const clock = (date: Date) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "America/Los_Angeles" });
   return <>
     <label className="col-span-2">Shift date<input className={input} type="date" name="date" defaultValue={slot && localDate(slot.startsAt)} min={localDate(new Date())} required /></label>
-    <label className="min-w-0">Start<input className={input} type="time" name="start" defaultValue={slot && clock(slot.startsAt)} required /></label>
-    <label className="min-w-0">End<input className={input} type="time" name="end" defaultValue={slot && clock(slot.endsAt)} required /></label>
-    <p className="col-span-2 text-xs font-normal leading-5 text-slate-500">Pacific time. An earlier end time means the next day.</p>
+    <ShiftHours start={slot && clock(slot.startsAt)} end={slot && clock(slot.endsAt)} />
   </>;
 }
 export function RoleFields({ role = "RN", specialty, single = true }: { role?: string; specialty?: string; single?: boolean }) {
@@ -48,6 +47,9 @@ export function ShiftInfo({ item }: { item: Pick<AgencyRequest,"startsAt"|"endsA
     {item.weeks && <p className={small}>{item.weeks} weeks · {item.weeklyHours} hours per week</p>}
   </div>;
 }
-export function StaffNav() {
-  return <nav className="flex flex-wrap gap-5"><Link className={subtle} href="/worker">Assignments & availability</Link><Link className={subtle} href="/worker/credentials">My credentials</Link></nav>;
+export function StaffNav({active="assignments"}:{active?:"assignments"|"availability"|"credentials"}) {
+  return <nav aria-label="Staff navigation" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-center text-xs font-semibold sm:inline-flex sm:gap-2 sm:text-sm">
+    {([["assignments","/worker","Assignments"],["availability","/worker/availability","Availability"],["credentials","/worker/credentials","Credentials"]] as const).map(([id,href,name])=>
+      <Link key={id} href={href} aria-current={active===id?"page":undefined} className="rounded-lg px-1 py-3 text-slate-600 hover:bg-white/60 aria-[current=page]:bg-white aria-[current=page]:text-[#881629] aria-[current=page]:shadow-sm sm:px-5">{name}</Link>)}
+  </nav>;
 }
