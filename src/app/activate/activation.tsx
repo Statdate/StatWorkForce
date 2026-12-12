@@ -13,8 +13,8 @@ export function Activation(){
   const hash=useSyncExternalStore(subscribe,()=>location.hash,()=>null);
   const [state,set]=useState<Outcome>({});
   const [pending,run]=useTransition();
-  const parts=/^#(confirm|setup)\.([A-Za-z0-9_-]{43})$/.exec(hash??"");
-  const applied=parts?.[1]==="confirm";
+  const parts=/^#(migrate|confirm|setup)\.([A-Za-z0-9_-]{43})$/.exec(hash??"");
+  const applied=parts?.[1]!=="setup";
   return <>
     <h1 className="text-3xl font-bold">Activate your staff account</h1>
     {hash!==null && !parts && <p className="my-4">Open the complete link in your invitation or contact support@statworkforce.com.</p>}

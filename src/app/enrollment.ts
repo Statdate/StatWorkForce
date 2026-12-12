@@ -51,26 +51,38 @@ export async function applyForWork(_:Outcome,form:FormData):Promise<Outcome>{
 export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
   await requireAgencyAdmin();
   const id=value(form,"request");
+  const workerId=value(form,"existing");
   const token=randomBytes(32).toString("base64url");
   const tokenHash=digest(token);
   const invitation={tokenHash,expiresAt:new Date(Date.now()+48*3600000),sentAt:null};
   const parsed=person.safeParse(Object.fromEntries(form));
-  if(!id && !parsed.success) return {error:"Enter a first name, last name, valid email, staff type and specialty."};
+  if(!workerId && !id && !parsed.success) return {error:"Enter a first name, last name, valid email, staff type and specialty."};
   try {
     const record=id?await prisma.staffEnrollment.findUnique({where:{id}}):null;
     if(id && !record) return {error:"This invitation has changed. Refresh the page."};
-    const email=record?.email ?? parsed.data!.email;
+    const existing=record?.workerId || (!id && workerId);
+    const worker=existing?await prisma.user.findFirst({
+      where:{id:existing,hospitalId:staffId,accountType:"WORKER",isActive:true,email:null},
+      select:{firstName:true,lastName:true,nurseType:true,specialties:true}
+    }):null;
+    if(existing && !worker)return {error:"Check this staff record before inviting."};
+    const email=record?.email ?? value(form,"email").toLowerCase();
+    if(email.length>254 || !z.email().safeParse(email).success)return {error:"Enter a valid staff email."};
     if(await unavailable(email))return {error:"This email belongs to an existing account. Check the staff roster."};
     if(record){
       const result=await prisma.staffEnrollment.updateMany({
         where:{id,tokenHash:record.tokenHash},data:invitation
       });
       if(!result.count)return {error:"Someone already updated this invitation. Please refresh."};
+    }else if(worker && workerId){
+      const {firstName,lastName,nurseType,specialties}=worker;
+      await prisma.staffEnrollment.create({data:{workerId,firstName,lastName,nurseType,specialty:specialties[0]??"Other",email,...invitation}});
     }else{
       await prisma.staffEnrollment.create({data:{...parsed.data!,...invitation}});
     }
-    const link="https://statworkforce.com/activate#"+(record?.passwordHash?"confirm.":"setup.")+token;
-    const sent=await sendInvitation(email,link,!!record?.passwordHash);
+    const mode=worker?"migrate":record?.passwordHash?"confirm":"setup";
+    const link="https://statworkforce.com/activate#"+mode+"."+token;
+    const sent=await sendInvitation(email,link,mode);
     if(sent)await prisma.staffEnrollment.updateMany({where:{tokenHash},data:{sentAt:new Date()}});
     revalidatePath("/admin/staff");
     revalidatePath("/admin");
@@ -84,8 +96,11 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
 
 export async function cancelInvitation(form:FormData){
   await requireAgencyAdmin();
-  await prisma.staffEnrollment.updateMany({where:{id:value(form,"request"),tokenHash:{not:null}},
-    data:{tokenHash:null,expiresAt:null,sentAt:null}});
+  const id=value(form,"request");
+  await prisma.$transaction([
+    prisma.staffEnrollment.deleteMany({where:{id,workerId:{not:null}}}),
+    prisma.staffEnrollment.updateMany({where:{id,workerId:null,tokenHash:{not:null}},data:{tokenHash:null,expiresAt:null,sentAt:null}})
+  ]);
   revalidatePath("/admin/staff");
   revalidatePath("/admin");
 }
@@ -100,7 +115,15 @@ export async function activateStaff(_:Outcome,form:FormData):Promise<Outcome>{
   const email=value(form,"email").toLowerCase();
   if(email!==record.email)return {error:"Use the email address that received this invitation."};
   let passwordHash=record.passwordHash;
-  if(passwordHash){
+  if(record.workerId){
+    const worker=await prisma.user.findFirst({
+      where:{id:record.workerId,hospitalId:staffId,accountType:"WORKER",isActive:true,email:null},select:{badgeNumber:true}
+    });
+    if(!worker)return {error:expired};
+    const auth=await authenticateUser(worker.badgeNumber,String(form.get("password")??""),"staff");
+    if(!auth.ok || auth.user.id!==record.workerId)return {error:"Check your current staff password. After repeated attempts, wait 15 minutes."};
+    passwordHash=auth.user.passwordHash;
+  }else if(passwordHash){
     const auth=await authenticateUser(email,String(form.get("password")??""),"staff");
     if(auth.ok || auth.reason!=="pending" || auth.enrollmentId!==record.id)
       return {error:!auth.ok && auth.reason==="locked"?"Too many attempts. Try again in 15 minutes.":"Enter the password you chose at signup."};
@@ -115,6 +138,10 @@ export async function activateStaff(_:Outcome,form:FormData):Promise<Outcome>{
     user=await prisma.$transaction(async tx=>{
       const claim=await tx.staffEnrollment.deleteMany({where:{id:record.id,tokenHash,expiresAt:{gt:new Date()}}});
       if(!claim.count)return null;
+      if(record.workerId) return tx.user.update({
+        where:{id:record.workerId,accountType:"WORKER",hospitalId:staffId,isActive:true,AND:[{email:null}],passwordHash:hash},
+        data:{email,passwordChangedAt:new Date()},select:{id:true,passwordChangedAt:true}
+      });
       const {firstName,lastName,nurseType,specialty}=record;
       if(record.preference) await tx.staffingInquiry.create({data:{
         type:"NURSE",name:firstName+" "+lastName,email,

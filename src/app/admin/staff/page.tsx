@@ -16,7 +16,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const now = new Date(), nurses = await roster(demo);
   const waiting=demo||due?[]:await prisma.staffEnrollment.findMany({
     orderBy:{createdAt:"desc"},
-    select:{id:true,firstName:true,lastName:true,email:true,specialty:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
+    select:{id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
   });
   const search = q?.trim().toLowerCase() ?? "";
   const list = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => ({ n, reminders: work(n,now) })).filter(item => !due || item.reminders.length);
@@ -40,7 +40,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         <div className={line}><strong>{w.firstName} {w.lastName}</strong>
           <span className={pill}>{!w.expiresAt?w.preference?"Awaiting review":"Invitation revoked":w.expiresAt<now?"Expired":w.sentAt?"Sent via Gmail":"Email unconfirmed"}</span>
         </div>
-        <p className={small}>{w.email} · {w.specialty} {w.nurseType} {w.preference && "· "+w.preference}</p>
+        <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {w.specialty} {w.nurseType} {w.preference && "· "+w.preference}</p>
         {w.notes && <p className="mt-1 text-sm">{w.notes}</p>}
         <InviteForm id={w.id} label={w.expiresAt?"Resend invitation":w.preference?"Approve & invite":"Create new invitation"}/>
         {w.expiresAt && <form action={cancelInvitation} className="mt-2"><button className="text-sm font-semibold text-slate-600 underline" name="request" value={w.id}>Revoke link</button></form>}
@@ -58,6 +58,14 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
       {list.map(({ n, reminders }) => <article key={n.id} className={card}>
         <div className={line}><Employee n={n} demo={demo} /><span className={pill}>{n.credentials.length} {n.credentials.length===1?"credential":"credentials"} · {n.agencyTasks.length} open {n.agencyTasks.length===1?"task":"tasks"}</span></div>
         <p className={small + " mt-2"}>{n.specialties.join(" / ")} · {n.email && n.email+" · "} {n.phone || "No phone"} · {n.availability[0] ? shift(n.availability[0]) : "No availability posted"}</p>
+        {!demo && !due && !n.email &&
+          <details className="mt-3 rounded-xl bg-slate-50 p-3 text-sm"><summary className="font-semibold text-teal-900">Switch badge login to email</summary>
+            <p className={small}>They’ll keep their password, credentials and schedule. Badge access continues until they confirm the new address. Manage pending links under Applications & invitations.</p>
+            <InviteForm label="Invite to switch">
+              <input type="hidden" name="existing" value={n.id}/>
+              <label>Employee email<input type="email" name="email" required maxLength={254} className={input}/></label>
+            </InviteForm>
+          </details>}
         {reminders.length > 0 && <ul className="mt-3 space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{reminders.map((r,i) => <li key={i}>{r}</li>)}</ul>}
       </article>)}
     </div>

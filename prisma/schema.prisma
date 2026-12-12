@@ -642,6 +642,7 @@ model AgencyTask {
 }
 
 model StaffEnrollment {
+  workerId     String? @unique
   id           String @id @default(cuid())
   email        String @unique
   firstName    String

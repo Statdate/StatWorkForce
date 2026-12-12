@@ -1,5 +1,6 @@
 CREATE TABLE "StaffEnrollment" (
     "id" TEXT NOT NULL PRIMARY KEY,
+    "workerId" TEXT,
     "email" TEXT NOT NULL,
     "firstName" TEXT NOT NULL,
     "lastName" TEXT NOT NULL,
@@ -15,3 +16,4 @@ CREATE TABLE "StaffEnrollment" (
 );
 CREATE UNIQUE INDEX "StaffEnrollment_email_key" ON "StaffEnrollment"("email");
 CREATE UNIQUE INDEX "StaffEnrollment_tokenHash_key" ON "StaffEnrollment"("tokenHash");
+CREATE UNIQUE INDEX "StaffEnrollment_workerId_key" ON "StaffEnrollment"("workerId");

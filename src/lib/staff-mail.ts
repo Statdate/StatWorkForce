@@ -4,7 +4,7 @@ import { createTransport } from "nodemailer";
 const user="support@statworkforce.com";
 export function mailReady(){ return !!process.env.GMAIL_APP_PASSWORD?.trim(); }
 
-export async function sendInvitation(email:string, link:string, applied:boolean) {
+export async function sendInvitation(email:string, link:string, mode:"migrate"|"confirm"|"setup") {
   const pass=process.env.GMAIL_APP_PASSWORD?.replace(/\s/g,"");
   if(!pass) return false;
   const transport=createTransport({
@@ -12,7 +12,7 @@ export async function sendInvitation(email:string, link:string, applied:boolean)
     auth:{user,pass}, connectionTimeout:8000, greetingTimeout:8000, socketTimeout:15000,
     disableFileAccess:true,disableUrlAccess:true,
   });
-  const step=applied?"Enter the password you chose when signing up.":"Choose a password for your staff account.";
+  const step=mode==="migrate"?"Enter your current staff password to replace your badge login with this email.":mode==="confirm"?"Enter the password you chose when signing up.":"Choose a password for your staff account.";
   const text=[
     "Welcome to Stat Workforce",
     "We’ve invited you to our staff portal. Your sign-in email is "+email+".",

@@ -299,6 +299,7 @@ test("staff password change and return to the correct dashboard",async()=>{
   await button(p,"Change password and sign in").click();
   await p.waitForURL("**/worker");await see(p,"Available assignments");
   await button(p,"Sign out").click();await p.waitForURL("**/login");
+  staffAccess[1]=updated;
   await login(p,"Staff",staffAccess[0],updated);await see(p,"Available assignments");
 });
 
@@ -333,4 +334,33 @@ test("public application, pending status, review, resend and email confirmation"
   await field(agency,"First name").fill("Jordan");await field(agency,"Last name").fill("Sample");
   await field(agency,"Staff email").fill(account.toUpperCase());await button(agency,"Create invitation").click();
   await see(agency,"This email belongs to an existing account");
+});
+
+test("switch an existing badge to verified email and preserve tasks and files",async()=>{
+  const {Client}=createRequire(import.meta.url)("pg");
+  const db=new Client({connectionString:process.env.DATABASE_URL});
+  await db.connect();
+  const p=await page(375);
+  try{
+    const row=await db.query('UPDATE "User" SET email=NULL WHERE email=$1 AND "hospitalId"=$2 RETURNING id, "badgeNumber"',[staffAccess[0],"sw-agency-staff"]);
+    assert.equal(row.rowCount,1);
+    const {badgeNumber,id}=row.rows[0];
+    await open(agency,"/admin/staff");
+    await agency.getByText("Switch badge login to email",{exact:true}).click();
+    await field(agency,"Employee email").fill(staffAccess[0]);
+    await button(agency,"Invite to switch").click();
+    const path=await activationLink(agency);
+    await open(p,"/login/staff");await button(p,"Use an existing or demo badge").click();
+    await field(p,"Staff badge number").fill(badgeNumber);await field(p,"Password").fill(staffAccess[1]);
+    await button(p,"Sign in").click();await p.waitForURL("**/worker");
+    await button(p,"Sign out").click();await p.waitForURL("**/login");
+    await open(p,path);await field(p,"Staff email").fill(staffAccess[0]);await field(p,"Password").fill(staffAccess[1]);
+    await button(p,"Activate & sign in").click();await p.waitForURL("**/worker");
+    await see(p,"Add BLS document");
+    await open(p,"/worker/credentials");await see(p,"No file attached");
+    const result=await db.query('SELECT id FROM "User" WHERE email=$1',[staffAccess[0]]);
+    assert.equal(result.rows[0].id,id);
+    await button(p,"Sign out").click();await p.waitForURL("**/login");
+    await login(p,"Staff",...staffAccess);await see(p,"Add BLS document");
+  } finally {await db.end();await p.close();}
 });
