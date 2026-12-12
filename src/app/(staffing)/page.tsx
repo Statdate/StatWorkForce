@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import nurse from "../login/pacu-nurse.webp";
-import hospitalTeam from "./hospital-team.webp";
+import bridge from "./coast/bixby-a1Z70U_3qaI.jpg";
+import bridge1200 from "./coast/bixby-1200.webp";
+import bridge2000 from "./coast/bixby-2000.webp";
+import bridge2880 from "./coast/bixby-2880.webp";
+import malibu from "./coast/malibu-GCLKIp9NbLc.jpg";
+import malibu900 from "./coast/malibu-900.webp";
+import malibu1500 from "./coast/malibu-1500.webp";
+import malibu2048 from "./coast/malibu-2048.webp";
 import { prisma } from "@/lib/prisma";
 import styles from "./staffing.module.css";
 
@@ -11,6 +17,30 @@ export const dynamic = "force-dynamic";
 
 const specialties = ["PACU","PreOp","Perioperative","OR","ICU","Telemetry","Med-Surg","ED","Other"];
 const steps = [["01","Create your profile","Tell us about your experience and what you want from your next assignment."],["02","Connect with us","Our team reviews your profile and discusses your preferences."],["03","Get ready to work","Complete the applicable credentialing and placement requirements."]];
+
+const photos = {
+  bridge: { original: bridge, variants: [bridge1200, bridge2000, bridge2880] },
+  malibu: { original: malibu, variants: [malibu900, malibu1500, malibu2048] },
+};
+
+function CoastPhoto({ scene, hero = false }: { scene: keyof typeof photos; hero?: boolean }) {
+  const { original, variants } = photos[scene];
+  // Match the wider bridge frame defined in the homepage stylesheet.
+  const sizes = hero
+    ? "(max-width: 860px) 142vw, (max-width: 1304px) 82vw, 990px"
+    : scene === "bridge"
+      ? "(max-width: 560px) 142vw, (max-width: 1304px) 71vw, 864px"
+      : "(max-width: 560px) 100vw, (max-width: 1304px) 50vw, 608px";
+  return (
+    <picture className={scene === "bridge" ? styles.bridgeFrame : undefined}>
+      <source type="image/webp" sizes={sizes}
+        srcSet={variants.map(image => image.src + " " + image.width + "w").join(", ")} />
+      <Image src={original} fill unoptimized loading={hero ? "eager" : "lazy"}
+        fetchPriority={hero ? "high" : "auto"}
+        alt={hero ? "Bixby Creek Bridge above the Pacific coast in Big Sur, California" : ""} />
+    </picture>
+  );
+}
 
 type Search = { specialty?: string; location?: string; kind?: string; search?: string };
 export default async function Home({searchParams}: {searchParams: Promise<Search>}) {
@@ -35,8 +65,7 @@ export default async function Home({searchParams}: {searchParams: Promise<Search
           <div className={styles.actions}><Link className={styles.primary} href="/nurses#signup">Apply now →</Link><Link className={styles.secondary} href="/login/staff">Sign in</Link></div>
         </div>
         <div className={styles.careerPhoto}>
-          <Image src={nurse} alt="A nurse working in a post-anesthesia care unit" fill preload unoptimized sizes="(max-width: 860px) 100vw, 700px"/>
-          <span className={styles.photoCredit}>U.S. Navy photo by Deidre Smith. No Department of War endorsement implied.</span>
+          <CoastPhoto scene="bridge" hero />
         </div>
       </div>
     </section>
@@ -54,8 +83,8 @@ export default async function Home({searchParams}: {searchParams: Promise<Search
     <section id="work-your-way" className={styles.shell+" "+styles.careerPaths}>
       <h2>Work your way.</h2><p className={styles.centerIntro}>Find a career path that fits your goals.</p>
       <div className={styles.careerPathGrid}>
-        <article className={styles.careerPath}><div className={styles.pathImage}><Image src={hospitalTeam} alt="" fill unoptimized sizes="(max-width: 560px) 100vw, 600px"/></div><div className={styles.pathContent}><h3>Travel nursing</h3><p>Explore contract-based opportunities and choose where your next chapter takes you.</p><Link href="/?search=1&kind=travel#opportunities">Explore travel nursing →</Link></div></article>
-        <article className={styles.careerPath}><div className={styles.pathImage}><Image src={nurse} alt="" fill unoptimized sizes="(max-width: 560px) 100vw, 600px"/></div><div className={styles.pathContent}><h3>Per diem nursing</h3><p>Express interest in local shifts that fit your experience and schedule.</p><Link href="/?search=1&kind=per-diem#opportunities">Explore per diem →</Link></div></article>
+        <article className={styles.careerPath}><div className={styles.pathImage}><CoastPhoto scene="bridge" /></div><div className={styles.pathContent}><h3>Travel nursing</h3><p>Explore contract-based opportunities and choose where your next chapter takes you.</p><Link href="/?search=1&kind=travel#opportunities">Explore travel nursing →</Link></div></article>
+        <article className={styles.careerPath}><div className={styles.pathImage}><CoastPhoto scene="malibu" /></div><div className={styles.pathContent}><h3>Per diem nursing</h3><p>Express interest in local shifts that fit your experience and schedule.</p><Link href="/?search=1&kind=per-diem#opportunities">Explore per diem →</Link></div></article>
       </div>
     </section>
     <section className={styles.careerSteps}><div className={styles.shell}><h2>Getting started is simple.</h2><div className={styles.stepsGrid}>{steps.map(([n,t,b])=><article key={n}><span>{n}</span><h3>{t}</h3><p>{b}</p></article>)}</div><Link className={styles.primary} href="/nurses#signup">Join Stat Workforce</Link></div></section>
