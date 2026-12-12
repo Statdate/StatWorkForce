@@ -5,5 +5,6 @@
 - Title: “Doctor shaking hands of patient recovering after operation in hospital”
 - License status: licensed to the Stat Workforce Adobe account before use
 - License date: 2026-12-12
-- Source rendition used: 4096 × 2732 JPEG, quality 92; converted to WebP for the current site asset
-- Homepage display: responsive Next.js Image component; existing layout and logo retained
+- Original asset resolution: 6000 × 4002; rendition used for the site: 4096 × 2732
+- Site asset: WebP, encoded at quality 90; Next.js serves responsive optimized renditions
+- Homepage display: existing responsive hero component; logo and page layout retained

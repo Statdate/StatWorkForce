@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import hospitalTeam from "./hospital-team.jpg";
+import hospitalTeam from "./hospital-team.webp";
 import { Specialties } from "./specialties";
 import styles from "./staffing.module.css";
 
