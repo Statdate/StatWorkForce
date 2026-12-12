@@ -55,10 +55,14 @@ export async function Assignments({ query }: { query: Query }) {
       <aside className="space-y-5">
         <section id="availability" className={card + " space-y-4"}>
           <h2 className={heading}>My availability</h2>
-          <p className={small}>Share a window when you can work. Volunteering for a specific shift is separate.</p>
-          {profile.availability.map(a => <form key={a.id} action={removeAvailability} className="rounded-xl bg-teal-50 p-3 text-sm">
+          <p className={small}>Choose multiple dates or repeat your hours by weekday.</p>
+          <Link className={button+" block text-center"} href="/worker/availability">Open availability calendar</Link>
+          <p className="text-sm font-bold">{profile.availability.length ? "Upcoming hours ("+profile.availability.length+")" : "No upcoming hours"}</p>
+          {(editing?[editing]:profile.availability.slice(0,3)).map(a => <form key={a.id} action={removeAvailability} className="rounded-xl bg-teal-50 p-3 text-sm">
             <p>{shift(a)}</p><Link className={subtle+" mr-4"} href={"/worker?edit="+a.id+"#availability"}>Edit</Link><button name="remove" value={a.id} className={subtle}>Remove</button>
           </form>)}
+          {profile.availability.length>3 && <Link className={subtle+" block"} href="/worker/availability#saved">View all saved hours</Link>}
+          <h3 className="border-t border-slate-100 pt-4 font-bold">{editing?"Edit hours":"Add one date"}</h3>
           {editing && <Link className={subtle} href="/worker#availability">Cancel editing</Link>}
           <SaveForm key={editing?.id ?? profile.availability.length} action={availability} className="grid grid-cols-2 gap-3 text-sm font-semibold">
             {editing && <input type="hidden" name="edit" value={editing.id} />}

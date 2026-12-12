@@ -17,9 +17,10 @@ const button = (p,label)=>role(p,"button",label);
 const field = (p,label)=>p.getByLabel(label,{exact:true});
 const see = (p,text)=>p.getByText(text).filter({visible:true}).first().waitFor({state:"visible"});
 const open = async(p,path)=>{
-  const response = await p.goto(url+path,{waitUntil:"networkidle"});
+  const response = await p.goto(url+path,{waitUntil:"load"});
   assert.ok(response.ok(),path+" failed");
   await p.locator("h1").first().waitFor();
+  await p.waitForFunction(()=>document.readyState==="complete");
 };
 async function page(width=1366){
   const p=await browser.newPage({viewport:{width,height:880}});
@@ -124,7 +125,7 @@ test("onboard staff, issue badge, assign work and authenticate",async()=>{
   await see(agency,"Staff record updated.");
   await see(agency,"Add BLS document");
   await login(nurse,"Staff",badge,pass);
-  await see(nurse,"Add BLS document");await fits(nurse);
+  await see(nurse,"Add BLS document");await fits(nurse);await nurse.waitForURL("**/worker");
 });
 
 test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async()=>{
@@ -179,4 +180,38 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await open(agency,"/admin?mode=demo");assert.equal(await agency.getByText("Example Recovery Center").count(),0);
   await open(nurse,"/admin");assert.equal(new URL(nurse.url()).pathname,"/unauthorized");
   await open(p,"/worker/credentials");assert.equal(new URL(p.url()).pathname,"/unauthorized");
+});
+
+
+test("24-hour calendar, overnight batches, review, overlap, undo, editing and multi-remove",async()=>{
+  const p=nurse;
+  await open(p,"/worker");
+  await role(p,"link","Open availability calendar").click();
+  await see(p,"1. Choose dates");
+  await p.getByText("Repeat by weekday",{exact:true}).click();
+  await field(p,"From").fill(day(10));await field(p,"Through").fill(day(37));
+  await button(p,"Mon").click();await button(p,"Thu").click();
+  await button(p,"Add matching dates (8)").click();
+  await field(p,"Start").fill("2500");await see(p,"Use 0000 through 2359");
+  await field(p,"Start").fill("1900");await field(p,"End").fill("0700");
+  await field(p,"End").blur();await see(p,"19:00–07:00 (+1 day) PT");await fits(p);
+  assert.equal(await field(p,"Start").inputValue(),"19:00");
+  assert.equal(await field(p,"End").inputValue(),"07:00");
+  await button(p,"Save 8 dates").click();await see(p,"Saved 8 dates.");
+  await see(p,"Saved hours (8)");await fits(p);
+  await open(agency,"/admin");await see(agency,"19:00–07:00 (+1 day) PT");
+  await button(p,"Fri").click();await button(p,"Add matching dates (12)").click();
+  await see(p,"8 will be skipped");await button(p,"Save 4 dates").click();
+  await see(p,"Saved 4 dates. Skipped 8.");await see(p,"Saved hours (12)");
+  await button(p,"Undo last batch (4)").click();await see(p,"Removed 4 dates.");await see(p,"Saved hours (8)");
+  await open(p,"/worker/availability");await see(p,"Saved hours (8)");
+  await role(p,"link","Edit").first().click();
+  await button(p,"Update availability").waitFor();
+  assert.equal(await field(p,"Start").inputValue(),"19:00");
+  await field(p,"Start").fill("2030");await button(p,"Update availability").click();
+  await see(p,"Availability updated.");await see(p,"20:30–07:00 (+1 day) PT");
+  await open(p,"/worker/availability");
+  for(const box of await p.getByRole("checkbox").all()) await box.check();
+  await button(p,"Remove selected (8)").click();await button(p,"Confirm removal").click();
+  await see(p,"Saved hours (0)");await fits(p);
 });
