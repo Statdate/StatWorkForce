@@ -1,4 +1,5 @@
 import "server-only";
+import { isOwner } from "@/lib/agency-owner";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { getSessionCookie, getBearerToken, decrypt } from "@/lib/session";
@@ -69,16 +70,7 @@ export const getCurrentUser = cache(async () => {
 
 export type CurrentUser = Awaited<ReturnType<typeof getCurrentUser>>;
 
-export function isAgencyAdmin(user: CurrentUser) {
-  const configuredEmail = process.env.AGENCY_ADMIN_EMAIL?.trim().toLowerCase();
-  return Boolean(
-    configuredEmail &&
-      user.email?.trim().toLowerCase() === configuredEmail &&
-      user.accountType === "ADMIN" &&
-      user.badgeNumber === "SW-OWNER-001" &&
-      user.hospital.name === "Stat Workforce Agency",
-  );
-}
+export const isAgencyAdmin = isOwner;
 
 /** Redirects away if the current user's accountType isn't one of `allowed`. */
 export async function requireRole(...allowed: AccountType[]) {

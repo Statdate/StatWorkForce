@@ -2,7 +2,16 @@
 
 Updated: December 11, 2026
 
-## Implemented in this change
+## Portal update
+
+The separate owner sign-in and assisted recovery flow are documented in
+[Portal access](../README.md#portal-access). Hospital managers and admins
+and individual staff use distinct role checks with their existing badges.
+Only the designated agency owner can open the Hospital CRM, Action Center
+and website inquiries. The earlier deployment notes below describe the
+original foundation before the portal changes.
+
+## Implemented in the original foundation
 
 - The admin landing page now reads counts and recent inquiries from PostgreSQL rather than showing the fictional coverage-board roster.
 - `/admin/inquiries` requires the existing `ADMIN` account type plus an email match to `AGENCY_ADMIN_EMAIL`; it lists public website inquiries with type filters and pagination.

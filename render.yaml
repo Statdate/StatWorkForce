@@ -24,9 +24,6 @@ services:
         sync: false
       - key: AGENCY_ADMIN_EMAIL
         value: anthony@statworkforce.com
-      # Set manually for the one-time founder-account bootstrap, then remove.
-      - key: AGENCY_ADMIN_SETUP_SECRET
-        sync: false
       # Shared secret for the GitHub Actions daily cron
       # (.github/workflows/credential-sweep.yml) — must match the repo's
       # CRON_SECRET Actions secret. Generate with: openssl rand -base64 32

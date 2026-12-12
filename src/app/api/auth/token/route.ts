@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   }
 
   const { badgeNumber, password } = validatedFields.data;
-  const result = await authenticateUser(badgeNumber, password);
+  const result = await authenticateUser(badgeNumber, password, "mobile");
 
   if (!result.ok) {
     if (result.reason === "locked") {

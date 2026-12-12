@@ -40,27 +40,29 @@ export default async function AdminPage() {
     canViewAgencyInquiries ? prisma.agencyHospital.count({ where: { archivedAt: null, status: { not: "INACTIVE" }, followUpAt: { lte: todayPT } } }) : 0,
   ]);
 
-  const cards = [
+  const workforceCards = [
     { label: "Workforce accounts", value: totalWorkers, detail: `${activeWorkers} active`, href: "/admin/hospital-overview" },
     { label: "Workers without credentials", value: workersWithoutCredentials, detail: "In the existing workforce system", href: "/admin/credentials" },
     { label: "Expired credentials", value: expiredCredentials, detail: "Across the existing workforce system", href: "/admin/credentials" },
     { label: "Credentials expiring in 60 days", value: expiringCredentials, detail: "Across the existing workforce system", href: "/admin/credentials" },
     { label: "Open call-ins", value: openCallIns, detail: "Existing workforce schedule", href: "/admin/hospital-overview" },
-    ...(canViewAgencyInquiries ? [
+  ];
+  const cards = canViewAgencyInquiries ? [
       { label: "Hospital inquiries", value: hospitalInquiries, detail: "Public contact form submissions", href: "/admin/inquiries?type=HOSPITAL" },
       { label: "Nurse inquiries", value: nurseInquiries, detail: "Public contact form submissions", href: "/admin/inquiries?type=NURSE" },
       { label: "Hospital CRM records", value: hospitalProspects, detail: "Active prospect and client records", href: "/admin/hospitals" },
       { label: "Follow-ups due", value: dueFollowUps, detail: "Due today or overdue", href: "/admin/action-center" },
-    ] : []),
-  ];
+  ] : workforceCards;
 
   return (
-    <DashboardShell roleLabel="Admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin" hasAgencyAccess={canViewAgencyInquiries} />}>
+    <DashboardShell roleLabel={canViewAgencyInquiries ? "Agency admin" : "Hospital admin"} userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin" hasAgencyAccess={canViewAgencyInquiries} />}>
       <div className="text-slate-900 [color-scheme:light]">
-        <p className="text-sm font-semibold uppercase tracking-wide text-[#086b64]">Stat Workforce · Admin</p>
+        <p className="text-sm font-semibold uppercase tracking-wide text-[#086b64]">Stat Workforce · {canViewAgencyInquiries ? "Agency" : "Hospital"}</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Overview</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-          Live records from the legacy workforce system, public website inquiries, and the agency hospital CRM. Hospital and employee staffing portals are not active yet.
+          {canViewAgencyInquiries
+            ? "Review inquiries, track hospital relationships and plan your next follow-ups."
+            : "Review your facility’s workforce, credentials and open call-ins."}
         </p>
 
         <section aria-label="Current records" className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -96,9 +98,6 @@ export default async function AdminPage() {
           ) : <p className="px-5 py-6 text-sm text-slate-600">No website inquiries yet.</p>}
         </section>}
 
-        <p className="mt-6 text-xs leading-5 text-slate-500">
-          Workforce units, call-ins, and legacy credentials belong to the separate scheduling product. Keep agency prospect/client records separate from its sample facilities and hospital-specific accounts.
-        </p>
       </div>
     </DashboardShell>
   );
