@@ -1,4 +1,5 @@
 import "server-only";
+import { processJobAlerts } from "./job-alerts";
 import { createTransport } from "nodemailer";
 
 const user="support@statworkforce.com";
@@ -45,4 +46,13 @@ export async function sendInvitation(email:string, link:string, mode:"migrate"|"
 export function testStaffMail(reference:string){
   return deliver(user,"Stat Workforce invitation email test "+reference,
     "Your Stat Workforce website sent this delivery check using the staff invitation service. No employee was added and no access was granted.\n\nReference "+reference);
+}
+
+export async function dispatchJobAlerts() {
+  if (!mailReady()) return;
+  try {
+    await processJobAlerts(deliver);
+  } catch {
+    console.error("Could not finish processing job alerts. Pending alerts will retry.");
+  }
 }

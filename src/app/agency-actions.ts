@@ -1,5 +1,8 @@
 "use server";
 
+import { after } from "next/server";
+import { queueJobAlerts } from "@/lib/job-alerts";
+import { dispatchJobAlerts } from "@/lib/staff-mail";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -57,11 +60,15 @@ export async function submitRequest(form: FormData) {
           data: {...data, reviewedAt: null},
         });
         if (!changed.count) return "This request has changed or received a response. Refresh to see its status.";
-      } else await tx.agencyRequest.create({data});
+      } else {
+        const request = await tx.agencyRequest.create({data});
+        if (!client.isDemo) await queueJobAlerts(tx, request);
+      }
       return null;
     }, { isolationLevel: "Serializable" });
   } catch { return { error: "Couldn’t confirm the request. Check your request list before retrying." }; }
   if (problem) return { error: problem };
+  if (!edit && !client.isDemo) after(dispatchJobAlerts);
   finish("/hospital", edit ? "Request updated and sent for review." : "Request sent to Stat Workforce. Track it below.");
 }
 
@@ -109,7 +116,7 @@ export async function availability(form: FormData) {
 export async function respond(form: FormData) {
   const user = await staffUser();
   const requestId = value(form,"id"), workerId = user.id;
-  await save("/worker", async tx => {
+  await save("/worker?tab=activity", async tx => {
     const request = await tx.agencyRequest.findFirst({
       where: { id: requestId, client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
       include: { responses: true },

@@ -159,6 +159,7 @@ model JobType {
 // ---------------------------------------------------------------------------
 
 model User {
+  jobSubscriptions JobSubscription[]
   phone          String?
   nurseType      String               @default("RN")
   specialties    String[]             @default([])
@@ -597,6 +598,7 @@ model AgencyAvailability {
 }
 
 model AgencyRequest {
+  alerts       JobAlert[]
   id           String           @id @default(cuid())
   clientId     String
   client       AgencyHospital   @relation(fields: [clientId], references: [id], onDelete: Restrict)
@@ -642,6 +644,8 @@ model AgencyTask {
 }
 
 model StaffEnrollment {
+  travelAlerts   Boolean @default(false)
+  registryAlerts Boolean @default(false)
   workerId     String? @unique
   id           String @id @default(cuid())
   email        String @unique
@@ -656,4 +660,39 @@ model StaffEnrollment {
   expiresAt    DateTime?
   sentAt       DateTime?
   createdAt    DateTime @default(now())
+}
+
+enum AssignmentKind {
+  TRAVEL
+  REGISTRY
+}
+
+// Opt-in belongs to one verified address. The random id is private to
+// the server and its recipient, and expires with this subscription.
+model JobSubscription {
+  id        String         @id @default(uuid())
+  workerId  String
+  worker    User           @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  email     String
+  kind      AssignmentKind
+  createdAt DateTime       @default(now())
+  alerts    JobAlert[]
+
+  @@unique([workerId, kind])
+  @@index([kind])
+}
+
+// Created in the same transaction as a new hospital request.
+model JobAlert {
+  subscriptionId String
+  subscription   JobSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  requestId      String
+  request        AgencyRequest   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  attempts       Int             @default(0)
+  nextAttemptAt  DateTime?       @default(now())
+  acceptedAt     DateTime?
+
+  @@id([requestId, subscriptionId])
+  @@index([subscriptionId])
+  @@index([nextAttemptAt])
 }

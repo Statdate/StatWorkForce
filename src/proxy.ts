@@ -17,7 +17,7 @@ const ROLE_PREFIXES: Record<string, string> = {
 
 const STAFFING_PATHS = new Set(["/", "/nurses", "/hospitals", "/about", "/contact", "/contact/thanks", "/privacy"]);
 
-const PUBLIC_PATHS = ["/login", "/activate", "/unauthorized", "/owner/setup", "/owner/login"];
+const PUBLIC_PATHS = ["/login", "/activate", "/unsubscribe", "/unauthorized", "/owner/setup", "/owner/login"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -33,6 +33,10 @@ export async function proxy(request: NextRequest) {
   const session = await decrypt(cookie);
 
   if (!session?.userId) {
+    const job = request.nextUrl.searchParams.get("job");
+    if (pathname === "/worker" && job && /^[a-z0-9]{12,40}$/.test(job)) {
+      return NextResponse.redirect(new URL("/login/staff?job=" + job, request.url));
+    }
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

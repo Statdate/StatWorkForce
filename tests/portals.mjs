@@ -193,7 +193,12 @@ test("registry request to volunteer, review, provisional match, release and canc
   assert.equal(await field(p,"Start").inputValue(),"19:00");
   await field(p,"Start").fill("1830");await button(p,"Save changes").click();await see(p,"Request updated");
   await see(p,"18:30–07:00 (+1 day) PT");
-  await open(nurse,"/worker");await button(nurse,"Volunteer for this shift").click();await see(nurse,"Volunteered");
+  await open(nurse,"/worker");
+  await see(nurse,"18:30–07:00 (+1 day) PT");
+  await role(nurse,"tab","Travel jobs").click();await see(nurse,"No travel jobs available");
+  await role(nurse,"tab","Registry shifts").click();await button(nurse,"Volunteer for this shift").click();await see(nurse,"Volunteered");
+  await role(nurse,"tab","Registry shifts").click();await see(nurse,"No registry shifts available");
+  assert.equal(await nurse.getByText("You volunteered for this shift.",{exact:false}).count(),0);
   await open(agency,"/admin");await see(agency,"Volunteered");
   await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
   await button(agency,"Match").click();await see(agency,"Match saved.");
@@ -211,7 +216,8 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await field(p,"Unit").fill("PACU travel");
   await field(p,"Shift date").fill(day(40));await field(p,"Start").fill("07:00");await field(p,"End").fill("19:00");
   await button(p,"Submit staffing request").click();await see(p,"Request sent");
-  await open(nurse,"/worker");await button(nurse,"Submit interest").click();await see(nurse,"Interest sent");
+  await open(nurse,"/worker");await see(nurse,"13 weeks · 36 h/week");
+  await button(nurse,"Submit interest").click();await see(nurse,"Interest sent");
   await open(agency,"/admin");await see(agency,"Interested");
   await agency.getByRole("link",{name:/Staff responses/}).click();await see(agency,"Interested");
   await agency.waitForURL("**/admin?tab=responses");
@@ -311,6 +317,10 @@ test("public application, pending status, review, resend and email confirmation"
   const p=await page(375),account="candidate@example.invalid",pass=randomUUID();
   await open(p,"/nurses");
   const form=p.locator("form").filter({has:p.locator("[name=preference]")});
+  const travelChoice = role(form,"checkbox","Travel jobs");
+  assert.equal(await travelChoice.isChecked(),false);
+  assert.equal(await role(form,"checkbox","Registry shifts").isChecked(),false);
+  await travelChoice.check();
   await field(form,"First name").fill("Jordan");await field(form,"Last name").fill("Sample");
   await field(form,"Email").fill(account);await field(form,"New password").fill(pass);
   await field(form,"Confirm new password").fill(pass+"x");await button(form,"Create account & apply").click();
@@ -331,7 +341,10 @@ test("public application, pending status, review, resend and email confirmation"
     await button(p,"Activate & sign in").click();
     if(path===old)await see(p,"This invitation is invalid");else await p.waitForURL("**/worker");
   }
-  await see(p,"Available assignments");await open(agency,"/admin/staff");
+  await see(p,"Available assignments");
+  assert.equal(await role(p,"switch","Travel jobs").getAttribute("aria-checked"),"true");
+  assert.equal(await role(p,"switch","Registry shifts").getAttribute("aria-checked"),"false");
+  await open(agency,"/admin/staff");
   await button(agency,"Jordan Sample, RN").waitFor();await p.close();
   await open(agency,"/admin/staff");await agency.getByText("Add employee",{exact:true}).click();
   await field(agency,"First name").fill("Jordan");await field(agency,"Last name").fill("Sample");
@@ -366,4 +379,120 @@ test("switch an existing badge to verified email and preserve tasks and files",a
     await button(p,"Sign out").click();await p.waitForURL("**/login");
     await login(p,"Staff",...staffAccess);await see(p,"Add BLS document");
   } finally {await db.end();await p.close();}
+});
+
+
+test("assignment tabs, scroll buttons, search, keyboard and phone layout",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  // The badge migration test rotates this worker's session.
+  await login(nurse,"Staff",...staffAccess);
+  const hospital=await db.agencyHospital.findFirstOrThrow({where:{facilityName:"Example Recovery Center"}});
+  const ids=[];
+  try {
+    for(let i=0;i<8;i++){
+      const startsAt=new Date(day(65+i)+"T14:00:00Z");
+      const job=await db.agencyRequest.create({data:{
+        clientId:hospital.id,specialty:"PACU",nurseType:"RN",quantity:1,unit:"Test recovery "+i,
+        startsAt,endsAt:new Date(+startsAt+36000000),...(i===7?{}:{weeks:8,weeklyHours:40}),
+      }});
+      ids.push(job.id);
+    }
+    for(const width of [1366,375]){
+      await nurse.setViewportSize({width,height:820});
+      await open(nurse,"/worker");
+      await see(nurse,"7 listings");await fits(nurse);
+      assert.equal(await role(nurse,"tab","Travel jobs").getAttribute("aria-selected"),"true");
+      assert.equal(await button(nurse,"Volunteer for this shift").count(),0);
+      await button(nurse,"Scroll assignments down").click();
+      await nurse.waitForFunction(()=>document.getElementById("job-list").scrollTop>40);
+      await button(nurse,"Scroll assignments up").click();
+      await nurse.waitForFunction(()=>document.getElementById("job-list").scrollTop<2);
+      const search=field(nurse,"Search assignments");
+      await search.fill("recovery 5");await see(nurse,"1 listing");
+      assert.equal(await nurse.locator("#job-list article").count(),1);
+      await search.fill("missing unit");await button(nurse,"Clear search").click();await see(nurse,"7 listings");
+      await role(nurse,"tab","Travel jobs").press("ArrowRight");await see(nurse,"Test recovery 7");
+      assert.equal(await button(nurse,"Submit interest").count(),0);
+      await nurse.reload();await see(nurse,"Test recovery 7");await fits(nurse);
+      await role(nurse,"tab","My activity").click();await see(nurse,"Interest sent");
+    }
+    await open(nurse,"/worker?job="+ids[6]);
+    assert.match(await nurse.locator("#job-list article").first().innerText(),/Test recovery 6/);
+  }finally{
+    await db.agencyRequest.deleteMany({where:{id:{in:ids}}});
+    await db.$disconnect();
+  }
+});
+
+test("matching opt-in only, no duplicate alerts, private job link, retry, unsubscribe and cancellation",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {processJobAlerts}=load("../src/lib/job-alerts.ts",import.meta.url);
+  const p=await page(375);
+  const sent=[];
+  const capture=async (email,subject,body)=>{sent.push({email,subject,body});return "accepted";};
+  async function post(unit,travel,offset,specialty="PACU"){
+    await open(client,travel?"/hospital?tab=travel":"/hospital");
+    await field(client,"Unit").fill(unit);
+    await client.locator('select[name="specialty"]').selectOption({label:specialty});
+    await field(client,"Shift date").fill(day(offset));
+    await field(client,"Start").fill("0730");await field(client,"End").fill("1930");
+    await client.locator('textarea[name="notes"]').fill("Private note for agency only");
+    await button(client,"Submit staffing request").click();await see(client,"Request sent");
+    return db.agencyRequest.findFirstOrThrow({where:{unit}});
+  }
+  try{
+    await open(nurse,"/worker");
+    const registry=role(nurse,"switch","Registry shifts");
+    assert.equal(await registry.getAttribute("aria-checked"),"false");
+    await registry.click();await see(nurse,"Registry shift alerts are on.");
+    await open(nurse,"/worker");assert.equal(await registry.getAttribute("aria-checked"),"true");
+    await open(agency,"/admin/staff");await agency.getByText("Job alert subscribers (2)").click();
+    await see(agency,"Travel jobs · 1");await see(agency,"Registry shifts · 1");
+    await post("Different specialty",true,47,"ICU");
+    assert.equal(await db.jobAlert.count(),0);
+    const job=await post("Recovery east",false,48);
+    assert.equal(await db.jobAlert.count(),1);
+    await Promise.all([processJobAlerts(capture),processJobAlerts(capture)]);
+    await processJobAlerts(capture);
+    assert.equal(sent.length,1);assert.equal(sent[0].email,staffAccess[0]);
+    assert.match(sent[0].subject,/registry shift/);
+    assert.ok(!sent[0].body.includes("Private note"));
+    const link="/worker?job="+job.id;
+    assert.ok(sent[0].body.includes(link));
+    await open(p,link);await field(p,"Staff email").fill(staffAccess[0]);await field(p,"Password").fill(staffAccess[1]);
+    await button(p,"Sign in").click();await see(p,"Recovery east");
+    assert.equal(await role(p,"tab","Registry shifts").getAttribute("aria-selected"),"true");
+    await open(client,"/hospital");
+    await role(client.locator("article").filter({hasText:"Recovery east"}),"link","Edit request").click();
+    await field(client,"Staff needed").fill("2");
+    await button(client,"Save changes").click();await see(client,"Request updated");
+    await processJobAlerts(capture);assert.equal(sent.length,1);
+    const travel=await post("Travel north",true,49);
+    await processJobAlerts(async()=>"connection");
+    assert.equal((await db.jobAlert.findFirstOrThrow({where:{requestId:travel.id}})).attempts,1);
+    await db.jobAlert.updateMany({where:{requestId:travel.id},data:{nextAttemptAt:new Date(0)}});
+    await processJobAlerts(capture);
+    assert.equal(sent.length,2);assert.equal(sent[1].email,"candidate@example.invalid");
+    assert.match(sent[1].body,/13 weeks/);
+    const closed=await post("Cancelled",true,50);
+    await db.agencyRequest.update({where:{id:closed.id},data:{closedAt:new Date()}});
+    await processJobAlerts(capture);assert.equal(sent.length,2);
+    await post("Queued before opt out",false,51);
+    await button(p,"Sign out").click();await p.waitForURL("**/login");
+    const stop=sent[0].body.match(/\/unsubscribe#[a-f0-9-]+/)[0];
+    await open(p,stop);assert.equal(await db.jobSubscription.count(),2);
+    await button(p,"Unsubscribe").click();await see(p,"Unsubscribed.");
+    await processJobAlerts(capture);assert.equal(sent.length,2);
+    assert.equal(await db.jobSubscription.count(),1);
+    await open(nurse,"/worker");assert.equal(await registry.getAttribute("aria-checked"),"false");
+    await registry.click();await see(nurse,"Registry shift alerts are on.");
+    // The old link is still in this tab. Reload the document to reopen it
+    // instead of asking Playwright for a response to same-fragment navigation.
+    await p.reload();await button(p,"Unsubscribe").click();await see(p,"no longer active");
+    assert.equal(await db.jobSubscription.count(),2);
+    await registry.click();await see(nurse,"Registry shift alerts are off.");
+    await post("No consent",false,52);await processJobAlerts(capture);assert.equal(sent.length,2);
+  }finally{await p.close();await db.$disconnect();}
 });

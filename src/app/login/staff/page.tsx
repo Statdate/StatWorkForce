@@ -1,6 +1,6 @@
 import { PortalFrame } from "../portal-frame";
 import { PublicSignIn } from "../public-sign-in";
 
-export default function StaffLogin(){
-  return <PortalFrame><PublicSignIn initial="staff" /></PortalFrame>;
+export default async function StaffLogin({searchParams}:{searchParams:Promise<{job?:string}>}){
+  return <PortalFrame><PublicSignIn initial="staff" job={(await searchParams).job} /></PortalFrame>;
 }

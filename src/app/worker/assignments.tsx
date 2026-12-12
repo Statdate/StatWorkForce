@@ -1,67 +1,64 @@
-import { RefreshBoard } from "@/components/refresh-board";
+import { AssignmentBoard, type Listing } from "./assignment-board";
+import { EmailAlerts } from "./email-alerts";
+import { shiftHours } from "@/lib/shift-time";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { clientSummary, dateOnly, demoId, shift, staffUser } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
-import { availability, removeAvailability, respond } from "../agency-actions";
-import { button, card, heading, Intro, line, pill, type Query, ShiftInfo, small, StaffNav, subtle, Times } from "../portal-ui";
+import { availability, removeAvailability } from "../agency-actions";
+import { button, card, heading, Intro, line, type Query, small, StaffNav, subtle, Times } from "../portal-ui";
 
 export async function Assignments({ query }: { query: Query }) {
   const user = await staffUser();
   const demo = user.hospitalId === demoId, now = new Date();
   const [profile, requests] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
+      jobSubscriptions: { where: { email: user.email ?? "" }, select: { kind: true } },
       nurseType: true, specialties: true, availability: { where: { endsAt: { gt: now } }, orderBy: { startsAt: "asc" } },
       agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" } },
     } }),
     prisma.agencyRequest.findMany({
       where: { startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
-      orderBy: { startsAt: "asc" },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       select: { id: true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
-        responses: { where: { workerId: user.id }, select: { matchedAt: true, interestedAt: true } },
+        responses: { where: { workerId: user.id }, select: { matchedAt: true } },
         _count: { select: { responses: { where: { matchedAt: { not: null } } } } },
       },
     }),
   ]);
   const editing = profile.availability.find(a => a.id === query.edit);
-  const groups=[
-    {id:"responses",title:"My responses & matches",list:requests.filter(r=>r.responses.length)},
-    {id:"registry",title:"Registry shifts",list:requests.filter(r=>!r.responses.length && !r.weeks && r._count.responses<r.quantity)},
-    {id:"travel",title:"Travel contracts",list:requests.filter(r=>!r.responses.length && r.weeks && r._count.responses<r.quantity)},
-  ].filter(g=>g.id!=="responses" || g.list.length);
+  const matches = requests.filter(r => r.responses[0]?.matchedAt);
+  const dates = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const listings: Listing[] = requests.filter(r => r.responses.length || r.quantity > r._count.responses).map(r => {
+    const mine = r.responses[0];
+    const travel = !!r.weeks;
+    const open = r.quantity - r._count.responses;
+    const eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
+    const overlap = matches.some(m => m.id !== r.id && m.startsAt < r.endsAt && m.endsAt > r.startsAt);
+    return {
+      id: r.id, role: r.specialty + " " + r.nurseType, unit: r.unit, travel,
+      facility: r.client.facilityName, city: r.client.city || "",
+      date: dates.format(r.startsAt), hours: shiftHours(r),
+      duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
+      status: mine?.matchedAt ? "Matched · pending confirmation" : mine && !open ? "Fully matched" :
+        mine ? travel ? "Interest sent" : "Volunteered" : open + " open",
+      activity: !!mine, matched: !!mine?.matchedAt,
+      reason: !eligible ? "Contact Stat Workforce to update your role or specialty." : overlap ? "Overlaps one of your matches." : "",
+      available: !travel && !mine && eligible && !overlap && profile.availability.some(a => a.startsAt <= r.startsAt && a.endsAt >= r.endsAt),
+    };
+  });
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
-    <Intro title="Available assignments" subtitle={"Welcome, " + user.firstName + " · " + profile.nurseType + " · " + profile.specialties.join(" / ")} demo={demo} notice={query.notice} />
-    <div className="grid items-start gap-6 lg:grid-cols-[1.65fr_1fr]">
-      <div className="min-w-0 space-y-7">
-        <nav aria-label="Jump to assignments" className={line}>
-          <div className="flex flex-wrap gap-2">
-            {groups.map(g=><a key={g.id} className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-teal-600" href={"#"+g.id}>{g.id==="responses"?"My activity":g.id==="registry"?"Registry":"Travel"} · {g.list.length}</a>)}
-          </div><RefreshBoard/>
-        </nav>
-        {groups.map(({id,title,list}) => {
-          return <section key={id} className="scroll-mt-4 space-y-3" id={id}>
-            <h2 className={heading}>{title}</h2>
-            {!list.length && <p className={card + " text-sm text-slate-600"}>No open {id==="travel" ? "contracts" : "shifts"} right now.</p>}
-            {list.map(r => {
-              const travel=!!r.weeks, mine = r.responses[0], eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
-              return <article key={r.id} className={card + " space-y-4"}>
-                <div className={line}><div>{mine && <p className="mb-1 text-xs font-bold uppercase tracking-wide text-teal-800">{travel?"Travel":"Registry"}</p>}<b>{r.client.facilityName}</b><p className={small}>{r.client.city}</p></div>
-                  <span className={pill}>{mine?.matchedAt ? "Matched · pending confirmation" : mine && r._count.responses >= r.quantity ? "Fully matched" : mine ? travel ? "Interest sent" : "Volunteered" : (r.quantity-r._count.responses) + " open"}</span>
-                </div>
-                <ShiftInfo item={r} />
-                {!mine?.matchedAt && (mine || eligible ? <form action={respond}>
-                  <input type="hidden" name="id" value={r.id} />
-                  {mine ? <button name="withdraw" value="yes" className={subtle}>Withdraw response</button> :
-                    <button className={button}>{travel ? "Submit interest" : "Volunteer for this shift"}</button>}
-                </form> : <p className={small}>Contact Stat Workforce to update your role or specialty for this opening.</p>)}
-              </article>;
-            })}
-          </section>;
-        })}
-        <p className={small}>Wait for confirmation from Stat Workforce before reporting. For travel, confirm the full schedule and pay package separately.</p>
+    <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} demo={demo} />
+    <div className="mb-3 -mt-3 lg:hidden">
+      <a href="#email-alerts" className={subtle}>Manage email alerts</a>
+    </div>
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(19rem,1fr)]">
+      <div className="min-w-0 space-y-4">
+        <AssignmentBoard listings={listings} />
       </div>
-      <aside className="space-y-5">
+      <aside className="min-w-0 space-y-5">
+        <EmailAlerts email={demo ? null : user.email} demo={demo} kinds={profile.jobSubscriptions.map(s => s.kind)} />
         <section id="availability" className={card + " space-y-4"}>
           <h2 className={heading}>My availability</h2>
           <p className={small}>Choose multiple dates or repeat your hours by weekday.</p>
