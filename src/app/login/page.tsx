@@ -12,6 +12,7 @@ const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-4 focus
 export default function LoginPage() {
   const [state, action, pending] = useActionState(login, undefined);
   const [showPassword, setShowPassword] = useState(false);
+  const [loginType, setLoginType] = useState<"agency" | "staff">("staff");
   const identifierError = state?.errors?.identifier?.[0];
   const passwordError = state?.errors?.password?.[0];
 
@@ -35,20 +36,39 @@ export default function LoginPage() {
           <p className="hidden text-xl font-medium tracking-tight md:block">Scheduling, time off,<br />and credentials in one place.</p>
         </div>
 
-        <div className="flex flex-col justify-center px-6 py-9 sm:px-10 sm:py-12 lg:px-16">
-          <p className="mb-2 text-xs font-bold tracking-[0.14em] text-[#086b64] uppercase">Workforce Systems</p>
-          <h1 className="text-4xl font-bold tracking-[-0.055em] sm:text-5xl">Welcome back.</h1>
-          <p className="mt-3 text-[15px] leading-relaxed text-[#465a68]">Sign in with your badge number or agency email and password.</p>
+        <div className="flex flex-col justify-center px-6 py-9 sm:px-10 sm:py-12 lg:px-14">
+          <p className="mb-2 text-xs font-bold tracking-[0.14em] text-[#086b64] uppercase">Secure portal</p>
+          <h1 className="text-4xl font-bold tracking-[-0.055em] sm:text-[2.75rem]">Sign in.</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-[#465a68]">Choose the account you use to access Stat Workforce.</p>
 
-          <form action={action} className="mt-7 space-y-5">
+          <div className="mt-7 grid grid-cols-2 rounded-xl bg-[#edf6f5] p-1" role="group" aria-label="Choose sign-in portal">
+            <button type="button" aria-pressed={loginType === "staff"} onClick={() => setLoginType("staff")} className={`min-h-11 rounded-lg px-3 text-sm font-semibold transition ${loginType === "staff" ? "bg-white text-[#0c2238] shadow-sm" : "text-[#536975] hover:text-[#0c2238]"}`}>
+              Hospital / staff
+            </button>
+            <button type="button" aria-pressed={loginType === "agency"} onClick={() => setLoginType("agency")} className={`min-h-11 rounded-lg px-3 text-sm font-semibold transition ${loginType === "agency" ? "bg-white text-[#0c2238] shadow-sm" : "text-[#536975] hover:text-[#0c2238]"}`}>
+              Agency admin
+            </button>
+          </div>
+          <p className="mt-3 min-h-10 text-sm leading-5 text-[#536975]">
+            {loginType === "agency"
+              ? "For Stat Workforce owner access to hospital leads and follow-ups."
+              : "For hospital administrators, managers, and workforce members."}
+          </p>
+
+          <form action={action} className="mt-3 space-y-5">
+            <input type="hidden" name="loginType" value={loginType} />
             <div>
-              <label htmlFor="identifier" className="block text-sm font-semibold">Badge number or agency email</label>
+              <label htmlFor="identifier" className="block text-sm font-semibold">{loginType === "agency" ? "Agency email" : "Hospital badge number"}</label>
               <input
                 id="identifier"
                 name="identifier"
+                type={loginType === "agency" ? "email" : "text"}
+                inputMode={loginType === "agency" ? "email" : "text"}
+                placeholder={loginType === "agency" ? "name@company.com" : "Enter your badge number"}
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
+                key={loginType}
                 className={inputStyle}
                 aria-invalid={identifierError ? true : undefined}
                 aria-describedby={identifierError ? "identifier-error" : undefined}
