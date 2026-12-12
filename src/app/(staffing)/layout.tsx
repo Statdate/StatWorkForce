@@ -4,7 +4,9 @@ import logo from "./stat-workforce-stacked-logo.png";
 import styles from "./staffing.module.css";
 
 const links = [
-  ["/nurses", "For nurses"],
+  ["/#opportunities", "Find jobs"],
+  ["/?search=1&kind=travel#opportunities", "Travel nursing"],
+  ["/?search=1&kind=per-diem#opportunities", "Per diem"],
   ["/hospitals", "For hospitals"],
   ["/about", "About"],
   ["/contact", "Contact"],
@@ -32,7 +34,7 @@ export default function StaffingLayout({ children }: { children: React.ReactNode
           <nav className={styles.navigation} aria-label="Main navigation">
             {links.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}
           </nav>
-          <Link className={styles.portalLink} href="/login">Sign in</Link>
+          <div className={styles.headerActions}><Link className={styles.portalLink} href="/login">Log in</Link><Link className={styles.careerNavApply} href="/nurses#signup">Apply now</Link></div>
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className={styles.main}>{children}</main>
