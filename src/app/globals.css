@@ -24,3 +24,14 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+button:not(:disabled), summary { cursor: pointer; }
+button:disabled { cursor: wait; }
+:is(button, a, summary, input, select, textarea):focus-visible { outline: 2px solid #087c75; outline-offset: 3px; }
+dialog { overscroll-behavior: contain; }
+body:has(dialog[open]) { overflow: hidden; }
+@media (max-width: 640px) {
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; min-width: 0; max-width: 100%; }
+  input:is([type=date],[type=time]) { appearance: none; min-height: 44px; }
+  :is(article, section, aside, fieldset, form, label) { min-width: 0; overflow-wrap: anywhere; }
+}

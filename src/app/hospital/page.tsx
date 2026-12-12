@@ -1,3 +1,4 @@
+import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { clientUser } from "@/lib/agency";
@@ -9,35 +10,38 @@ export const metadata = { title: "Request staff | Stat Workforce" };
 
 export default async function HospitalPage({ searchParams }: PageProps) {
   const { client, user } = await clientUser();
-  const { tab, notice } = await searchParams;
-  const travel = tab === "travel";
+  const { tab, notice, edit } = await searchParams;
+
   const now = new Date();
   const requests = await prisma.agencyRequest.findMany({
     where: { clientId: client.id }, orderBy: { createdAt: "desc" },
-    include: { _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
+    include: { responses: { take: 1, select: { requestId: true } }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
   });
+  const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r.responses.length);
+  const travel = current ? !!current.weeks : tab === "travel";
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
     <Intro title={client.facilityName} subtitle="Request nursing coverage and track your facility’s requests." demo={client.isDemo} notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
       <section className={card}>
-        <h2 className={heading}>Request staff</h2>
-        <div className="my-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-center text-sm font-semibold">
+        <h2 className={heading}>{current ? "Edit request" : "Request staff"}</h2>
+        {current ? <p className="my-4 text-sm">{travel?"Travel contract":"Registry shift"} · <Link href="/hospital" className={subtle}>Cancel editing</Link></p> : <div className="my-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-center text-sm font-semibold">
           {["Registry shift","Travel contract"].map((label,i) => <Link key={label} href={i ? "/hospital?tab=travel" : "/hospital"} className={"rounded-lg py-2.5 " + (travel === !!i ? "bg-white text-[#8b1020] shadow-sm" : "text-slate-600")}>{label}</Link>)}
-        </div>
-        <form key={String(travel)} action={submitRequest} className="grid grid-cols-2 gap-4 text-sm font-semibold">
+        </div>}
+        <SaveForm key={current?.id ?? String(travel)+requests.length} action={submitRequest} className="grid grid-cols-2 gap-4 text-sm font-semibold">
           <input type="hidden" name="kind" value={travel ? "travel" : "registry"} />
-          <RoleFields />
-          <label>Unit<input className={input} name="unit" required maxLength={100} placeholder="Phase I recovery" /></label>
-          <label>Staff needed<input className={input} name="quantity" type="number" min={1} max={100} defaultValue={1} required /></label>
+          {current && <input type="hidden" name="edit" value={current.id} />}
+          <RoleFields specialty={current?.specialty} role={current?.nurseType} />
+          <label>Unit<input className={input} name="unit" defaultValue={current?.unit} required maxLength={100} placeholder="Phase I recovery" /></label>
+          <label>Staff needed<input className={input} name="quantity" type="number" min={1} max={100} defaultValue={current?.quantity ?? 1} required /></label>
           {travel && <>
-            <label>Weeks<input className={input} type="number" name="weeks" min={1} max={52} defaultValue={13} required /></label>
-            <label>Hours per week<input className={input} type="number" name="weeklyHours" min={1} max={168} defaultValue={36} required /></label>
+            <label>Weeks<input className={input} type="number" name="weeks" min={1} max={52} defaultValue={current?.weeks ?? 13} required /></label>
+            <label>Hours per week<input className={input} type="number" name="weeklyHours" min={1} max={168} defaultValue={current?.weeklyHours ?? 36} required /></label>
             <p className="col-span-2 text-teal-800">Enter the first shift of the contract below.</p>
           </>}
-          <Times />
-          <label className="col-span-2">Notes for Stat Workforce (optional)<textarea className={input} name="notes" maxLength={500} placeholder="Coverage requirements only. No patient information." /></label>
-          <button className={button + " col-span-2"}>Submit staffing request</button>
-        </form>
+          <Times slot={current} />
+          <label className="col-span-2">Notes for Stat Workforce (optional)<textarea className={input} name="notes" defaultValue={current?.notes ?? ""} maxLength={500} placeholder="Coverage requirements only. No patient information." /></label>
+          <button className={button + " col-span-2"}>{current ? "Save changes" : "Submit staffing request"}</button>
+        </SaveForm>
       </section>
       <section className="space-y-4">
         <h2 className={heading}>Your requests</h2>
@@ -49,6 +53,8 @@ export default async function HospitalPage({ searchParams }: PageProps) {
             <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={pill}>{status}</span></div>
             <ShiftInfo item={r} />
             {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
+            {!r.closedAt && !r.responses.length && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
+            {!r.closedAt && !!r.responses.length && r.startsAt > now && <p className={small}>Staff have responded. Contact us to change the shift.</p>}
             {!r.closedAt && !count && r.startsAt > now && <details><summary className={subtle}>Cancel request</summary>
               <form action={cancelRequest} className="mt-3"><button className={button} name="id" value={r.id}>Confirm cancellation</button></form>
             </details>}

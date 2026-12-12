@@ -1,3 +1,5 @@
+import { SaveForm } from "../../save-form";
+import type { AgencyHospital } from "@/generated/prisma/client";
 import Link from "next/link";
 import { AccessForm } from "../access-form";
 import { shift } from "@/lib/agency";
@@ -22,11 +24,42 @@ const statusLabels = Object.fromEntries(statusOptions) as Record<(typeof statusO
 
 const resultMessages: Record<string, string> = {
   created: "Hospital record added.", updated: "Hospital record updated.", archived: "Hospital record archived.",
+  outstanding: "Resolve upcoming staffing requests before deactivating this hospital.",
   invalid: "Check the highlighted fields and try again.", "not-found": "That hospital record is no longer available.",
 };
 
 function dateValue(value: Date | null) {
   return value ? value.toISOString().slice(0, 10) : "";
+}
+
+function HospitalFields({hospital}: {hospital?:AgencyHospital}) {
+  return <SaveForm action={createAgencyHospital} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {hospital && <><input type="hidden" name="record" value={hospital.id} /><input type="hidden" name="version" value={hospital.updatedAt.toISOString()} /></>}
+            <label className={label}>Facility name<input className={input} name="facilityName" defaultValue={hospital?.facilityName ?? ""} required maxLength={160} /></label>
+            <label className={label}>Health system<input className={input} name="healthSystem" defaultValue={hospital?.healthSystem ?? ""} maxLength={160} /></label>
+            <label className={label}>Website<input className={input} name="website" defaultValue={hospital?.website ?? ""} type="url" pattern="https?://.+" placeholder="https://" /></label>
+            <label className={label}>Address<input className={input} name="address" defaultValue={hospital?.address ?? ""} maxLength={240} /></label>
+            <label className={label}>City<input className={input} name="city" defaultValue={hospital?.city ?? ""} maxLength={100} /></label>
+            <label className={label}>State<input className={input} name="state" defaultValue={hospital?.state ?? "CA"} maxLength={2} required /></label>
+            <label className={label}>Primary contact<input className={input} name="primaryContactName" defaultValue={hospital?.primaryContactName ?? ""} maxLength={120} /></label>
+            <label className={label}>Contact title<input className={input} name="primaryContactTitle" defaultValue={hospital?.primaryContactTitle ?? ""} maxLength={120} /></label>
+            <label className={label}>Contact email<input className={input} name="primaryContactEmail" defaultValue={hospital?.primaryContactEmail ?? ""} type="email" maxLength={254} /></label>
+            <label className={label}>Contact phone<input className={input} name="primaryContactPhone" defaultValue={hospital?.primaryContactPhone ?? ""} type="tel" maxLength={40} /></label>
+            <label className={label}>Staffing contact<input className={input} name="staffingContactName" defaultValue={hospital?.staffingContactName ?? ""} maxLength={120} /></label>
+            <label className={label}>Staffing email<input className={input} name="staffingContactEmail" defaultValue={hospital?.staffingContactEmail ?? ""} type="email" maxLength={254} /></label>
+            <label className={label}>Staffing phone<input className={input} name="staffingContactPhone" defaultValue={hospital?.staffingContactPhone ?? ""} type="tel" maxLength={40} /></label>
+            <label className={label}>Procurement contact<input className={input} name="procurementContactName" defaultValue={hospital?.procurementContactName ?? ""} maxLength={120} /></label>
+            <label className={label}>Procurement email<input className={input} name="procurementContactEmail" defaultValue={hospital?.procurementContactEmail ?? ""} type="email" maxLength={254} /></label>
+            <label className={label}>HR contact<input className={input} name="hrContactName" defaultValue={hospital?.hrContactName ?? ""} maxLength={120} /></label>
+            <label className={label}>HR email<input className={input} name="hrContactEmail" defaultValue={hospital?.hrContactEmail ?? ""} type="email" maxLength={254} /></label>
+            <label className={label}>Vendor management system<input className={input} name="vendorManagementSystem" defaultValue={hospital?.vendorManagementSystem ?? ""} maxLength={160} /></label>
+            <label className={label}>Follow-up date<input className={input} name="followUpAt" defaultValue={dateValue(hospital?.followUpAt ?? null)} type="date" /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Vendor onboarding requirements<textarea className={`${input} min-h-20`} name="vendorRequirements" defaultValue={hospital?.vendorRequirements ?? ""} maxLength={4000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Insurance requirements<textarea className={`${input} min-h-20`} name="insuranceRequirements" defaultValue={hospital?.insuranceRequirements ?? ""} maxLength={2000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Payment terms<textarea className={`${input} min-h-16`} name="paymentTerms" defaultValue={hospital?.paymentTerms ?? ""} maxLength={1000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" defaultValue={hospital?.internalNotes ?? ""} maxLength={4000} /></label>
+            <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">{hospital ? "Save changes" : "Save hospital"}</button></div>
+          </SaveForm>;
 }
 
 export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
@@ -54,32 +87,7 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
 
         <details className="mt-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
           <summary className="cursor-pointer text-lg font-semibold">Add hospital prospect</summary>
-          <form action={createAgencyHospital} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <label className={label}>Facility name<input className={input} name="facilityName" required maxLength={160} /></label>
-            <label className={label}>Health system<input className={input} name="healthSystem" maxLength={160} /></label>
-            <label className={label}>Website<input className={input} name="website" type="url" placeholder="https://" /></label>
-            <label className={label}>Address<input className={input} name="address" maxLength={240} /></label>
-            <label className={label}>City<input className={input} name="city" maxLength={100} /></label>
-            <label className={label}>State<input className={input} name="state" defaultValue="CA" maxLength={2} required /></label>
-            <label className={label}>Primary contact<input className={input} name="primaryContactName" maxLength={120} /></label>
-            <label className={label}>Contact title<input className={input} name="primaryContactTitle" maxLength={120} /></label>
-            <label className={label}>Contact email<input className={input} name="primaryContactEmail" type="email" maxLength={254} /></label>
-            <label className={label}>Contact phone<input className={input} name="primaryContactPhone" type="tel" maxLength={40} /></label>
-            <label className={label}>Staffing contact<input className={input} name="staffingContactName" maxLength={120} /></label>
-            <label className={label}>Staffing email<input className={input} name="staffingContactEmail" type="email" maxLength={254} /></label>
-            <label className={label}>Staffing phone<input className={input} name="staffingContactPhone" type="tel" maxLength={40} /></label>
-            <label className={label}>Procurement contact<input className={input} name="procurementContactName" maxLength={120} /></label>
-            <label className={label}>Procurement email<input className={input} name="procurementContactEmail" type="email" maxLength={254} /></label>
-            <label className={label}>HR contact<input className={input} name="hrContactName" maxLength={120} /></label>
-            <label className={label}>HR email<input className={input} name="hrContactEmail" type="email" maxLength={254} /></label>
-            <label className={label}>Vendor management system<input className={input} name="vendorManagementSystem" maxLength={160} /></label>
-            <label className={label}>Follow-up date<input className={input} name="followUpAt" type="date" /></label>
-            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Vendor onboarding requirements<textarea className={`${input} min-h-20`} name="vendorRequirements" maxLength={4000} /></label>
-            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Insurance requirements<textarea className={`${input} min-h-20`} name="insuranceRequirements" maxLength={2000} /></label>
-            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Payment terms<textarea className={`${input} min-h-16`} name="paymentTerms" maxLength={1000} /></label>
-            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" maxLength={4000} /></label>
-            <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">Save hospital</button></div>
-          </form>
+          <HospitalFields />
         </details>
         <section className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
           <h2 className="font-semibold">Demo hospitals · Examples only, no affiliation</h2>
@@ -96,7 +104,7 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                 <div>
                   <h2 className="text-xl font-semibold">{hospital.facilityName}</h2>
                   <p className="mt-1 text-sm text-slate-600">{[hospital.healthSystem, hospital.city, hospital.state].filter(Boolean).join(" · ")}</p>
-                  {hospital.website && <a href={hospital.website} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-[#075e58] underline">{hospital.website}</a>}
+                  {hospital.website && /^https?:\/\//i.test(hospital.website) && <a href={hospital.website} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-[#075e58] underline">{hospital.website}</a>}
                 </div>
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{statusLabels[hospital.status]}</span>
               </div>
@@ -106,6 +114,10 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                 <div><p className="font-medium text-slate-500">Procurement</p><p className="mt-1">{hospital.procurementContactName || "—"}</p>{hospital.procurementContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.procurementContactEmail}`}>{hospital.procurementContactEmail}</a>}</div>
                 <div><p className="font-medium text-slate-500">Follow-up</p><p className="mt-1">{hospital.followUpAt ? hospital.followUpAt.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" }) : "No date set"}</p></div>
               </div>
+              <details className="my-4 rounded-xl border border-slate-200 p-4">
+                <summary className="text-sm font-semibold text-teal-800">Edit hospital details & contacts</summary>
+                <HospitalFields hospital={hospital} />
+              </details>
               <div className="my-4 rounded-xl bg-slate-50 p-4 text-sm">
                 {hospital.portalHospital ? <b>Hospital badge · {hospital.portalHospital.users[0]?.badgeNumber}</b> : hospital.status !== "INACTIVE" && <AccessForm kind="hospital" client={hospital.id} />}
                 <h3 className="my-2 font-semibold">Staffing requests ({hospital.requests.length})</h3>
@@ -129,7 +141,7 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                   <label className="text-sm font-medium text-slate-700">Follow-up date<input className="mt-1 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" type="date" name="followUpAt" defaultValue={dateValue(hospital.followUpAt)} /></label>
                   <button className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Update</button>
                 </form>
-                {!hospital.portalHospitalId && <form action={archiveAgencyHospital}><input type="hidden" name="hospitalId" value={hospital.id} /><button className="min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Archive record</button></form>}
+                {!hospital.portalHospitalId && <details><summary className="text-sm font-semibold text-red-800">Archive record</summary><p className="py-2 text-sm">Remove this hospital from active records?</p><form action={archiveAgencyHospital}><input type="hidden" name="hospitalId" value={hospital.id} /><button className="min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Confirm archive</button></form></details>}
               </div>
             </article>
           ))}

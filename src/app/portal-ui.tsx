@@ -10,7 +10,7 @@ export const heading = "text-xl font-bold tracking-tight";
 export const small = "text-sm font-medium leading-6 text-slate-600";
 export const line = "flex flex-wrap items-center justify-between gap-3";
 export const pill = "inline-flex rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-900";
-export type Query = { mode?: string; notice?: string; tab?: string; client?: string };
+export type Query = { mode?: string; notice?: string; tab?: string; client?: string; edit?: string };
 export type PageProps = { searchParams: Promise<Query> };
 
 export function Intro({ title, subtitle, demo, path, notice }: { title: string; subtitle: string; demo: boolean; path?: string; notice?: string }) {
@@ -26,18 +26,19 @@ export function Intro({ title, subtitle, demo, path, notice }: { title: string; 
   </div>;
 }
 
-export function Times() {
+export function Times({ slot }: { slot?: { startsAt: Date; endsAt: Date } }) {
+  const clock = (date: Date) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "America/Los_Angeles" });
   return <>
-    <label className="col-span-2">Shift date<input className={input} type="date" name="date" min={localDate(new Date())} required /></label>
-    <label className="min-w-0">Start<input className={input} type="time" name="start" required /></label>
-    <label className="min-w-0">End<input className={input} type="time" name="end" required /></label>
+    <label className="col-span-2">Shift date<input className={input} type="date" name="date" defaultValue={slot && localDate(slot.startsAt)} min={localDate(new Date())} required /></label>
+    <label className="min-w-0">Start<input className={input} type="time" name="start" defaultValue={slot && clock(slot.startsAt)} required /></label>
+    <label className="min-w-0">End<input className={input} type="time" name="end" defaultValue={slot && clock(slot.endsAt)} required /></label>
     <p className="col-span-2 text-xs font-normal leading-5 text-slate-500">Pacific time. An earlier end time means the next day.</p>
   </>;
 }
-export function RoleFields({ role = "RN", single = true }: { role?: string; single?: boolean }) {
+export function RoleFields({ role = "RN", specialty, single = true }: { role?: string; specialty?: string; single?: boolean }) {
   return <>
     <label>Staff type<select className={input} name="nurseType" defaultValue={role}>{nurseTypes.map(s => <option key={s}>{s}</option>)}</select></label>
-    {single && <label>Specialty<select name="specialty" className={input}>{services.map(s => <option key={s}>{s}</option>)}</select></label>}
+    {single && <label>Specialty<select defaultValue={specialty} name="specialty" className={input}>{services.map(s => <option key={s}>{s}</option>)}</select></label>}
   </>;
 }
 export function ShiftInfo({ item }: { item: Pick<AgencyRequest,"startsAt"|"endsAt"|"quantity"|"specialty"|"nurseType"|"unit"|"weeks"|"weeklyHours"> }) {

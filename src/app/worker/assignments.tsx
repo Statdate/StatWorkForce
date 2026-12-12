@@ -1,8 +1,9 @@
+import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { clientSummary, dateOnly, demoId, shift, staffUser } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
-import { availability, respond } from "../agency-actions";
+import { availability, removeAvailability, respond } from "../agency-actions";
 import { button, card, heading, Intro, line, pill, type Query, ShiftInfo, small, StaffNav, subtle, Times } from "../portal-ui";
 
 export async function Assignments({ query }: { query: Query }) {
@@ -22,6 +23,7 @@ export async function Assignments({ query }: { query: Query }) {
       },
     }),
   ]);
+  const editing = profile.availability.find(a => a.id === query.edit);
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
     <Intro title="Available assignments" subtitle={"Welcome, " + user.firstName + " · " + profile.nurseType + " · " + profile.specialties.join(" / ")} demo={demo} notice={query.notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1.65fr_1fr]">
@@ -36,7 +38,7 @@ export async function Assignments({ query }: { query: Query }) {
               const mine = r.responses[0], eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
               return <article key={r.id} className={card + " space-y-4"}>
                 <div className={line}><div><b>{r.client.facilityName}</b><p className={small}>{r.client.city}</p></div>
-                  <span className={pill}>{mine?.matchedAt ? "Matched · pending confirmation" : mine ? travel ? "Interest sent" : "Volunteered" : (r.quantity-r._count.responses) + " open"}</span>
+                  <span className={pill}>{mine?.matchedAt ? "Matched · pending confirmation" : mine && r._count.responses >= r.quantity ? "Fully matched" : mine ? travel ? "Interest sent" : "Volunteered" : (r.quantity-r._count.responses) + " open"}</span>
                 </div>
                 <ShiftInfo item={r} />
                 {!mine?.matchedAt && (mine || eligible ? <form action={respond}>
@@ -53,13 +55,15 @@ export async function Assignments({ query }: { query: Query }) {
       <aside className="space-y-5">
         <section id="availability" className={card + " space-y-4"}>
           <h2 className={heading}>My availability</h2>
-          <p className={small}>Share a window when you can work. Volunteer above for a specific shift.</p>
-          {profile.availability.map(a => <form key={a.id} action={availability} className="rounded-xl bg-teal-50 p-3 text-sm">
-            <p>{shift(a)}</p><button name="remove" value={a.id} className={subtle}>Remove</button>
+          <p className={small}>Share a window when you can work. Volunteering for a specific shift is separate.</p>
+          {profile.availability.map(a => <form key={a.id} action={removeAvailability} className="rounded-xl bg-teal-50 p-3 text-sm">
+            <p>{shift(a)}</p><Link className={subtle+" mr-4"} href={"/worker?edit="+a.id+"#availability"}>Edit</Link><button name="remove" value={a.id} className={subtle}>Remove</button>
           </form>)}
-          <form action={availability} className="grid grid-cols-2 gap-3 text-sm font-semibold">
-            <Times /><button className={button + " col-span-2"}>Save availability</button>
-          </form>
+          {editing && <Link className={subtle} href="/worker#availability">Cancel editing</Link>}
+          <SaveForm key={editing?.id ?? profile.availability.length} action={availability} className="grid grid-cols-2 gap-3 text-sm font-semibold">
+            {editing && <input type="hidden" name="edit" value={editing.id} />}
+            <Times slot={editing} /><button className={button + " col-span-2"}>{editing?"Update availability":"Save availability"}</button>
+          </SaveForm>
         </section>
         <section className={card + " space-y-3"}><h2 className={heading}>To do</h2>
           {!profile.agencyTasks.length && <p className={small}>No open tasks.</p>}

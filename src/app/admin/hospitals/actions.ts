@@ -13,7 +13,7 @@ const statuses = ["PROSPECT", "INQUIRY_RECEIVED", "CONTACTED", "FOLLOW_UP_REQUIR
 const newHospitalSchema = z.object({
   facilityName: z.string().trim().min(2).max(160),
   healthSystem: optionalText(160),
-  website: z.union([z.url(), z.literal("")]).transform((value) => value || null),
+  website: z.union([z.url({protocol: /^https?$/}), z.literal("")]).transform((value) => value || null),
   address: optionalText(240),
   city: optionalText(100),
   state: z.string().trim().length(2).transform((value) => value.toUpperCase()),
@@ -43,13 +43,31 @@ function parseForm<T extends z.ZodType>(schema: T, formData: FormData) {
 export async function createAgencyHospital(formData: FormData) {
   await requireAgencyAdmin();
   const fields = parseForm(newHospitalSchema, formData);
-  if (!fields.success) redirect("/admin/hospitals?result=invalid");
-
-  await prisma.agencyHospital.create({ data: fields.data });
+  if (!fields.success) {
+    const issue = fields.error.issues[0];
+    return { error: "Check " + String(issue.path[0]).replace(/[A-Z]/g, letter => " " + letter.toLowerCase()) + ". " + issue.message };
+  }
+  const id = String(formData.get("record") ?? "");
+  if (id) {
+    const version = z.iso.datetime().safeParse(formData.get("version"));
+    if (!version.success) return {error: "Reload this record."};
+    const result = await prisma.agencyHospital.updateMany({
+      where: { id, updatedAt: new Date(version.data), archivedAt: null, isDemo: false },
+      data: fields.data,
+    });
+    if (!result.count) return {error: "This record changed. Reload before saving."};
+  } else {
+    const existing = await prisma.agencyHospital.findFirst({where: {
+      facilityName: { equals: fields.data.facilityName, mode: "insensitive" },
+      city: fields.data.city, state: fields.data.state, archivedAt:null, isDemo:false,
+    },select:{id:true}});
+    if (existing) return {error:"This facility is already in the CRM. Open its record to edit the details."};
+    await prisma.agencyHospital.create({ data: fields.data });
+  }
   revalidatePath("/admin");
   revalidatePath("/admin/hospitals");
   revalidatePath("/admin/action-center");
-  redirect("/admin/hospitals?result=created");
+  redirect("/admin/hospitals?result=" + (id ? "updated" : "created"));
 }
 
 const updateHospitalSchema = z.object({
@@ -65,9 +83,12 @@ export async function updateAgencyHospital(formData: FormData) {
 
   const { hospitalId, ...data } = fields.data;
   const { count } = await prisma.agencyHospital.updateMany({
-    where: { id: hospitalId, isDemo: false, archivedAt: null },
+    where: { id: hospitalId, isDemo: false, archivedAt: null,
+      ...(data.status === "INACTIVE" ? {requests:{ none:{ closedAt:null, startsAt:{gt:new Date()} } }} : {}),
+    },
     data,
   });
+  if (!count && data.status === "INACTIVE") redirect("/admin/hospitals?result=outstanding");
   if (!count) redirect("/admin/hospitals?result=not-found");
   revalidatePath("/admin");
   revalidatePath("/admin/hospitals");

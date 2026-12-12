@@ -195,3 +195,12 @@
   .header .wordmark { width: 165px; }
   .headerInner { min-height: auto; padding-block: 12px 5px; }
 }
+
+.header .navigation { margin-left: auto; }
+.portalLink { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 21px; border-radius: 10px; background: var(--navy); color: white; font-size: 14px; font-weight: 650; white-space: nowrap; }
+.portalLink:hover { background: var(--accent); }
+@media(max-width: 860px) {
+  .headerInner { grid-template-columns: minmax(0, 1fr) auto; }
+  .header .navigation { width: 100%; justify-content: space-between; gap: 4px 8px; }
+  .portalLink { grid-column: 2; grid-row: 1; padding: 0 16px; }
+}

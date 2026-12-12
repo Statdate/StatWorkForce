@@ -13,11 +13,12 @@ export async function Overview({ query }: { query: Query }) {
   const demo = query.mode === "demo", now = new Date();
   const [requests, nurses] = await Promise.all([
     prisma.agencyRequest.findMany({
-      where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null }, ...(query.client ? { clientId: query.client } : {}) },
+      where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
       include: { client: clientSummary, responses: true }, orderBy: { startsAt: "asc" },
     }), roster(demo),
   ]);
   const available = nurses.filter(n => n.availability.length);
+  const needs = nurses.filter(n => work(n,now).length > 0).length;
   const suffix = demo ? "?mode=demo" : "";
   const pending = requests.filter(r => !r.reviewedAt).length;
   const open = requests.reduce((sum,r) => sum + r.quantity - r.responses.filter(a => a.matchedAt).length, 0);
@@ -72,6 +73,7 @@ export async function Overview({ query }: { query: Query }) {
           <p className={small}>{n.specialties.join(" / ")}</p>
           {n.availability.map(a => <p key={a.id} className="mt-2 text-sm">{shift(a)}</p>)}
         </div>)}
+        {needs > 0 && <Link href={"/admin/staff?tab=due"+(demo?"&mode=demo":"")} className="block rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">{needs} staff {needs===1?"member needs":"members need"} follow-up →</Link>}
         <Link href={"/admin/staff"+suffix} className={subtle}>View agency staff</Link>
       </aside>
     </div>

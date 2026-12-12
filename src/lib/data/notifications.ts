@@ -21,6 +21,7 @@ export async function ensureCredentialExpiryNotifications() {
 
   const due = await prisma.credential.findMany({
     where: {
+      deletedAt: null,
       expirationDate: { lte: cutoff },
       OR: [{ workerReminderSentAt: null }, { managerReminderSentAt: null }],
       user: { accountType: "WORKER", isActive: true },

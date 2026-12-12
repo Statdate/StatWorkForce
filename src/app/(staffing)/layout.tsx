@@ -32,6 +32,7 @@ export default function StaffingLayout({ children }: { children: React.ReactNode
           <nav className={styles.navigation} aria-label="Main navigation">
             {links.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}
           </nav>
+          <Link className={styles.portalLink} href="/login">Sign in</Link>
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className={styles.main}>{children}</main>

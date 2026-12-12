@@ -122,7 +122,7 @@ export async function getMyCredentials() {
 /** See getScheduleForUser() — same split, for the mobile API route. */
 export async function getCredentialsForUser(userId: string) {
   return prisma.credential.findMany({
-    where: { userId },
+    where: { userId, deletedAt: null },
     // The document bytes never belong in a list payload — fetch them one at a
     // time through getCredentialFileForUser() instead.
     omit: { fileData: true },
@@ -233,7 +233,7 @@ export async function saveCredentialFileForUser(
   // a single query — a worker can never attach a file to someone else's
   // credential, even with a guessed id.
   const result = await prisma.credential.updateMany({
-    where: { id: credentialId, userId },
+    where: { id: credentialId, userId, deletedAt: null },
     data: {
       fileName: file.name,
       fileMimeType: file.mimeType,
@@ -248,7 +248,7 @@ export async function saveCredentialFileForUser(
 
 export async function getCredentialFileForUser(userId: string, credentialId: string) {
   const credential = await prisma.credential.findFirst({
-    where: { id: credentialId, userId },
+    where: { id: credentialId, userId, deletedAt: null },
     select: { fileName: true, fileMimeType: true, fileData: true },
   });
   if (!credential?.fileData || !credential.fileMimeType) return null;
@@ -263,7 +263,7 @@ export async function getCredentialFileForUser(userId: string, credentialId: str
  * their hospital; managers for workers who share one of their units. */
 export async function getCredentialFileForViewer(viewer: CurrentUser, credentialId: string) {
   const credential = await prisma.credential.findUnique({
-    where: { id: credentialId },
+    where: { id: credentialId, deletedAt: null },
     select: {
       fileName: true,
       fileMimeType: true,

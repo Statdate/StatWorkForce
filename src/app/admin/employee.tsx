@@ -10,6 +10,7 @@ export function work(n: Nurse, now: Date) {
   const list = n.credentials.filter(c => c.expirationDate.toISOString().slice(0,10) <= by).map(c =>
     credentialDisplayName(c) + (c.expirationDate.toISOString().slice(0,10) < today ? " expired " : " due ") + dateOnly(c.expirationDate));
   if (n.nurseType === "RN" && !n.credentials.some(c => c.type === "RN_LICENSE")) list.unshift("RN license missing");
+  for (const c of n.credentials) if (!c.fileName) list.push(credentialDisplayName(c) + " · Document missing");
   return [...list, ...n.agencyTasks.map(t => t.title + " · " + dateOnly(t.dueAt))];
 }
 
@@ -20,11 +21,11 @@ export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
   const fields = <><input type="hidden" name="worker" value={n.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
   return <ProfileDialog name={name} hint={summary}>
     <div className="space-y-5 text-sm font-normal">
-      <p className={small + " whitespace-pre-line"}>{demo && "Demo · "}{n.badgeNumber}{"\n"}{summary}</p>
+      <p className={small + " whitespace-pre-line break-words"}>{demo && "Demo · "}{n.badgeNumber}{"\n"}{summary}</p>
       <section><h3 className="mb-2 font-bold">Credentials</h3>
         {!n.credentials.length && <p>Waiting for staff uploads.</p>}
         {n.credentials.map(c => <div key={c.id} className={line + " border-t border-slate-100 py-2"}>
-          <div><b>{credentialDisplayName(c)}</b> · Expires {dateOnly(c.expirationDate)}<p className={small}>{[c.issuingBody,c.credentialNumber].filter(Boolean).join(" · ")}</p></div>
+          <div className="min-w-0 break-words"><b>{credentialDisplayName(c)}</b> · Expires {dateOnly(c.expirationDate)}<p className={small}>{[c.issuingBody,c.credentialNumber].filter(Boolean).join(" · ")}</p></div>
           {c.fileName ? <a className={subtle} target="_blank" rel="noreferrer" href={"/api/credentials/"+c.id+"/file"}>Open file</a> : <span className={small}>No file</span>}
         </div>)}
       </section>
