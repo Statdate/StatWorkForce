@@ -225,6 +225,13 @@ test("24-hour calendar, overnight batches, review, overlap, undo, editing and mu
   assert.equal(await field(p,"End").inputValue(),"07:00");
   await button(p,"Save 8 dates").click();await see(p,"Saved 8 dates.");
   await see(p,"Saved hours (8)");await fits(p);
+  const editLink=role(p,"link","Edit").first();
+  const oneLine=await editLink.evaluate(el=>{
+    const range=document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length===1;
+  });
+  assert.ok(oneLine,"Mobile Edit label wraps");
   await open(agency,"/admin");await see(agency,"19:00–07:00 (+1 day) PT");
   await button(p,"Fri").click();await button(p,"Add matching dates (12)").click();
   await see(p,"8 will be skipped");await button(p,"Save 4 dates").click();

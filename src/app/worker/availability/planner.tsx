@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ShiftHours } from "@/components/shift-hours";
-import { addDays, batchLimit, checkDates, day, localDate, normalizeTime, shift, type Window } from "@/lib/shift-time";
+import { addDays, batchLimit, checkDates, day, localDate, normalizeTime, shiftHours, type Window } from "@/lib/shift-time";
 import { saveDates, removeDates } from "./actions";
 
 type Slot=Window & {id:string};
@@ -106,7 +106,7 @@ export function AvailabilityPlanner({saved,now}:{saved:Slot[];now:Date}) {
             {(["From","Through"] as const).map((name,i)=><label key={name} className="min-w-0">{name}
               <input className="mt-1 block min-h-11 w-full min-w-0 appearance-none rounded-lg border border-slate-300 bg-white px-1.5 text-sm" type="date" min={i?from:today} value={i?through:from} onChange={e=>(i?setThrough:setFrom)(e.target.value)}/></label>)}
           </div>
-          <div className="my-3 grid grid-cols-7 gap-1">{days.map((d,i)=><button key={d} className={pick+" h-11 text-xs"} aria-pressed={weekdays.includes(i)} onClick={()=>setWeekdays(toggle(weekdays,i))}>{d}</button>)}</div>
+          <div className="my-3 grid grid-cols-7 gap-1">{days.map((d,i)=><button key={d} className={pick+" h-11 text-[11px] sm:text-xs"} aria-pressed={weekdays.includes(i)} onClick={()=>setWeekdays(toggle(weekdays,i))}>{d}</button>)}</div>
           {!inRange && <p role="alert" className="mb-2 text-sm text-red-800">Choose a date range of 1 to 366 days starting today or later.</p>}
           {combined.length>batchLimit && <p role="alert">Select up to 366 dates per batch.</p>}
           <button className={link} disabled={!pattern.length || combined.length>batchLimit || dates.length===combined.length} onClick={()=>{setDates(combined);setMonth(pattern[0].slice(0,7)+"-01");}}>Add matching dates ({combined.length-dates.length})</button>
@@ -155,10 +155,14 @@ export function AvailabilityPlanner({saved,now}:{saved:Slot[];now:Date}) {
       {!saved.length ? <p className="text-sm text-slate-600">No upcoming hours saved.</p> :
         <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
           {saved.map(s=><div key={s.id} className="flex items-center gap-3 py-3 text-sm">
-            <label className="flex grow cursor-pointer items-center gap-3 font-medium tabular-nums">
-              <input type="checkbox" className="size-5 shrink-0 accent-teal-800" checked={removing.includes(s.id)} onChange={()=>{setConfirming(false);setRemoving(toggle(removing,s.id));}}/>{shift(s)}
+            <label className="flex min-w-0 grow cursor-pointer items-center gap-3 font-medium tabular-nums">
+              <input type="checkbox" className="size-5 shrink-0 accent-teal-800" checked={removing.includes(s.id)} onChange={()=>{setConfirming(false);setRemoving(toggle(removing,s.id));}}/>
+              <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                <span className="font-semibold">{label(localDate(s.startsAt))}</span>
+                <span className="text-[13px] text-slate-600 sm:text-sm">{shiftHours(s)}</span>
+              </span>
             </label>
-            <Link className={link+" p-2"} href={"/worker?edit="+s.id+"#availability"}>Edit</Link>
+            <Link className={link+" shrink-0 whitespace-nowrap rounded-lg bg-teal-50 px-3 py-2.5"} href={"/worker?edit="+s.id+"#availability"}>Edit</Link>
           </div>)}
         </div>}
       {selected.length>0 && <div className={row}>
