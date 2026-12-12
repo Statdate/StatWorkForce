@@ -22,6 +22,7 @@ const group = (job: Listing) => job.activity ? "activity" : job.travel ? "travel
 export function AssignmentBoard({ listings }: { listings: Listing[] }) {
   const params = useSearchParams();
   const linked = params.get("job");
+  const notice = params.get("notice");
   const target = listings.find(job => job.id === linked);
   const counts = tabs.map(t => listings.filter(job => group(job) === t.id).length);
   const tab = tabs.find(t => t.id === (target ? group(target) : params.get("tab"))) ??
@@ -52,6 +53,7 @@ export function AssignmentBoard({ listings }: { listings: Listing[] }) {
         {name}<span className="min-w-6 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs tabular-nums group-aria-selected:bg-[#8b1020] group-aria-selected:text-white">{counts[i]}</span>
       </button>)}
     </div>
+    {notice && <p role="status" className="bg-teal-50 px-4 py-3 text-sm font-medium text-teal-950">{notice}</p>}
     {linked && !target && <p role="status" className="bg-amber-50 px-4 py-3 text-sm text-amber-950">That opening is no longer available. Check the current listings below.</p>}
     {tabs.map(t => <div key={t.id} id={"panel-" + t.id} role="tabpanel" aria-labelledby={"tab-" + t.id} hidden={t.id !== tab.id}>
       {t.id === tab.id && <JobList jobs={jobs} empty={t.empty} linked={target?.id} />}
@@ -106,7 +108,7 @@ function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; link
       <RefreshBoard/>
     </div>
     {jobs.length > 0 && <div className="flex min-h-12 items-center justify-between gap-1 px-3 py-1 sm:px-5">
-      <p className="text-xs font-semibold text-slate-500" role="status">{filtered.length} {filtered.length === 1 ? "listing" : "listings"} · {linked ? "From your email first" : "Earliest first"}</p>
+      <p className="text-xs font-semibold text-slate-500" role="status">{filtered.length} {filtered.length === 1 ? "listing" : "listings"} · {linked && filtered[0]?.id === linked ? "Emailed opening shown first" : "Earliest first"}</p>
       {(edges.up || edges.down) && <div className="flex gap-2">
         {[true, false].map(up => <button key={String(up)} type="button" aria-controls="job-list"
           aria-label={up ? "Scroll assignments up" : "Scroll assignments down"} disabled={up ? !edges.up : !edges.down}

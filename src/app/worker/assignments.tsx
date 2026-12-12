@@ -49,7 +49,7 @@ export async function Assignments({ query }: { query: Query }) {
     };
   });
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
-    <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} demo={demo} notice={query.notice} />
+    <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} demo={demo} />
     <div className="mb-3 -mt-3 lg:hidden">
       <a href="#email-alerts" className={subtle}>Manage email alerts</a>
     </div>

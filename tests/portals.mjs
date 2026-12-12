@@ -197,6 +197,8 @@ test("registry request to volunteer, review, provisional match, release and canc
   await see(nurse,"18:30–07:00 (+1 day) PT");
   await role(nurse,"tab","Travel jobs").click();await see(nurse,"No travel jobs available");
   await role(nurse,"tab","Registry shifts").click();await button(nurse,"Volunteer for this shift").click();await see(nurse,"Volunteered");
+  await role(nurse,"tab","Registry shifts").click();await see(nurse,"No registry shifts available");
+  assert.equal(await nurse.getByText("You volunteered for this shift.",{exact:false}).count(),0);
   await open(agency,"/admin");await see(agency,"Volunteered");
   await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
   await button(agency,"Match").click();await see(agency,"Match saved.");
@@ -433,10 +435,10 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
   async function post(unit,travel,offset,specialty="PACU"){
     await open(client,travel?"/hospital?tab=travel":"/hospital");
     await field(client,"Unit").fill(unit);
-    await field(client,"Specialty").selectOption({label:specialty});
+    await client.locator('select[name="specialty"]').selectOption({label:specialty});
     await field(client,"Shift date").fill(day(offset));
     await field(client,"Start").fill("0730");await field(client,"End").fill("1930");
-    await field(client,"Notes for Stat Workforce (optional)").fill("Private note for agency only");
+    await client.locator('textarea[name="notes"]').fill("Private note for agency only");
     await button(client,"Submit staffing request").click();await see(client,"Request sent");
     return db.agencyRequest.findFirstOrThrow({where:{unit}});
   }
@@ -444,7 +446,7 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     await open(nurse,"/worker");
     const registry=role(nurse,"switch","Registry shifts");
     assert.equal(await registry.getAttribute("aria-checked"),"false");
-    await registry.click();await see(nurse,"Registry shifts alerts on.");
+    await registry.click();await see(nurse,"Registry shift alerts are on.");
     await open(nurse,"/worker");assert.equal(await registry.getAttribute("aria-checked"),"true");
     await open(agency,"/admin/staff");await agency.getByText("Job alert subscribers (2)").click();
     await see(agency,"Travel jobs · 1");await see(agency,"Registry shifts · 1");
@@ -485,9 +487,9 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     await processJobAlerts(capture);assert.equal(sent.length,2);
     assert.equal(await db.jobSubscription.count(),1);
     await open(nurse,"/worker");assert.equal(await registry.getAttribute("aria-checked"),"false");
-    await registry.click();await see(nurse,"Registry shifts alerts on.");
+    await registry.click();await see(nurse,"Registry shift alerts are on.");
     await open(p,stop);await button(p,"Unsubscribe").click();await see(p,"no longer active");
-    await registry.click();await see(nurse,"Registry shifts alerts off.");
+    await registry.click();await see(nurse,"Registry shift alerts are off.");
     await post("No consent",false,52);await processJobAlerts(capture);assert.equal(sent.length,2);
   }finally{await p.close();await db.$disconnect();}
 });
