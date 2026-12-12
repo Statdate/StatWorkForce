@@ -1,9 +1,11 @@
+import { redirect } from "next/navigation";
 import { AdminNav } from "../admin-nav";
 import { getOrgOverview } from "@/lib/data/admin";
 import { getCurrentUser, isAgencyAdmin } from "@/lib/dal";
 import { DashboardShell } from "@/components/dashboard-shell";
 
 export default async function AdminPage() {
+  if (isAgencyAdmin(await getCurrentUser())) redirect("/admin");
   const [user, { hospital, units, openCallIns }] = await Promise.all([
     getCurrentUser(),
     getOrgOverview(),

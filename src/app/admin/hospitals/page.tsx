@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { AccessForm } from "../access-form";
+import { shift } from "@/lib/agency";
 import type { Metadata } from "next";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { requireAgencyAdmin } from "@/lib/dal";
@@ -28,9 +31,10 @@ function dateValue(value: Date | null) {
 
 export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
   const user = await requireAgencyAdmin();
-  const [{ result }, hospitals] = await Promise.all([
+  const [{ result }, hospitals, examples] = await Promise.all([
     searchParams,
-    prisma.agencyHospital.findMany({ where: { archivedAt: null }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
+    prisma.agencyHospital.findMany({ where: { archivedAt: null, isDemo: false }, include: { portalHospital: { select: { users: { select: { badgeNumber: true } } } }, requests: { orderBy: { createdAt: "desc" } } }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
+    prisma.agencyHospital.findMany({ where: { isDemo: true }, include: { _count: { select: { requests: true } } }, orderBy: { facilityName: "asc" } }),
   ]);
   const notice = result && resultMessages[result] ? resultMessages[result] : null;
 
@@ -41,15 +45,15 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">Hospital CRM</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Track real prospects, contacts, vendor requirements, payment terms, and follow-up dates. No sample facilities are preloaded.</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Track real prospects, contacts, vendor requirements, payment terms, and follow-up dates. Connect each hospital login to its own requests.</p>
           </div>
           <p className="text-sm text-slate-600">{hospitals.length} active {hospitals.length === 1 ? "record" : "records"}</p>
         </div>
 
         {notice && <p role="status" className="mt-5 rounded-lg border border-[#c2ddd9] bg-[#edf6f5] px-4 py-3 text-sm text-[#075e58]">{notice}</p>}
 
-        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-          <h2 className="text-lg font-semibold">Add hospital prospect</h2>
+        <details className="mt-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <summary className="cursor-pointer text-lg font-semibold">Add hospital prospect</summary>
           <form action={createAgencyHospital} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <label className={label}>Facility name<input className={input} name="facilityName" required maxLength={160} /></label>
             <label className={label}>Health system<input className={input} name="healthSystem" maxLength={160} /></label>
@@ -76,6 +80,13 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" maxLength={4000} /></label>
             <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">Save hospital</button></div>
           </form>
+        </details>
+        <section className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
+          <h2 className="font-semibold">Demo hospitals · Examples only, no affiliation</h2>
+          <div className="my-3 grid gap-3 md:grid-cols-3">
+            {examples.map(h => <Link key={h.id} href={"/admin?mode=demo&client="+h.id} className="rounded-lg bg-white p-4 text-sm shadow-sm"><b>{h.facilityName}</b><p>{h.city} · {h._count.requests} requests</p></Link>)}
+          </div>
+          <Link href="/admin/demo" className="text-sm font-semibold underline">View demo logins</Link>
         </section>
 
         <section aria-label="Hospital records" className="mt-8 space-y-4">
@@ -95,6 +106,12 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                 <div><p className="font-medium text-slate-500">Procurement</p><p className="mt-1">{hospital.procurementContactName || "—"}</p>{hospital.procurementContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.procurementContactEmail}`}>{hospital.procurementContactEmail}</a>}</div>
                 <div><p className="font-medium text-slate-500">Follow-up</p><p className="mt-1">{hospital.followUpAt ? hospital.followUpAt.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" }) : "No date set"}</p></div>
               </div>
+              <div className="my-4 rounded-xl bg-slate-50 p-4 text-sm">
+                {hospital.portalHospital ? <b>Hospital badge · {hospital.portalHospital.users[0]?.badgeNumber}</b> : hospital.status !== "INACTIVE" && <AccessForm kind="hospital" client={hospital.id} />}
+                <h3 className="my-2 font-semibold">Staffing requests ({hospital.requests.length})</h3>
+                {hospital.requests.map(r => <p key={r.id} className="py-1">{r.quantity} × {r.specialty} {r.nurseType} · {r.unit} · {shift(r)} · {r.closedAt ? "Cancelled" : r.weeks ? "Travel" : "Registry"}</p>)}
+                <Link href={"/admin?client="+hospital.id} className="font-semibold text-teal-800 underline">View upcoming requests</Link>
+              </div>
               {(hospital.vendorManagementSystem || hospital.vendorRequirements || hospital.insuranceRequirements || hospital.paymentTerms || hospital.internalNotes) && <details className="mt-4 rounded-lg bg-slate-50 p-4">
                 <summary className="cursor-pointer text-sm font-semibold">Vendor requirements and internal notes</summary>
                 <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
@@ -112,7 +129,7 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                   <label className="text-sm font-medium text-slate-700">Follow-up date<input className="mt-1 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" type="date" name="followUpAt" defaultValue={dateValue(hospital.followUpAt)} /></label>
                   <button className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Update</button>
                 </form>
-                <form action={archiveAgencyHospital}><input type="hidden" name="hospitalId" value={hospital.id} /><button className="min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Archive record</button></form>
+                {!hospital.portalHospitalId && <form action={archiveAgencyHospital}><input type="hidden" name="hospitalId" value={hospital.id} /><button className="min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Archive record</button></form>}
               </div>
             </article>
           ))}

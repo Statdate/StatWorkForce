@@ -1,0 +1,52 @@
+import Link from "next/link";
+import { localDate, nurseTypes, services, shift } from "@/lib/agency";
+import type { AgencyRequest } from "@/generated/prisma/client";
+
+export const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+export const input = "mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:border-teal-700";
+export const button = "cursor-pointer rounded-lg bg-[#8b1020] px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-900 disabled:opacity-50";
+export const subtle = "cursor-pointer text-sm font-semibold text-teal-800 underline underline-offset-4";
+export const heading = "text-xl font-bold tracking-tight";
+export const small = "text-sm font-medium leading-6 text-slate-600";
+export const line = "flex flex-wrap items-center justify-between gap-3";
+export const pill = "inline-flex rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-900";
+export type Query = { mode?: string; notice?: string; tab?: string; client?: string };
+export type PageProps = { searchParams: Promise<Query> };
+
+export function Intro({ title, subtitle, demo, path, notice }: { title: string; subtitle: string; demo: boolean; path?: string; notice?: string }) {
+  return <div className="mb-6 space-y-3">
+    <div className={line}><div><h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+      <p className={small + " mt-1"}>{subtitle}</p></div>
+      {path && <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-1 text-sm font-semibold">
+        {["Live", "Demo"].map((label,i) => <Link key={label} href={path + (i ? (path.includes("?") ? "&mode=demo" : "?mode=demo") : "")} className={"rounded-lg px-4 py-2 " + (demo === !!i ? "bg-slate-900 text-white" : "text-slate-600")}>{label}</Link>)}
+      </div>}
+    </div>
+    {demo && <div className="rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950"><b>Demo only</b> · Fictional activity. No hospital affiliation or actual shifts. Use sample information only. {path && <Link className={subtle} href="/admin/demo">Demo logins</Link>}</div>}
+    {notice && <p role="status" className="rounded-lg bg-teal-50 px-4 py-3 text-sm font-medium text-teal-950">{notice}</p>}
+  </div>;
+}
+
+export function Times() {
+  return <>
+    <label className="col-span-2">Shift date<input className={input} type="date" name="date" min={localDate(new Date())} required /></label>
+    <label className="min-w-0">Start<input className={input} type="time" name="start" required /></label>
+    <label className="min-w-0">End<input className={input} type="time" name="end" required /></label>
+    <p className="col-span-2 text-xs font-normal leading-5 text-slate-500">Pacific time. An earlier end time means the next day.</p>
+  </>;
+}
+export function RoleFields({ role = "RN", single = true }: { role?: string; single?: boolean }) {
+  return <>
+    <label>Staff type<select className={input} name="nurseType" defaultValue={role}>{nurseTypes.map(s => <option key={s}>{s}</option>)}</select></label>
+    {single && <label>Specialty<select name="specialty" className={input}>{services.map(s => <option key={s}>{s}</option>)}</select></label>}
+  </>;
+}
+export function ShiftInfo({ item }: { item: Pick<AgencyRequest,"startsAt"|"endsAt"|"quantity"|"specialty"|"nurseType"|"unit"|"weeks"|"weeklyHours"> }) {
+  return <div className="space-y-1">
+    <p className="text-lg font-semibold">{item.quantity} × {item.specialty} {item.nurseType} <span className="font-normal text-slate-500">· {item.unit}</span></p>
+    <p className="text-sm font-medium">{item.weeks ? "First shift · " : ""}{shift(item)}</p>
+    {item.weeks && <p className={small}>{item.weeks} weeks · {item.weeklyHours} hours per week</p>}
+  </div>;
+}
+export function StaffNav() {
+  return <nav className="flex flex-wrap gap-5"><Link className={subtle} href="/worker">Assignments & availability</Link><Link className={subtle} href="/worker/credentials">My credentials</Link></nav>;
+}

@@ -1,3 +1,5 @@
+import { Overview } from "./overview";
+import type { PageProps } from "../portal-ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -19,8 +21,9 @@ function pacificTodayStart() {
   return new Date(`${value.year}-${value.month}-${value.day}T00:00:00.000Z`);
 }
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: PageProps) {
   const user = await requireRole("ADMIN");
+  if (isAgencyAdmin(user)) return <Overview query={await searchParams} />;
   const now = new Date();
   const todayPT = pacificTodayStart();
   const expiringBy = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);

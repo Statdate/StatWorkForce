@@ -1,3 +1,5 @@
+import { isStaff } from "@/lib/agency";
+import { Assignments } from "./assignments";
 import { getCurrentUser } from "@/lib/dal";
 import { getMySchedule, getOpenShifts, getOpenScheduleRequestWindows } from "@/lib/data/worker";
 import { signUpForShiftAction } from "@/app/actions/schedule";
@@ -11,8 +13,10 @@ import { assignmentStatusLabel } from "@/lib/schedule-types";
 export default async function WorkerSchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
+  const viewer = await getCurrentUser();
+  if (isStaff(viewer.hospitalId)) return <Assignments query={await searchParams} />;
   const [user, assignments, openShifts, openRequestWindows, { error }] = await Promise.all([
     getCurrentUser(),
     getMySchedule(),

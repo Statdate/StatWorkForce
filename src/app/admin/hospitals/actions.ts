@@ -65,7 +65,7 @@ export async function updateAgencyHospital(formData: FormData) {
 
   const { hospitalId, ...data } = fields.data;
   const { count } = await prisma.agencyHospital.updateMany({
-    where: { id: hospitalId, archivedAt: null },
+    where: { id: hospitalId, isDemo: false, archivedAt: null },
     data,
   });
   if (!count) redirect("/admin/hospitals?result=not-found");
@@ -83,7 +83,7 @@ export async function archiveAgencyHospital(formData: FormData) {
   if (!fields.success) redirect("/admin/hospitals?result=invalid");
 
   const { count } = await prisma.agencyHospital.updateMany({
-    where: { id: fields.data.hospitalId, archivedAt: null },
+    where: { id: fields.data.hospitalId, archivedAt: null, portalHospitalId: null, isDemo: false },
     data: { archivedAt: new Date() },
   });
   if (!count) redirect("/admin/hospitals?result=not-found");

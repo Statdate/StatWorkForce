@@ -70,5 +70,5 @@ export async function finishSetup(_state: string | null, data: FormData): Promis
   (await cookies()).set(grantCookie, "", { ...options, maxAge: 0 });
   clearLoginAttempts(email);
   await createSession(userId, "ADMIN", passwordChangedAt);
-  redirect("/admin/hospitals");
+  redirect("/admin");
 }

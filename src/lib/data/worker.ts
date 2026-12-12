@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, scopedUnitIds, type CurrentUser } from "@/lib/dal";
+import { isStaff } from "@/lib/agency";
+import { getCurrentUser, isAgencyAdmin, scopedUnitIds, type CurrentUser } from "@/lib/dal";
 import { CredentialType, TimeOffType } from "@/generated/prisma/enums";
 import { sendPushToUser } from "@/lib/push";
 
@@ -283,7 +284,7 @@ export async function getCredentialFileForViewer(viewer: CurrentUser, credential
     viewerUnits !== null &&
     owner.unitMemberships.some((m) => viewerUnits.includes(m.unitId));
 
-  if (!isOwner && !isAdmin && !isManagerOfWorker) return null;
+  if (!isOwner && !isAdmin && !isManagerOfWorker && !(isAgencyAdmin(viewer) && isStaff(owner.hospitalId))) return null;
 
   return {
     fileName: credential.fileName ?? "credential",
