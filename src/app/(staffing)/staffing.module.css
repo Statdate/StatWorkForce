@@ -245,3 +245,39 @@
  .recruitHero .hero h1 { font-size:clamp(2.35rem,9vw,3.5rem); }
  .workSection,.stepsSection { padding-bottom:40px; }
 }
+
+.careerHero{background:#e9eff5;position:relative;overflow:hidden;}
+.careerHeroInner{display:grid;grid-template-columns: minmax(0, .85fr) minmax(0,1.15fr);min-height:460px;align-items:center;gap:32px}
+.careerCopy{padding:52px 0 80px;position:relative;z-index:1}
+.careerCopy h1{font-size:clamp(3rem,5.8vw,5.7rem);line-height:1.02;letter-spacing:-.065em}
+.careerCopy h1 em{color:var(--accent);font-style:normal}
+.careerPhoto{position:relative;align-self:stretch;min-height:440px;overflow:hidden;border-radius:120px 0 0 0}
+.careerPhoto img{object-fit:cover;object-position:center}
+.careerSearch{position:relative;margin-top:-42px;z-index:2;background:white;border:1px solid var(--line);border-radius:14px;padding:24px 30px;box-shadow:0 12px 36px #0c22381a}
+.careerSearch form{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;align-items:end;margin-top:18px}
+.careerSearch label{font-size:13px;font-weight:650;display:block}
+.careerSearch select,.careerSearch input{display:block;width:100%;min-height:52px;border:1px solid #aabdc5;border-radius:6px;padding:10px;margin-top:6px;background:white;color:var(--navy);font-size:16px}
+.careerSearch button{cursor:pointer}
+.careerSearch small{display:block;margin-top:12px;color:var(--muted)}
+.careerResults{margin-top:18px;border-top:1px solid var(--line);padding-top:18px}
+.careerResults article{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.careerPaths{padding:64px 0}
+.careerPaths>h2,.careerSteps>h2{text-align:center;font-size:clamp(2rem,4vw,3.4rem)}
+.careerPathGrid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px}
+.careerPath{display:flex;flex-direction:column;justify-content:end;min-height:290px;padding:34px;border-radius:12px;color:white;background:var(--navy);position:relative;overflow:hidden}
+.careerPath:nth-child(2){background:var(--accent)}
+.careerPath>span{font-size:48px;line-height:1;margin-bottom:auto}
+.careerPath h3{font-size:clamp(1.8rem,3vw,2.7rem);font-weight:750;letter-spacing:-.04em}
+.careerPath p{margin:12px 0 22px;max-width:40ch;line-height:1.5;color:#f4f5f7}
+.careerPath a{align-self:start;color:white;font-weight:700;text-decoration:underline;text-underline-offset:5px}
+.careerSteps{background:#f2f5f8;padding:62px 0}
+.careerSteps .stepsGrid article{background:white;padding:26px;border:0;border-radius:12px}
+.careerSteps .stepsGrid{margin-bottom:28px}
+.careerSteps .primary{display:table;margin:auto}
+.careerHospital{padding:55px 0;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.careerHospital p{margin-top:10px;color:var(--muted)}
+.careerNavApply{background:var(--accent);color:white;border-radius:7px;padding:12px 18px;font-weight:700;white-space:nowrap;font-size:14px}
+.header .wordmark{width:230px}
+@media(max-width:1000px){.careerSearch form{grid-template-columns:1fr 1fr}.careerHeroInner{gap:18px}.careerCopy h1{font-size:clamp(2.6rem,5vw,4.5rem)}}
+@media(max-width:860px){.header .wordmark{width:170px}.careerHeroInner{grid-template-columns:1fr}.careerCopy{padding:32px 0 0}.careerPhoto{min-height:290px;aspect-ratio:1.7;border-radius:36px 0 0 0}.careerSearch{margin-top:0;border-radius:0 0 12px 12px}.careerPaths{padding:42px 0}.careerHospital{align-items:start;flex-direction:column}.careerSearch article{align-items:start;flex-direction:column}}
+@media(max-width:560px){.careerSearch form,.careerPathGrid{grid-template-columns:1fr}.careerSearch{padding:20px}.careerPath{min-height:235px;padding:24px}.careerPhoto{min-height:230px}.careerSteps{padding:40px 0}.careerNavApply{padding:9px 12px}}
