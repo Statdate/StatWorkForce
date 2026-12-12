@@ -1,3 +1,6 @@
+import { RoleFields } from "../../portal-ui";
+import { Signup } from "./signup";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { InquiryForm } from "../contact/inquiry-form";
 import styles from "../staffing.module.css";
@@ -9,17 +12,22 @@ export default function Nurses() {
     <section className={`${styles.shell} ${styles.interior} ${styles.inquiryLayout}`}>
       <div>
         <p className={styles.eyebrow}>For nurses</p>
-        <h1>Know what to expect from every assignment.</h1>
+        <h1>Find work that fits your schedule.</h1>
         <p className={styles.lede}>We’re building a nurse-led staffing service around clear pay packages and direct communication.</p>
         <section className={styles.nextSteps}>
-          <h2>What to share</h2>
-          <p>Tell us about your pre-op, PACU, or perioperative experience, where you’d like to work, and the shifts that suit you. Assignments are still in development.</p>
+          <h2>What happens next</h2>
+          <p>Choose registry shifts, travel contracts or both. We’ll review your information and email you if we invite you to the staff portal. Signing up doesn’t guarantee an assignment.</p>
           <a href="tel:+16612353941">Call (661) 235-3941</a>
         </section>
+        <Link className={styles.secondary+" mt-5"} href="/login/staff">Already registered? Sign in</Link>
       </div>
-      <div id="inquiry" className={styles.panel}>
-        <h2>Register your interest</h2>
-        <InquiryForm type="NURSE" />
+      <div id="signup" className={styles.panel}>
+        <h2>Sign up for work opportunities</h2>
+        <Signup><RoleFields /></Signup>
+        <details id="inquiry" className="mt-6 border-t border-slate-200 pt-5">
+          <summary className="text-sm font-semibold text-teal-900">Ask a question without signing up</summary>
+          <InquiryForm type="NURSE" />
+        </details>
       </div>
     </section>
   );

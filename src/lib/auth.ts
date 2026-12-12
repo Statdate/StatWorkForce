@@ -32,13 +32,15 @@ function secondsUntil(timestamp: number) {
 export type AuthResult =
   | { ok: true; user: NonNullable<Awaited<ReturnType<typeof prisma.user.findFirst>>> }
   | { ok: false; reason: "invalid" }
+  | { ok: false; reason: "pending"; invited: boolean; enrollmentId:string }
   | { ok: false; reason: "locked"; retryAfterSeconds: number };
 
 export type Portal = PublicPortal | "agency" | "mobile";
 
 export async function authenticateUser(identifier: string, password: string, portal: Portal): Promise<AuthResult> {
   const normalizedIdentifier = identifier.trim();
-  if (portal !== "agency" && normalizedIdentifier.includes("@")) return { ok: false, reason: "invalid" };
+  const staffEmail=portal==="staff" && normalizedIdentifier.includes("@");
+  if (portal !== "agency" && !staffEmail && normalizedIdentifier.includes("@")) return { ok: false, reason: "invalid" };
   const key = attemptKey(normalizedIdentifier);
   const existing = loginAttempts.get(key);
   if (existing?.lockedUntil && existing.lockedUntil > Date.now()) {
@@ -47,7 +49,11 @@ export async function authenticateUser(identifier: string, password: string, por
 
   // Never let a public or mobile badge select the dedicated owner. Fail
   // closed if a badge is ambiguous across hospitals.
-  const users = portal === "agency"
+  const users = staffEmail
+    ? await prisma.user.findMany({
+        where: { email: key, hospitalId:"sw-agency-staff", accountType:"WORKER", isActive:true }, take:1,
+      })
+    : portal === "agency"
     ? await prisma.user.findMany({
         where: { email: normalizedIdentifier.toLowerCase(), hospitalId: agencyHospitalId, isActive: true },
         take: 1,
@@ -57,6 +63,7 @@ export async function authenticateUser(identifier: string, password: string, por
           isActive: true,
           hospitalId: { not: agencyHospitalId },
           badgeNumber: normalizedIdentifier,
+          ...(portal==="staff" ? { OR:[{email:null},{hospitalId:{not:"sw-agency-staff"}}] } : {}),
           ...(portal === "staff" ? { accountType: "WORKER" as const } :
             portal === "hospital" ? { accountType: { in: ["ADMIN" as const, "MANAGER" as const] } } : {}),
         },
@@ -68,7 +75,14 @@ export async function authenticateUser(identifier: string, password: string, por
   // exist — against a fixed dummy hash so a non-existent badge takes the
   // same time as a wrong password, instead of returning near-instantly and
   // letting an attacker enumerate valid badge numbers by response time.
-  const passwordMatches = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+  const applicant=staffEmail && !user ? await prisma.staffEnrollment.findUnique({
+    where:{email:key},select:{id:true,passwordHash:true,expiresAt:true}
+  }) : null;
+  const passwordMatches = await verifyPassword(password, user?.passwordHash ?? applicant?.passwordHash ?? DUMMY_HASH);
+  if (applicant?.passwordHash && passwordMatches) {
+    loginAttempts.delete(key);
+    return {ok:false,reason:"pending",invited:!!applicant.expiresAt,enrollmentId:applicant.id};
+  }
 
   if (!user || !passwordMatches) {
     const now = Date.now();

@@ -8,13 +8,14 @@ type Props = { portal?: PublicPortal; action: LoginAction };
 
 export function SignInForm({ action, portal }: Props) {
   const [identifier, setIdentifier] = useState("");
+  const [legacy,setLegacy]=useState(false);
   const [changing, setChanging] = useState(false);
-  return <Credentials identifier={identifier} setIdentifier={setIdentifier} key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
+  return <Credentials legacy={legacy} setLegacy={setLegacy} identifier={identifier} setIdentifier={setIdentifier} key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
 }
 
-function Credentials({ action, portal, changing, toggle, identifier, setIdentifier }: Props & { identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
+function Credentials({ action, portal, changing, toggle, identifier, setIdentifier, legacy, setLegacy }: Props & { legacy:boolean;setLegacy:(v:boolean)=>void; identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
   const [state, submit, pending] = useActionState(action, undefined);
-  const label = portal === "hospital" ? "Hospital badge number" : portal === "staff" ? "Staff badge number" : "Agency email";
+  const label = portal === "hospital" ? "Hospital badge number" : portal === "staff" ? legacy?"Staff badge number":"Staff email" : "Agency email";
 
   return (
     <form action={submit} className="mt-6 space-y-5">
@@ -22,9 +23,10 @@ function Credentials({ action, portal, changing, toggle, identifier, setIdentifi
       <input type="hidden" name="intent" value={changing ? "change" : "login"} />
       <div>
         <label htmlFor="identifier" className="block text-sm font-semibold">{label}</label>
-        <input value={identifier} onChange={e=>setIdentifier(e.target.value)} id="identifier" name="identifier" type={portal ? "text" : "email"}
+        <input value={identifier} onChange={e=>setIdentifier(e.target.value)} id="identifier" name="identifier" type={portal==="hospital" || legacy ? "text" : "email"}
           required autoCapitalize="none" spellCheck={false} maxLength={254} autoComplete="username" className={inputClass} />
       </div>
+      {portal==="staff" && <button type="button" className="block text-xs font-semibold text-teal-800 underline" onClick={()=>{setLegacy(!legacy);setIdentifier("");}}>{legacy?"Sign in with email":"Use an existing or demo badge"}</button>}
       <PasswordField name="password" label={changing ? "Current password" : "Password"} />
       {changing && <NewPasswordFields />}
       {state?.message && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{state.message}</p>}

@@ -37,7 +37,7 @@ export async function clientUser() {
 }
 
 export const workerSelect = {
-  id: true, firstName: true, lastName: true, badgeNumber: true, phone: true, nurseType: true,
+  id: true, firstName: true, lastName: true, email:true, badgeNumber: true, phone: true, nurseType: true,
   specialties: true, serviceUnits: true,
   credentials: { where: { deletedAt: null }, select: { id: true, type: true, customName: true, expirationDate: true, fileName: true, issuingBody: true, credentialNumber: true }, orderBy: { expirationDate: "asc" } },
   agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" }, select: { id: true, title: true, dueAt: true } },

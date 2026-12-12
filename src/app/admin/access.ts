@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
-import { day, demoId, localDate, nurseTypes, services, staffId, value } from "@/lib/agency";
+import { day, demoId, localDate, value } from "@/lib/agency";
 import { parsePacificTime } from "./staffing-options";
 
 const facilities = [
@@ -76,17 +76,9 @@ export async function issueAccess(_state: Result, form: FormData): Promise<Resul
   }
 
   const password = randomBytes(18).toString("base64url"), passwordHash = await hashPassword(password);
-  const badgeNumber = (kind === "staff" ? "SW-S-" : "SW-H-") + randomBytes(5).toString("hex").toUpperCase();
+  const badgeNumber = "SW-H-" + randomBytes(5).toString("hex").toUpperCase();
   let name: string;
-  if (kind === "staff") {
-    const firstName = value(form,"firstName"), lastName = value(form,"lastName"), specialty = value(form,"specialty"), nurseType = value(form,"nurseType");
-    if (!firstName || !lastName || firstName.length > 60 || lastName.length > 60 || !services.includes(specialty) || !nurseTypes.includes(nurseType)) return { message: "Check name, role and specialty." };
-    await prisma.user.create({ data: {
-      firstName, lastName, nurseType, specialties: [specialty], badgeNumber, passwordHash, accountType: "WORKER",
-      hospital: { connectOrCreate: { where: { id: staffId }, create: { id: staffId, name: "Stat Workforce staff" } } },
-    } });
-    name = firstName + " " + lastName;
-  } else if (kind === "hospital") {
+  if (kind === "hospital") {
     const client = await prisma.agencyHospital.findFirst({ where: { id: value(form,"client"), archivedAt: null, isDemo: false, portalHospitalId: null, status: { not: "INACTIVE" } } });
     if (!client) return { message: "Check the hospital status and existing account." };
     name = client.facilityName;
