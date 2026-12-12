@@ -1,0 +1,275 @@
+// Run only against the disposable database and bundled site in Verify app.
+import { createRequire } from "node:module";
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { signGrant } from "../src/lib/owner-grant.mjs";
+const { chromium } = createRequire(import.meta.url)("playwright-core");
+const url = "http://127.0.0.1:3271";
+const email = "owner@example.invalid";
+assert.equal(process.env.GITHUB_ACTIONS,"true");
+assert.equal(process.env.AGENCY_ADMIN_EMAIL,email);
+assert.equal(process.env.DATABASE_URL,"postgresql://postgres:postgres@localhost:5432/statworkforce");
+let browser, agency, nurse, client, staffAccess;
+const exceptions = [];
+const role = (p,kind,name)=>p.getByRole(kind,{name,exact:true});
+const button = (p,label)=>role(p,"button",label);
+const field = (p,label)=>p.getByLabel(label,{exact:true});
+const see = (p,text)=>p.getByText(text).filter({visible:true}).first().waitFor({state:"visible"});
+const open = async(p,path)=>{
+  const response = await p.goto(url+path,{waitUntil:"load"});
+  assert.ok(response.ok(),path+" failed");
+  await p.locator("h1").first().waitFor();
+  await p.waitForFunction(()=>document.readyState==="complete");
+};
+async function page(width=1366){
+  const p=await browser.newPage({viewport:{width,height:880}});
+  p.setDefaultTimeout(9000);
+  p.on("pageerror",e=>exceptions.push([new URL(p.url()).pathname,e.name]));
+  p.on("response",r=>{if(r.status()>=500)exceptions.push([new URL(r.url()).pathname,r.status()]);});
+  return p;
+}
+async function fits(p){
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),new URL(p.url()).pathname+" has horizontal overflow");
+}
+const day = offset=>new Date(Date.now()+86400000*offset).toISOString().slice(0,10);
+const password=randomUUID();
+async function login(p,portal,badge,pass){
+  await open(p,"/login");
+  await button(p,portal).click();
+  await p.locator('[name=identifier]').fill(badge);
+  await field(p,"Password").fill(pass);
+  await button(p,"Sign in").click();
+  await button(p,"Sign out").waitFor();
+}
+async function issue(p,label){
+  await button(p,label).click();
+  const codes=p.getByRole("status").locator("code");
+  await codes.last().waitFor();
+  const list=await codes.allTextContents();
+  assert.equal(list.length,2);
+  return list;
+}
+before(async()=>{
+  browser=await chromium.launch({channel:"chrome",headless:true});
+  agency=await page();nurse=await page(375);client=await page(768);
+});
+after(async()=>{await browser?.close();assert.deepEqual(exceptions,[]);});
+
+test("public routes, inquiry forms, mobile fit and private dashboard redirect",async()=>{
+  const p=await page(360);
+  for(const path of ["/","/privacy","/about","/login","/owner/login","/nurses","/hospitals","/contact"]){
+    await open(p,path);
+    await fits(p);
+    if(["/nurses","/hospitals","/contact"].includes(path)){
+      await field(p,"Name").fill("Example "+path.slice(1));
+      await field(p,"Email").fill("contact@example.invalid");
+      await p.locator('textarea[name=message]').fill("Isolated check "+path);
+      await p.locator('form button[type=submit], form button:not([type])').first().click();
+      await p.waitForURL("**/contact/thanks");
+    }
+  }
+  await open(p,"/admin");assert.equal(new URL(p.url()).pathname,"/login");
+  await p.close();
+});
+
+test("owner setup, sign out, private sign-in, dashboard, leads and action center",async()=>{
+  const p=agency;
+  await open(p,"/owner/setup");
+  await p.locator("input[name=code]").fill(signGrant(email,Date.now()));
+  await button(p,"Verify code").click();
+  await field(p,"New password").fill(password);
+  await field(p,"Confirm new password").fill(password);
+  await p.getByRole("button",{name:/Save password/}).click();
+  await p.waitForURL("**/admin");
+  await button(p,"Sign out").click();
+  await p.waitForURL("**/owner/login");
+  await field(p,"Agency email").fill(email);await field(p,"Password").fill(password);
+  await button(p,"Sign in").click();
+  await p.waitForURL("**/admin");await see(p,"Hospital requests");
+  await open(p,"/admin/inquiries");
+  for(const kind of ["contact","hospitals","nurses"])await see(p,"Isolated check /"+kind);
+  await role(p,"link","Review in Hospital CRM").click();
+  await see(p,"Review the website inquiry");
+  assert.equal(await field(p,"Contact email").inputValue(),"contact@example.invalid");
+  await open(p,"/admin/action-center");await fits(p);
+});
+
+test("CRM creation, editing, follow-up and linked facility login",async()=>{
+  const p=agency;
+  await open(p,"/admin/hospitals");
+  await p.getByText("Add hospital prospect",{exact:true}).click();
+  await field(p,"Facility name").fill("Example Recovery Center");
+  await field(p,"City").fill("Valencia");
+  await field(p,"Follow-up date").fill(day(3));
+  await button(p,"Save hospital").click();
+  await see(p,"Hospital record added.");
+  const record=p.locator("article").filter({hasText:"Example Recovery Center"});
+  await record.getByText("Edit hospital details & contacts").click();
+  await field(record,"Staffing contact").fill("Test coordinator");
+  await button(record,"Save changes").click();
+  await see(p,"Hospital record updated.");
+  await see(p,"Test coordinator");
+  const [badge,pass]=await issue(p,"Create hospital login");
+  await login(client,"Hospitals",badge,pass);
+  await see(client,"Example Recovery Center");await fits(client);
+});
+
+test("onboard staff, issue badge, assign work and authenticate",async()=>{
+  await open(agency,"/admin/staff");
+  await agency.getByText("Add employee",{exact:true}).click();
+  await field(agency,"First name").fill("Jamie");await field(agency,"Last name").fill("Example");
+  staffAccess=await issue(agency,"Create staff login");
+  const [badge,pass]=staffAccess;
+  await open(agency,"/admin/staff");
+  await button(agency,"Jamie Example, RN").click();
+  await field(agency,"Task for employee").fill("Add BLS document");
+  await field(agency,"Due").fill(day(6));
+  await button(agency,"Add task").click();
+  await see(agency,"Staff record updated.");
+  await see(agency,"Add BLS document");
+  await login(nurse,"Staff",badge,pass);
+  await see(nurse,"Add BLS document");await fits(nurse);await nurse.waitForURL("**/worker");
+});
+
+test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async()=>{
+  const p=nurse;
+  await open(p,"/worker/credentials");
+  await button(p,"+ Add credential").click();
+  await p.getByRole("combobox").selectOption("BLS");
+  await field(p,"Expiration date").fill(day(9));
+  const upload=async(name,size)=>p.locator('input[type=file]').setInputFiles({name,mimeType:"application/pdf",buffer:Buffer.concat([Buffer.from("%PDF-1.4\n"),Buffer.alloc(size,32)])});
+  await upload("too-large.pdf",10500000);await see(p,"This file exceeds 10 MB.");
+  await button(p,"Clear selection").click();
+  await upload("example.pdf",1500000);
+  await button(p,"Save credential").click();
+  await see(p,"example.pdf");
+  const document=await role(p,"link","Open PDF").getAttribute("href");
+  const file=await p.evaluate(async path=>{const r=await fetch(path);return [r.status,(await r.blob()).size];},document);
+  assert.deepEqual(file,[200,1500009]);
+  await button(p,"Edit or renew").click();await field(p,"Expiration date").fill(day(120));
+  await button(p,"Save changes").click();await see(p,"Current");
+  await button(p,"Replace file").click();await upload("new.pdf",1200);
+  await button(p,"Save file").click();await p.locator("article").getByText("new.pdf").waitFor();
+  await button(p,"Remove file").click();await button(p.getByRole("dialog"),"Remove file").click();
+  await see(p,"No file attached");
+  await button(p,"Delete credential").click();await button(p,"Move to Deleted").click();
+  await button(p,"Deleted 1").click();await button(p,"Restore credential").click();
+  await button(p,"Restore").click();await see(p,"Credential restored.");await fits(p);
+});
+
+test("registry request to volunteer, review, provisional match, release and cancellation",async()=>{
+  const p=client;
+  await open(p,"/hospital");
+  await field(p,"Unit").fill("Phase I");
+  await field(p,"Shift date").fill(day(12));await field(p,"Start").fill("19:00");await field(p,"End").fill("07:00");
+  await button(p,"Submit staffing request").click();await see(p,"Request sent");
+  await open(p,"/hospital");
+  await role(p,"link","Edit request").click();await button(p,"Save changes").waitFor();
+  assert.equal(await field(p,"Start").inputValue(),"19:00");
+  await field(p,"Start").fill("1830");await button(p,"Save changes").click();await see(p,"Request updated");
+  await see(p,"18:30–07:00 (+1 day) PT");
+  await open(nurse,"/worker");await button(nurse,"Volunteer for this shift").click();await see(nurse,"Volunteered");
+  await open(agency,"/admin");await see(agency,"Volunteered");
+  await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
+  await button(agency,"Match").click();await see(agency,"Match saved.");
+  await open(p,"/hospital");await see(p,"1 of 1 matched");
+  await open(nurse,"/worker");await see(nurse,"Matched · pending confirmation");
+  await button(agency,"Remove match").click();await see(agency,"Match removed.");
+  await open(nurse,"/worker");await button(nurse,"Withdraw response").click();await see(nurse,"Response withdrawn.");
+  await open(p,"/hospital");await p.getByText("Cancel request",{exact:true}).click();
+  await button(p,"Confirm cancellation").click();await see(p,"Request cancelled.");
+});
+
+test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
+  const p=client;
+  await open(p,"/hospital?tab=travel");
+  await field(p,"Unit").fill("PACU travel");
+  await field(p,"Shift date").fill(day(40));await field(p,"Start").fill("07:00");await field(p,"End").fill("19:00");
+  await button(p,"Submit staffing request").click();await see(p,"Request sent");
+  await open(nurse,"/worker");await button(nurse,"Submit interest").click();await see(nurse,"Interest sent");
+  await open(agency,"/admin");await see(agency,"Interested");
+  await agency.getByRole("link",{name:/Staff responses/}).click();await see(agency,"Interested");
+  await agency.waitForURL("**/admin?tab=responses");
+  await open(agency,"/admin/staff");await field(agency,"Find staff").fill("Jamie");
+  await button(agency,"Search").click();await agency.waitForURL("**/admin/staff?q=Jamie");
+  await button(agency,"Jamie Example, RN").waitFor();
+  await open(agency,"/admin/staff?tab=due");await see(agency,"Add BLS document");
+  await open(agency,"/admin/demo");await button(agency,"Show demo logins").click();await see(agency,"DEMO-RN-01");
+  const alertResponse=agency.waitForResponse(r=>r.url()===url+"/api/agency/alerts?mode=demo");
+  await open(agency,"/admin?mode=demo");
+  await see(agency,"Demo only");
+  const alerts=await alertResponse;
+  assert.equal(alerts.status(),200);
+  assert.equal((await alerts.json()).live,"");
+  assert.equal(await agency.getByText("Example Recovery Center").count(),0);
+  await open(nurse,"/admin");assert.equal(new URL(nurse.url()).pathname,"/unauthorized");
+  await role(nurse,"link","Back to my dashboard").click();await nurse.waitForURL("**/worker");
+  await open(p,"/worker/credentials");assert.equal(new URL(p.url()).pathname,"/unauthorized");
+});
+
+
+test("24-hour calendar, overnight batches, review, overlap, undo, editing and multi-remove",async()=>{
+  const p=nurse;
+  await open(p,"/worker");
+  await role(p,"link","Open availability calendar").click();
+  await see(p,"1. Choose dates");
+  await p.getByText("Repeat by weekday",{exact:true}).click();
+  await field(p,"From").fill(day(10));await field(p,"Through").fill(day(37));
+  await button(p,"Mon").click();await button(p,"Thu").click();
+  await button(p,"Add matching dates (8)").click();
+  await field(p,"Start").fill("2500");await see(p,"Use 0000 through 2359");
+  await field(p,"Start").fill("1900");await field(p,"End").fill("0700");
+  await field(p,"End").blur();await see(p,"19:00–07:00 (+1 day) PT");await fits(p);
+  assert.equal(await field(p,"Start").inputValue(),"19:00");
+  assert.equal(await field(p,"End").inputValue(),"07:00");
+  await button(p,"Save 8 dates").click();await see(p,"Saved 8 dates.");
+  await see(p,"Saved hours (8)");await fits(p);
+  await open(agency,"/admin");await see(agency,"19:00–07:00 (+1 day) PT");
+  await button(p,"Fri").click();await button(p,"Add matching dates (12)").click();
+  await see(p,"8 will be skipped");await button(p,"Save 4 dates").click();
+  await see(p,"Saved 4 dates. Skipped 8.");await see(p,"Saved hours (12)");
+  await button(p,"Undo last batch (4)").click();await see(p,"Removed 4 dates.");await see(p,"Saved hours (8)");
+  await open(p,"/worker/availability");await see(p,"Saved hours (8)");
+  await role(p,"link","Edit").first().click();
+  await button(p,"Update availability").waitFor();
+  assert.equal(await field(p,"Start").inputValue(),"19:00");
+  await field(p,"Start").fill("2030");await button(p,"Update availability").click();
+  await see(p,"Availability updated.");await see(p,"20:30–07:00 (+1 day) PT");
+  await open(p,"/worker/availability");
+  for(const box of await p.getByRole("checkbox").all()) await box.check();
+  await button(p,"Remove selected (8)").click();await button(p,"Confirm removal").click();
+  await see(p,"Saved hours (0)");await fits(p);
+});
+
+
+test("single 24-hour entry, duplicate protection and calendar visibility",async()=>{
+  const p=nurse;
+  await open(p,"/worker");
+  await field(p,"Shift date").fill(day(22));await field(p,"Start").fill("2300");await field(p,"End").fill("0730");
+  await see(p,"Ends the next day");await button(p,"Save availability").click();
+  await see(p,"Availability shared");await see(p,"23:00–07:30 (+1 day) PT");
+  await field(p,"Shift date").fill(day(23));await field(p,"Start").fill("0000");await field(p,"End").fill("0830");
+  await button(p,"Save availability").click();await see(p,"These hours overlap");
+  await open(p,"/worker/availability");await see(p,"Saved hours (1)");
+  await open(agency,"/admin");await see(agency,"23:00–07:30 (+1 day) PT");
+  await open(p,"/worker");await p.getByText("Remove",{exact:true}).click();
+  await button(p,"Confirm removal").click();await see(p,"Availability removed.");
+});
+
+test("staff password change and return to the correct dashboard",async()=>{
+  const p=nurse;
+  await button(p,"Sign out").click();
+  await p.waitForURL("**/login");
+  await button(p,"Staff").click();
+  await button(p,"Change password").click();
+  await field(p,"Staff badge number").fill(staffAccess[0]);
+  await field(p,"Current password").fill(staffAccess[1]);
+  const updated=randomUUID();
+  await field(p,"New password").fill(updated);
+  await field(p,"Confirm new password").fill(updated);
+  await button(p,"Change password and sign in").click();
+  await p.waitForURL("**/worker");await see(p,"Available assignments");
+  await button(p,"Sign out").click();await p.waitForURL("**/login");
+  await login(p,"Staff",staffAccess[0],updated);await see(p,"Available assignments");
+});

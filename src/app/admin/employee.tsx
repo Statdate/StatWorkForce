@@ -17,11 +17,14 @@ export function work(n: Nurse, now: Date) {
 export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
   const name = n.firstName + " " + n.lastName + ", " + n.nurseType;
   const summary = [n.specialties.join(" / "), "Units · " + (n.serviceUnits.join(", ") || "Unlisted"), n.phone || "No phone on file",
-    ...n.availability.map(shift), ...(!n.availability.length ? ["No saved availability"] : [])].join("\n");
+    ...n.availability.slice(0,2).map(shift), ...(n.availability.length>2?[String(n.availability.length-2)+" more saved"]:[]), ...(!n.availability.length ? ["No saved availability"] : [])].join("\n");
   const fields = <><input type="hidden" name="worker" value={n.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
   return <ProfileDialog name={name} hint={summary}>
     <div className="space-y-5 text-sm font-normal">
       <p className={small + " whitespace-pre-line break-words"}>{demo && "Demo · "}{n.badgeNumber}{"\n"}{summary}</p>
+      {n.availability.length>2 && <details><summary className={subtle}>All saved hours ({n.availability.length})</summary>
+        <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-xl bg-slate-50 p-3 tabular-nums">{n.availability.map(a=><p key={a.id}>{shift(a)}</p>)}</div>
+      </details>}
       <section><h3 className="mb-2 font-bold">Credentials</h3>
         {!n.credentials.length && <p>Waiting for staff uploads.</p>}
         {n.credentials.map(c => <div key={c.id} className={line + " border-t border-slate-100 py-2"}>

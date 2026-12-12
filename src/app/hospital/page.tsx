@@ -1,3 +1,4 @@
+import { RefreshBoard } from "@/components/refresh-board";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -19,6 +20,8 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   });
   const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r.responses.length);
   const travel = current ? !!current.weeks : tab === "travel";
+  const active = (r:typeof requests[number])=>!r.closedAt && r.startsAt>now;
+  const ordered=[...requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt), ...requests.filter(r=>!active(r))];
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
     <Intro title={client.facilityName} subtitle="Request nursing coverage and track your facility’s requests." demo={client.isDemo} notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
@@ -44,13 +47,13 @@ export default async function HospitalPage({ searchParams }: PageProps) {
         </SaveForm>
       </section>
       <section className="space-y-4">
-        <h2 className={heading}>Your requests</h2>
+        <div className={line}><h2 className={heading}>Your requests</h2><RefreshBoard/></div>
         {!requests.length && <div className={card}><b>No requests yet</b><p className={small}>Your first submission will appear here with a status and staffing count.</p></div>}
-        {requests.map(r => {
+        {ordered.map(r => {
           const count = r._count.responses;
           const status = r.closedAt ? "Cancelled" : r.startsAt <= now ? "Past start" : count ? count + " of " + r.quantity + " matched" : r.reviewedAt ? "Under review" : "Submitted";
           return <article key={r.id} className={card + " space-y-3"}>
-            <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={pill}>{status}</span></div>
+            <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={active(r)?pill:"rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"}>{status}</span></div>
             <ShiftInfo item={r} />
             {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
             {!r.closedAt && !r.responses.length && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}

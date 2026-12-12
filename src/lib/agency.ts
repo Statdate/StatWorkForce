@@ -2,7 +2,8 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
-import { parsePacificTime } from "@/app/admin/staffing-options";
+import { makeWindow, type Window } from "@/lib/shift-time";
+export { localDate, day, shift, type Window } from "@/lib/shift-time";
 
 export const staffId = "sw-agency-staff";
 export const demoId = "sw-demo-staff";
@@ -12,27 +13,11 @@ export const team = (demo: boolean) => ({
 });
 export const nurseTypes = ["RN", "LVN", "CNA", "Surgical tech", "Other"];
 export const services = ["PACU", "PreOp", "Perioperative", "OR", "ICU", "Telemetry", "Med-Surg", "ED", "Other"];
-export const day = 86400000;
-export const localDate = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
 export const dateOnly = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
-export type Window = { startsAt: Date; endsAt: Date };
-export function shift(slot: Window) {
-  const format = (d: Date, date: boolean) => d.toLocaleString("en-US", {
-    timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit",
-    ...(date ? { month: "short", day: "numeric", weekday: "short" } as const : {}),
-  });
-  return format(slot.startsAt, true) + " – " + format(slot.endsAt, localDate(slot.startsAt) !== localDate(slot.endsAt)) + " PT";
-}
 export const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 export function interval(form: FormData) {
-  const date = value(form, "date"), start = value(form, "start"), end = value(form, "end");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d\d:\d\d$/.test(start) || !/^\d\d:\d\d$/.test(end)) return;
-  const startsAt = parsePacificTime(date + "T" + start);
-  if (!startsAt || startsAt <= new Date() || start === end) return;
-  const last = end < start ? new Date(new Date(date).getTime() + day).toISOString().slice(0,10) : date;
-  const endsAt = parsePacificTime(last + "T" + end);
-  if (!endsAt || endsAt <= startsAt) return;
-  return { startsAt, endsAt };
+  const slot = makeWindow(value(form,"date"),value(form,"start"),value(form,"end"));
+  return slot && slot.startsAt > new Date() ? slot : undefined;
 }
 
 export async function staffUser() {

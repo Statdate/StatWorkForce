@@ -10,6 +10,7 @@ import type { Prisma } from "@/generated/prisma/client";
 function finish(path: string, message: string): never {
   revalidatePath("/admin");
   revalidatePath("/worker");
+  revalidatePath("/worker/availability");
   revalidatePath("/hospital");
   revalidatePath("/admin/staff");
   revalidatePath("/admin/hospitals");

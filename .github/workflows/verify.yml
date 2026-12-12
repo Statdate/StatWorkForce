@@ -34,6 +34,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/statworkforce
       - run: npm run lint
+      - run: node --import tsx --test tests/shift-time.mjs
       - run: npx next typegen
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/statworkforce
@@ -49,3 +50,17 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/statworkforce
           SESSION_SECRET: ci-only-build-secret-743f9952c5904dcfa9475f73756c325b
+      - name: Exercise staffing workflows on disposable Postgres
+        timeout-minutes: 6
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/statworkforce
+          AGENCY_ADMIN_EMAIL: owner@example.invalid
+          SESSION_SECRET: ci-only-build-secret-743f9952c5904dcfa9475f73756c325b
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sw-browser" --ignore-scripts --no-save playwright-core@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/sw-browser/node_modules"
+          npm start -- --hostname 127.0.0.1 --port 3271 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3271/ -o /dev/null
+          node --test tests/portals.mjs
