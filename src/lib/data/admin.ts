@@ -45,7 +45,7 @@ export async function getHospitalCredentials() {
 
   const [credentials, workersWithoutCredentials] = await Promise.all([
     prisma.credential.findMany({
-      where: { user: { accountType: "WORKER", hospitalId: user.hospitalId } },
+      where: { deletedAt: null, user: { accountType: "WORKER", hospitalId: user.hospitalId } },
       omit: { fileData: true },
       include: {
         user: {
@@ -64,7 +64,7 @@ export async function getHospitalCredentials() {
       where: {
         accountType: "WORKER",
         hospitalId: user.hospitalId,
-        credentials: { none: {} },
+        credentials: { none: { deletedAt: null } },
       },
       select: {
         id: true,

@@ -32,9 +32,9 @@ export default async function AdminPage({ searchParams }: PageProps) {
   const [totalWorkers, activeWorkers, workersWithoutCredentials, expiredCredentials, expiringCredentials, openCallIns, hospitalInquiries, nurseInquiries, recentInquiries, hospitalProspects, dueFollowUps] = await Promise.all([
     prisma.user.count({ where: workerWhere }),
     prisma.user.count({ where: { ...workerWhere, isActive: true } }),
-    prisma.user.count({ where: { ...workerWhere, credentials: { none: {} } } }),
-    prisma.credential.count({ where: { user: { hospitalId: user.hospitalId }, expirationDate: { lt: now } } }),
-    prisma.credential.count({ where: { user: { hospitalId: user.hospitalId }, expirationDate: { gte: now, lte: expiringBy } } }),
+    prisma.user.count({ where: { ...workerWhere, credentials: { none: { deletedAt: null } } } }),
+    prisma.credential.count({ where: { deletedAt: null, user: { hospitalId: user.hospitalId }, expirationDate: { lt: now } } }),
+    prisma.credential.count({ where: { deletedAt: null, user: { hospitalId: user.hospitalId }, expirationDate: { gte: now, lte: expiringBy } } }),
     prisma.callIn.count({ where: { status: "OPEN", shift: { unit: { hospitalId: user.hospitalId } } } }),
     canViewAgencyInquiries ? prisma.staffingInquiry.count({ where: { type: "HOSPITAL" } }) : 0,
     canViewAgencyInquiries ? prisma.staffingInquiry.count({ where: { type: "NURSE" } }) : 0,

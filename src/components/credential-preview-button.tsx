@@ -1,59 +1,32 @@
 "use client";
+import { useRef, useState } from "react";
 
-import { useState } from "react";
-
-export function CredentialPreviewButton({
-  credentialId,
-  fileMimeType,
-  fileName,
-}: {
-  credentialId: string;
-  fileMimeType: string;
-  fileName: string;
+export function CredentialPreviewButton({credentialId, fileMimeType, fileName}: {
+  credentialId: string; fileMimeType: string; fileName: string;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const fileUrl = `/api/credentials/${credentialId}/file`;
-  const isImage = fileMimeType.startsWith("image/");
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="font-medium text-slate-900 underline underline-offset-2 hover:text-slate-600"
-      >
-        Preview
-      </button>
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setIsOpen(false)}
-        >
-          <div
-            className="flex max-h-full w-full max-w-3xl flex-col rounded-lg bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <p className="truncate text-sm font-medium text-slate-900">{fileName}</p>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                className="ml-4 shrink-0 text-sm font-medium text-slate-500 hover:text-slate-900"
-              >
-                Close
-              </button>
-            </div>
-            <div className="min-h-[60vh] flex-1 overflow-auto bg-slate-100 p-2">
-              {isImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={fileUrl} alt={fileName} className="mx-auto max-h-[70vh] object-contain" />
-              ) : (
-                <iframe src={fileUrl} title={fileName} className="h-[70vh] w-full rounded" />
-              )}
-            </div>
-          </div>
-        </div>
+  const modal = useRef<HTMLDialogElement>(null);
+  const [preview, show] = useState(false);
+  const [failed, warn] = useState(false);
+  const url = "/api/credentials/" + encodeURIComponent(credentialId) + "/file";
+  const style = "inline-flex min-h-10 cursor-pointer items-center text-sm font-semibold text-teal-800 underline underline-offset-4";
+  // PDFs open in a separate tab because the document endpoint denies framing.
+  if (!["image/png","image/jpeg","image/webp"].includes(fileMimeType)) {
+    return <a href={url} target="_blank" rel="noreferrer" className={style} download={fileMimeType !== "application/pdf"}>
+      {fileMimeType==="application/pdf"?"Open PDF":"Download file"}</a>;
+  }
+  return <>
+    <button type="button" className={style} onClick={()=>{warn(false);show(true);modal.current?.showModal();}}>Preview</button>
+    <dialog ref={modal} aria-label="Document preview" onClose={()=>show(false)}
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[92vw] max-w-3xl rounded-xl bg-white p-4 shadow-xl backdrop:bg-slate-950/50">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <b className="break-all">{fileName}</b>
+        <a href={url} download={fileName} className={style}>Download</a>
+        <button type="button" className="cursor-pointer rounded-lg bg-slate-100 px-4 py-3" onClick={()=>modal.current?.close()}>Close</button>
+      </div>
+      {failed ? <p role="alert">Preview unavailable. Try downloading this document.</p> : preview && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} onError={()=>warn(true)} className="mx-auto max-h-[70dvh] object-contain" alt={fileName}/>
       )}
-    </>
-  );
+    </dialog>
+  </>;
 }

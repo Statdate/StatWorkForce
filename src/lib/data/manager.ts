@@ -346,7 +346,7 @@ export async function getUnitCredentialsForManager(manager: CurrentUser, unitIds
 
   const [credentials, workersWithoutCredentials] = await Promise.all([
     prisma.credential.findMany({
-      where: { user: { accountType: "WORKER", unitMemberships: { some: { unitId: { in: scoped } } } } },
+      where: { deletedAt: null, user: { accountType: "WORKER", unitMemberships: { some: { unitId: { in: scoped } } } } },
       omit: { fileData: true },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, badgeNumber: true } },
@@ -357,7 +357,7 @@ export async function getUnitCredentialsForManager(manager: CurrentUser, unitIds
       where: {
         accountType: "WORKER",
         unitMemberships: { some: { unitId: { in: scoped } } },
-        credentials: { none: {} },
+        credentials: { none: { deletedAt: null } },
       },
       select: { id: true, firstName: true, lastName: true, badgeNumber: true },
       orderBy: { lastName: "asc" },

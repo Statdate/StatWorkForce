@@ -7,11 +7,12 @@ import { inputClass, NewPasswordFields, PasswordField, submitClass } from "./fie
 type Props = { portal?: PublicPortal; action: LoginAction };
 
 export function SignInForm({ action, portal }: Props) {
+  const [identifier, setIdentifier] = useState("");
   const [changing, setChanging] = useState(false);
-  return <Credentials key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
+  return <Credentials identifier={identifier} setIdentifier={setIdentifier} key={String(changing)} action={action} portal={portal} changing={changing} toggle={() => setChanging(!changing)} />;
 }
 
-function Credentials({ action, portal, changing, toggle }: Props & { changing: boolean; toggle: () => void }) {
+function Credentials({ action, portal, changing, toggle, identifier, setIdentifier }: Props & { identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
   const [state, submit, pending] = useActionState(action, undefined);
   const label = portal === "hospital" ? "Hospital badge number" : portal === "staff" ? "Staff badge number" : "Agency email";
 
@@ -21,7 +22,7 @@ function Credentials({ action, portal, changing, toggle }: Props & { changing: b
       <input type="hidden" name="intent" value={changing ? "change" : "login"} />
       <div>
         <label htmlFor="identifier" className="block text-sm font-semibold">{label}</label>
-        <input id="identifier" name="identifier" type={portal ? "text" : "email"}
+        <input value={identifier} onChange={e=>setIdentifier(e.target.value)} id="identifier" name="identifier" type={portal ? "text" : "email"}
           required autoCapitalize="none" spellCheck={false} maxLength={254} autoComplete="username" className={inputClass} />
       </div>
       <PasswordField name="password" label={changing ? "Current password" : "Password"} />

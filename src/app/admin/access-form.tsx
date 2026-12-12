@@ -21,6 +21,7 @@ export function AccessForm({ kind, client, children }: { kind: "staff" | "hospit
         <div>Badge <code className="block select-all">{login.badge}</code></div>
         <div>Password <code className="block select-all break-all">{login.password}</code></div>
       </div>)}
+      {state.logins && <button type="button" className="mt-2 min-h-10 rounded-lg bg-slate-900 px-4 text-white" onClick={()=>{window.location.reload();}}>{kind==="demo"?"Hide logins":"Done · refresh records"}</button>}
     </div>}
   </div>;
 }

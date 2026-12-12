@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { getApiUser, isAgencyAdmin } from "@/lib/dal";
-import { shift } from "@/lib/agency";
+import { shift, staffId, demoId } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   const user = await getApiUser();
   if (!user || !isAgencyAdmin(user)) return new Response(null, { status: 403 });
   const now = new Date();
-  const [requests, availability] = await Promise.all([
+  const [requests, availability, documents] = await Promise.all([
     prisma.agencyRequest.findMany({
     where: { client: { archivedAt: null }, startsAt: { gt: now }, closedAt: null },
     select: { id: true, unit: true, startsAt: true, endsAt: true, reviewedAt: true, specialty: true, nurseType: true, quantity: true,
@@ -17,6 +17,7 @@ export async function GET() {
     prisma.agencyAvailability.findMany({
       where: { endsAt: { gt: now } }, select: { id: true }, orderBy: { id: "asc" },
     }),
+    prisma.credential.aggregate({ where: { user: { hospitalId: { in: [staffId, demoId] } } }, _max: { updatedAt: true }, _count: true }),
   ]);
   function summary(demo: boolean) {
     const unread = requests.filter(r => !r.reviewedAt && r.client.isDemo === demo);
@@ -27,6 +28,6 @@ export async function GET() {
   }
   return Response.json({
     live: summary(false), demo: summary(true),
-    stamp: createHash("sha256").update(JSON.stringify([requests, availability])).digest("hex"),
+    stamp: createHash("sha256").update(JSON.stringify([requests, availability, documents])).digest("hex"),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
