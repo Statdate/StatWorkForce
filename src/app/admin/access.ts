@@ -91,7 +91,7 @@ export async function issueAccess(_state: Result, form: FormData): Promise<Resul
     if (!client) return { message: "Check the hospital status and existing account." };
     name = client.facilityName;
     await prisma.agencyHospital.update({
-      where: { id: client.id, portalHospitalId: null, archivedAt: null, isDemo: false, status: { not: "INACTIVE" } },
+      where: { id: client.id, AND: [{ portalHospitalId: null }], archivedAt: null, isDemo: false, status: { not: "INACTIVE" } },
       data: { portalHospital: { create: { name, users: { create: { firstName: "Staffing", lastName: "Coordinator", accountType: "MANAGER", badgeNumber, passwordHash } } } } },
     });
   } else return { message: "Select a valid portal." };
