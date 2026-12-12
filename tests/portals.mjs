@@ -488,7 +488,10 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     assert.equal(await db.jobSubscription.count(),1);
     await open(nurse,"/worker");assert.equal(await registry.getAttribute("aria-checked"),"false");
     await registry.click();await see(nurse,"Registry shift alerts are on.");
-    await open(p,stop);await button(p,"Unsubscribe").click();await see(p,"no longer active");
+    // The old link is still in this tab. Reload the document to reopen it
+    // instead of asking Playwright for a response to same-fragment navigation.
+    await p.reload();await button(p,"Unsubscribe").click();await see(p,"no longer active");
+    assert.equal(await db.jobSubscription.count(),2);
     await registry.click();await see(nurse,"Registry shift alerts are off.");
     await post("No consent",false,52);await processJobAlerts(capture);assert.equal(sent.length,2);
   }finally{await p.close();await db.$disconnect();}
