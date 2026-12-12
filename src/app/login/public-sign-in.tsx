@@ -20,7 +20,7 @@ export function PublicSignIn() {
         ))}
       </div>
       <p className="mt-3 text-sm text-slate-600">
-        {portal === "hospital" ? "For hospital administrators and unit managers." : "For nurses and other staff members."}
+        {portal === "hospital" ? "Request staff and track coverage for your hospital." : "Find registry shifts, explore travel contracts and share availability."}
       </p>
       <SignInForm key={portal} portal={portal} action={login} />
       <details className="mt-5 text-sm leading-6 text-slate-600">

@@ -48,5 +48,6 @@ export async function signIn(portal: Exclude<Portal, "mobile">, form: FormData):
   }
 
   await createSession(user.id, user.accountType, changedAt);
-  redirect(agency ? "/admin/hospitals" : dashboardPathFor(user.accountType));
+  if (user.accountType === "MANAGER" && await prisma.agencyHospital.findUnique({ where: { portalHospitalId: user.hospitalId }, select: { id: true } })) redirect("/hospital");
+  redirect(agency ? "/admin" : dashboardPathFor(user.accountType));
 }

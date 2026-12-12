@@ -1,3 +1,4 @@
+import { Alerts } from "./alerts";
 import Link from "next/link";
 
 const screens = [
@@ -10,8 +11,9 @@ const screens = [
 
 export function AdminNav({ current, hasAgencyAccess = false }: { current: string; hasAgencyAccess?: boolean }) {
   const links = hasAgencyAccess
-    ? [...screens.slice(0, 3), { href: "/admin/inquiries", label: "Website inquiries" },
-       ...screens.slice(3), { href: "/owner/login", label: "Account" }]
+    ? [screens[0], screens[2], { href: "/admin/staff", label: "Agency staff" },
+       { href: "/admin/staff?tab=due", label: "Expiring & tasks" },
+       { href: "/admin/inquiries", label: "Website inquiries" }, screens[1], { href: "/admin/demo", label: "Demo logins" }]
     : [screens[0], ...screens.slice(3)];
   return (
     <nav aria-label="Admin navigation" className="flex flex-wrap gap-2 print:hidden">
@@ -21,6 +23,7 @@ export function AdminNav({ current, hasAgencyAccess = false }: { current: string
           {label}
         </Link>
       ))}
+      {hasAgencyAccess && <Alerts />}
     </nav>
   );
 }

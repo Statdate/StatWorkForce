@@ -123,6 +123,7 @@ model Hospital {
   units         Unit[]
   users         User[]
   staffingNeeds StaffingNeed[]
+  agencyClient AgencyHospital?
 }
 
 model Unit {
@@ -158,6 +159,13 @@ model JobType {
 // ---------------------------------------------------------------------------
 
 model User {
+  phone          String?
+  nurseType      String               @default("RN")
+  specialties    String[]             @default([])
+  serviceUnits   String[]             @default([])
+  availability   AgencyAvailability[]
+  responses      AgencyResponse[]
+  agencyTasks    AgencyTask[]
   id           String      @id @default(cuid())
   hospitalId   String
   hospital     Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
@@ -514,6 +522,10 @@ model StaffingInquiry {
 // Agency CRM records are kept separate from the legacy hospital scheduling
 // tenant above. Access is restricted to the configured agency administrator.
 model AgencyHospital {
+  portalHospitalId        String?              @unique
+  portalHospital          Hospital?            @relation(fields: [portalHospitalId], references: [id], onDelete: Restrict)
+  isDemo                  Boolean              @default(false)
+  requests                AgencyRequest[]
   id                      String               @id @default(cuid())
   facilityName            String
   healthSystem            String?
@@ -570,4 +582,60 @@ model StaffingSlot {
   @@unique([needId, position])
   @@unique([needId, nurseKey])
   @@index([nurseKey])
+}
+
+
+model AgencyAvailability {
+  id        String   @id @default(cuid())
+  workerId  String
+  worker    User     @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  startsAt  DateTime
+  endsAt    DateTime
+
+  @@index([workerId, endsAt])
+}
+
+model AgencyRequest {
+  id           String           @id @default(cuid())
+  clientId     String
+  client       AgencyHospital   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  unit         String
+  specialty    String
+  nurseType    String
+  quantity     Int
+  startsAt     DateTime
+  endsAt       DateTime
+  weeks        Int?
+  weeklyHours  Int?
+  notes        String?
+  createdAt    DateTime         @default(now())
+  reviewedAt   DateTime?
+  closedAt     DateTime?
+  responses    AgencyResponse[]
+
+  @@index([clientId, startsAt])
+  @@index([closedAt, startsAt])
+}
+
+model AgencyResponse {
+  requestId    String
+  request      AgencyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  workerId     String
+  worker       User          @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  interestedAt DateTime?
+  matchedAt    DateTime?
+
+  @@id([requestId, workerId])
+  @@index([workerId])
+}
+
+model AgencyTask {
+  id       String   @id @default(cuid())
+  workerId String
+  worker   User     @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  title    String
+  dueAt    DateTime @db.Date
+  doneAt   DateTime?
+
+  @@index([workerId, doneAt])
 }

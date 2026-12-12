@@ -1,3 +1,5 @@
+import { demoId, isStaff } from "@/lib/agency";
+import { StaffNav } from "../../portal-ui";
 import { getCurrentUser } from "@/lib/dal";
 import { getMyCredentials } from "@/lib/data/worker";
 import { addCredentialAction, uploadCredentialFileAction } from "@/app/actions/credentials";
@@ -29,10 +31,11 @@ export default async function WorkerCredentialsPage({
     searchParams,
   ]);
 
-  const nav = <WorkerNav active="/worker/credentials" />;
+  const nav = isStaff(user.hospitalId) ? <StaffNav /> : <WorkerNav active="/worker/credentials" />;
 
   return (
     <DashboardShell roleLabel="Worker" userName={`${user.firstName} ${user.lastName}`} nav={nav}>
+      {user.hospitalId === demoId && <p className="mb-3 rounded-xl bg-amber-100 p-3">Demo only · Do not upload real documents.</p>}
       <h1 className="text-2xl font-semibold text-slate-900">My credentials</h1>
       <p className="mt-1 text-sm text-slate-500">
         Licenses and certifications on file. You&apos;ll get a reminder 2 months before expiration.

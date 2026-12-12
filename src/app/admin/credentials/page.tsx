@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AdminNav } from "../admin-nav";
 import { getCurrentUser, isAgencyAdmin } from "@/lib/dal";
 import { getHospitalCredentials } from "@/lib/data/admin";
@@ -7,6 +8,7 @@ import { CredentialTable, type CredentialRow } from "@/components/credential-tab
 import { PrintButton } from "@/components/print-button";
 
 export default async function AdminCredentialsPage() {
+  if (isAgencyAdmin(await getCurrentUser())) redirect("/admin/staff");
   await ensureCredentialExpiryNotifications();
 
   const [user, { credentials, workersWithoutCredentials }] = await Promise.all([

@@ -19,7 +19,7 @@ export default async function ActionCenterPage() {
   const user = await requireAgencyAdmin();
   const today = new Date(`${pacificDateString(new Date())}T00:00:00.000Z`);
   const weekOut = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
-  const active = { archivedAt: null, status: { not: "INACTIVE" as const } };
+  const active = { isDemo: false, archivedAt: null, status: { not: "INACTIVE" as const } };
   const [pastDue, dueSoon, nurseInquiries, hospitalInquiries] = await Promise.all([
     prisma.agencyHospital.findMany({ where: { ...active, followUpAt: { lt: today } }, orderBy: { followUpAt: "asc" }, take: 50 }),
     prisma.agencyHospital.findMany({ where: { ...active, followUpAt: { gte: today, lte: weekOut } }, orderBy: { followUpAt: "asc" }, take: 50 }),
