@@ -187,3 +187,11 @@
   .audience { grid-template-columns: 1fr; gap: 12px; }
   .heroBackdrop .hero h1 { font-size: clamp(2.6rem, 10vw, 3.7rem); }
 }
+
+/* Give the primary brand mark more visual weight without enlarging the footer. */
+.header .wordmark { width: 200px; flex-shrink: 0; }
+.headerInner { min-height: 116px; padding-block: 12px; }
+@media (max-width: 860px) {
+  .header .wordmark { width: 165px; }
+  .headerInner { min-height: auto; padding-block: 12px 5px; }
+}
