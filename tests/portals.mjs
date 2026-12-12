@@ -62,10 +62,11 @@ test("public routes, inquiry forms, mobile fit and private dashboard redirect",a
     await open(p,path);
     await fits(p);
     if(["/nurses","/hospitals","/contact"].includes(path)){
+      if(path==="/nurses")await p.getByText("Ask a question without signing up").click();
       await field(p,"Name").fill("Example "+path.slice(1));
-      await field(p,"Email").fill("contact@example.invalid");
+      await field(p.locator("form").filter({has:p.locator("textarea[name=message]")}),"Email").fill("contact@example.invalid");
       await p.locator('textarea[name=message]').fill("Isolated check "+path);
-      await p.locator('form button[type=submit], form button:not([type])').first().click();
+      await p.locator("form").filter({has:p.locator("textarea[name=message]")}).locator("button").first().click();
       await p.waitForURL("**/contact/thanks");
     }
   }
@@ -115,12 +116,32 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await see(client,"Example Recovery Center");await fits(client);
 });
 
-test("onboard staff, issue badge, assign work and authenticate",async()=>{
+async function activationLink(target){
+  const box=field(target,"Private activation link");
+  await box.waitFor();
+  const invitation=new URL(await box.inputValue());
+  assert.equal(invitation.origin,"https://statworkforce.com");
+  return invitation.pathname+invitation.hash;
+}
+async function setup(p,account,pass){
+  await field(p,"Staff email").fill(account);
+  await field(p,"New password").fill(pass);
+  await field(p,"Confirm new password").fill(pass);
+  await button(p,"Activate & sign in").click();
+}
+test("require staff email, create a single-use invitation, activate and sign in by email",async()=>{
   await open(agency,"/admin/staff");
   await agency.getByText("Add employee",{exact:true}).click();
   await field(agency,"First name").fill("Jamie");await field(agency,"Last name").fill("Example");
-  staffAccess=await issue(agency,"Create staff login");
+  staffAccess=["jamie@example.invalid",randomUUID()];
   const [badge,pass]=staffAccess;
+  assert.equal(await field(agency,"Staff email").evaluate(e=>e.required),true);
+  await field(agency,"Staff email").fill(badge.toUpperCase());
+  await button(agency,"Create invitation").click();
+  const activation=await activationLink(agency);
+  await open(nurse,activation);await setup(nurse,badge,pass);await nurse.waitForURL("**/worker");
+  await button(nurse,"Sign out").click();await nurse.waitForURL("**/login");
+  await open(nurse,activation);await setup(nurse,badge,pass);await see(nurse,"This invitation is invalid");
   await open(agency,"/admin/staff");
   await button(agency,"Jamie Example, RN").click();
   await field(agency,"Task for employee").fill("Add BLS document");
@@ -270,7 +291,7 @@ test("staff password change and return to the correct dashboard",async()=>{
   await p.waitForURL("**/login");
   await button(p,"Staff").click();
   await button(p,"Change password").click();
-  await field(p,"Staff badge number").fill(staffAccess[0]);
+  await field(p,"Staff email").fill(staffAccess[0]);
   await field(p,"Current password").fill(staffAccess[1]);
   const updated=randomUUID();
   await field(p,"New password").fill(updated);
@@ -279,4 +300,32 @@ test("staff password change and return to the correct dashboard",async()=>{
   await p.waitForURL("**/worker");await see(p,"Available assignments");
   await button(p,"Sign out").click();await p.waitForURL("**/login");
   await login(p,"Staff",staffAccess[0],updated);await see(p,"Available assignments");
+});
+
+
+test("public application, pending status, review, resend and email confirmation",async()=>{
+  const p=await page(375),account="candidate@example.invalid",pass=randomUUID();
+  await open(p,"/nurses");
+  const form=p.locator("form").filter({has:p.locator("[name=preference]")});
+  await field(form,"First name").fill("Jordan");await field(form,"Last name").fill("Sample");
+  await field(form,"Email").fill(account);await field(form,"New password").fill(pass);
+  await field(form,"Confirm new password").fill(pass+"x");await button(form,"Create account & apply").click();
+  await see(p,"passwords don’t match");
+  await field(form,"Confirm new password").fill(pass);await button(form,"Create account & apply").click();
+  await see(p,"Check application status");await fits(p);
+  await open(p,"/login/staff");await field(p,"Staff email").fill(account);await field(p,"Password").fill(pass);
+  await button(p,"Sign in").click();await see(p,"Your application is under review");
+  await open(p,"/worker");assert.equal(new URL(p.url()).pathname,"/login");
+  await open(agency,"/admin");await see(agency,"Review 1 staff application");
+  await open(agency,"/admin/staff");await see(agency,"Jordan Sample");await button(agency,"Approve & invite").click();
+  const old=await activationLink(agency);
+  await open(agency,"/admin/staff");await button(agency,"Resend invitation").click();
+  const latest=await activationLink(agency);assert.ok(old!==latest);
+  for(const path of [old,latest]){
+    await open(p,path);await field(p,"Staff email").fill(account);await field(p,"Password").fill(pass);
+    await button(p,"Activate & sign in").click();
+    if(path===old)await see(p,"This invitation is invalid");else await p.waitForURL("**/worker");
+  }
+  await see(p,"Available assignments");await open(agency,"/admin/staff");
+  await button(agency,"Jordan Sample, RN").waitFor();await p.close();
 });

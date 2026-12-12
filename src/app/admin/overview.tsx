@@ -11,11 +11,11 @@ import { Employee, work } from "./employee";
 export async function Overview({ query }: { query: Query }) {
   const user = await requireAgencyAdmin();
   const demo = query.mode === "demo", now = new Date();
-  const [requests, nurses] = await Promise.all([
+  const [requests, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
       where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
       include: { client: clientSummary, responses: true }, orderBy: { startsAt: "asc" },
-    }), roster(demo),
+    }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null}}),
   ]);
   const available = nurses.filter(n => n.availability.length);
   const needs = nurses.filter(n => work(n,now).length > 0).length;
@@ -40,6 +40,7 @@ export async function Overview({ query }: { query: Query }) {
   };
   return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current="/admin" hasAgencyAccess demo={demo} />}>
     <Intro title="Hospital requests" subtitle="Review shift needs, compare availability and match staff. All times Pacific." path="/admin" notice={query.notice} demo={demo} />
+    {applicants>0 && <Link className="mb-4 block rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm font-semibold text-teal-900" href="/admin/staff#applications">Review {applicants} staff {applicants===1?"application":"applications"} →</Link>}
     <nav aria-label="Request filters" className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 shadow-sm sm:grid-cols-4">
       {metrics.map(({id,count,label})=>
         <Link key={id} href={id==="available"?"#available":board(id===tab?undefined:id)} aria-current={tab===id?"true":undefined}

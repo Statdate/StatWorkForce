@@ -3,7 +3,7 @@
 import { useActionState, type ReactNode } from "react";
 import { issueAccess } from "./access";
 
-export function AccessForm({ kind, client, children }: { kind: "staff" | "hospital" | "demo"; client?: string; children?: ReactNode }) {
+export function AccessForm({ kind, client, children }: { kind: "hospital" | "demo"; client?: string; children?: ReactNode }) {
   const [state, submit, pending] = useActionState(issueAccess, undefined);
   return <div className="my-3 text-sm">
     {!state?.logins && <form action={submit} className="flex flex-wrap items-end gap-3">
@@ -11,7 +11,7 @@ export function AccessForm({ kind, client, children }: { kind: "staff" | "hospit
       <input type="hidden" name="client" value={client ?? ""} />
       {children}
       <button disabled={pending} className="cursor-pointer rounded-lg bg-slate-900 px-4 py-2.5 font-semibold text-white disabled:opacity-50">
-        {pending ? "Preparing…" : kind === "demo" ? "Show demo logins" : kind === "staff" ? "Create staff login" : "Create hospital login"}
+        {pending ? "Preparing…" : kind === "demo" ? "Show demo logins" : "Create hospital login"}
       </button>
     </form>}
     {state && <div className="mt-3 space-y-3 rounded-xl bg-slate-100 p-4 print:hidden" role="status">

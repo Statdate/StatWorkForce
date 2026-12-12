@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { login } from "@/app/actions/auth";
 import type { PublicPortal } from "@/lib/validation/auth";
 import { SignInForm } from "./sign-in-form";
 
-export function PublicSignIn() {
-  const [portal, setPortal] = useState<PublicPortal>("hospital");
+export function PublicSignIn({initial="hospital"}:{initial?:PublicPortal}) {
+  const [portal, setPortal] = useState<PublicPortal>(initial);
 
   return (
     <>
@@ -23,6 +24,7 @@ export function PublicSignIn() {
         {portal === "hospital" ? "Request staff and track coverage for your hospital." : "Find registry shifts, explore travel contracts and share availability."}
       </p>
       <SignInForm key={portal} portal={portal} action={login} />
+      {portal==="staff" && <Link href="/nurses#signup" className="mt-5 block rounded-xl bg-teal-50 p-3 text-center text-sm font-semibold text-teal-900">New here? Sign up for work opportunities →</Link>}
       <details className="mt-5 text-sm leading-6 text-slate-600">
         <summary className="w-fit cursor-pointer font-medium underline underline-offset-4">Forgot your password?</summary>
         <p className="mt-2">

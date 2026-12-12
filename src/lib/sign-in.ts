@@ -13,19 +13,22 @@ export async function signIn(portal: Exclude<Portal, "mobile">, form: FormData):
     intent: form.get("intent"),
   });
   const agency = portal === "agency";
-  const label = agency ? "email address" : "badge number";
-  if (!parsed.success || parsed.data.identifier.includes("@") !== agency) {
+  const label = agency || portal==="staff" ? "email address" : "badge number";
+  if (!parsed.success || (portal!=="staff" && parsed.data.identifier.includes("@") !== agency)) {
     return { message: `Enter your ${label} and current password.` };
   }
 
   const { identifier, password, intent } = parsed.data;
   const result = await authenticateUser(identifier, password, portal);
   if (!result.ok) {
+    if(result.reason==="pending") return {message:result.invited
+      ? "Your invitation is pending. Open the link from Stat Workforce to activate your account. Contact support if you need a new link."
+      : "Your application is under review. We’ll email you if you’re invited to join the staff portal."};
     if (result.reason === "locked") {
       const minutes = Math.ceil(result.retryAfterSeconds / 60);
       return { message: `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` };
     }
-    return { message: agency ? "Check your email and password." : "Check your portal, badge number and password." };
+    return { message: agency || portal==="staff" ? "Check your email and password." : "Check your portal, badge number and password." };
   }
 
   const { user } = result;

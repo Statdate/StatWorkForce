@@ -21,7 +21,7 @@ export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
   const fields = <><input type="hidden" name="worker" value={n.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
   return <ProfileDialog name={name} hint={summary}>
     <div className="space-y-5 text-sm font-normal">
-      <p className={small + " whitespace-pre-line break-words"}>{demo && "Demo · "}{n.badgeNumber}{"\n"}{summary}</p>
+      <p className={small + " whitespace-pre-line break-words"}>{demo && "Demo · "}{n.email || n.badgeNumber}{"\n"}{summary}</p>
       {n.availability.length>2 && <details><summary className={subtle}>All saved hours ({n.availability.length})</summary>
         <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-xl bg-slate-50 p-3 tabular-nums">{n.availability.map(a=><p key={a.id}>{shift(a)}</p>)}</div>
       </details>}

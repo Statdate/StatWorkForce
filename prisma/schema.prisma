@@ -640,3 +640,19 @@ model AgencyTask {
 
   @@index([workerId, doneAt])
 }
+
+model StaffEnrollment {
+  id           String @id @default(cuid())
+  email        String @unique
+  firstName    String
+  lastName     String
+  nurseType    String
+  specialty    String
+  preference   String?
+  notes        String?
+  passwordHash String?
+  tokenHash    String? @unique
+  expiresAt    DateTime?
+  sentAt       DateTime?
+  createdAt    DateTime @default(now())
+}

@@ -20,7 +20,7 @@ export default function Home() {
             <h1 id="home-title">Focused on the care <em>before and after surgery.</em></h1>
             <p className={styles.lede}>Stat Workforce is building a staffing service for PACU and PreOp nurses and the surgical teams that need them.</p>
             <div className={styles.actions}>
-              <Link className={styles.primary} href="/nurses">For nurses <span aria-hidden="true">→</span></Link>
+              <Link className={styles.primary} href="/nurses">Sign up for work <span aria-hidden="true">→</span></Link>
               <Link className={styles.secondary} href="/hospitals">For hospitals <span aria-hidden="true">→</span></Link>
             </div>
           </div>
@@ -33,7 +33,7 @@ export default function Home() {
         <div className={styles.audienceCard}>
           <h2>For nurses</h2>
           <p>Tell us about your perioperative experience and what you’re looking for in a future assignment.</p>
-          <Link href="/nurses#inquiry">Register your interest <span aria-hidden="true">↗</span></Link>
+          <Link href="/nurses#signup">Sign up for opportunities <span aria-hidden="true">↗</span></Link>
         </div>
         <div className={styles.audienceCard}>
           <h2>For hospitals</h2>
