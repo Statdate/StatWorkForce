@@ -32,7 +32,8 @@ function dateValue(value: Date | null) {
   return value ? value.toISOString().slice(0, 10) : "";
 }
 
-function HospitalFields({hospital}: {hospital?:AgencyHospital}) {
+type Lead = {name:string;email:string;details:string|null;message:string};
+function HospitalFields({hospital,lead}: {hospital?:AgencyHospital;lead?:Lead|null}) {
   return <SaveForm action={createAgencyHospital} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {hospital && <><input type="hidden" name="record" value={hospital.id} /><input type="hidden" name="version" value={hospital.updatedAt.toISOString()} /></>}
             <label className={label}>Facility name<input className={input} name="facilityName" defaultValue={hospital?.facilityName ?? ""} required maxLength={160} /></label>
@@ -41,9 +42,9 @@ function HospitalFields({hospital}: {hospital?:AgencyHospital}) {
             <label className={label}>Address<input className={input} name="address" defaultValue={hospital?.address ?? ""} maxLength={240} /></label>
             <label className={label}>City<input className={input} name="city" defaultValue={hospital?.city ?? ""} maxLength={100} /></label>
             <label className={label}>State<input className={input} name="state" defaultValue={hospital?.state ?? "CA"} maxLength={2} required /></label>
-            <label className={label}>Primary contact<input className={input} name="primaryContactName" defaultValue={hospital?.primaryContactName ?? ""} maxLength={120} /></label>
+            <label className={label}>Primary contact<input className={input} name="primaryContactName" defaultValue={hospital?.primaryContactName ?? lead?.name ?? ""} maxLength={120} /></label>
             <label className={label}>Contact title<input className={input} name="primaryContactTitle" defaultValue={hospital?.primaryContactTitle ?? ""} maxLength={120} /></label>
-            <label className={label}>Contact email<input className={input} name="primaryContactEmail" defaultValue={hospital?.primaryContactEmail ?? ""} type="email" maxLength={254} /></label>
+            <label className={label}>Contact email<input className={input} name="primaryContactEmail" defaultValue={hospital?.primaryContactEmail ?? lead?.email ?? ""} type="email" maxLength={254} /></label>
             <label className={label}>Contact phone<input className={input} name="primaryContactPhone" defaultValue={hospital?.primaryContactPhone ?? ""} type="tel" maxLength={40} /></label>
             <label className={label}>Staffing contact<input className={input} name="staffingContactName" defaultValue={hospital?.staffingContactName ?? ""} maxLength={120} /></label>
             <label className={label}>Staffing email<input className={input} name="staffingContactEmail" defaultValue={hospital?.staffingContactEmail ?? ""} type="email" maxLength={254} /></label>
@@ -57,18 +58,20 @@ function HospitalFields({hospital}: {hospital?:AgencyHospital}) {
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Vendor onboarding requirements<textarea className={`${input} min-h-20`} name="vendorRequirements" defaultValue={hospital?.vendorRequirements ?? ""} maxLength={4000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Insurance requirements<textarea className={`${input} min-h-20`} name="insuranceRequirements" defaultValue={hospital?.insuranceRequirements ?? ""} maxLength={2000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Payment terms<textarea className={`${input} min-h-16`} name="paymentTerms" defaultValue={hospital?.paymentTerms ?? ""} maxLength={1000} /></label>
-            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" defaultValue={hospital?.internalNotes ?? ""} maxLength={4000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" defaultValue={hospital?.internalNotes ?? (lead?[lead.details,lead.message].filter(Boolean).join("\n").slice(0,4000):"")} maxLength={4000} /></label>
             <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">{hospital ? "Save changes" : "Save hospital"}</button></div>
           </SaveForm>;
 }
 
-export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
+export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string; inquiry?:string }> }) {
   const user = await requireAgencyAdmin();
-  const [{ result }, hospitals, examples] = await Promise.all([
+  const [{ result, inquiry }, hospitals, examples] = await Promise.all([
     searchParams,
     prisma.agencyHospital.findMany({ where: { archivedAt: null, isDemo: false }, include: { portalHospital: { select: { users: { select: { badgeNumber: true } } } }, requests: { orderBy: { createdAt: "desc" } } }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
     prisma.agencyHospital.findMany({ where: { isDemo: true }, include: { _count: { select: { requests: true } } }, orderBy: { facilityName: "asc" } }),
   ]);
+  const lead=inquiry ? await prisma.staffingInquiry.findFirst({where:{id:inquiry,type:"HOSPITAL"},select:{name:true,email:true,details:true,message:true}}) : null;
+  const existing=lead && hospitals.find(h=>h.primaryContactEmail?.toLowerCase()===lead.email.toLowerCase());
   const notice = result && resultMessages[result] ? resultMessages[result] : null;
 
   return (
@@ -85,17 +88,18 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
 
         {notice && <p role="status" className="mt-5 rounded-lg border border-[#c2ddd9] bg-[#edf6f5] px-4 py-3 text-sm text-[#075e58]">{notice}</p>}
 
-        <details className="mt-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+        <details open={!!lead} className="mt-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
           <summary className="cursor-pointer text-lg font-semibold">Add hospital prospect</summary>
-          <HospitalFields />
+          {lead && <p className="mt-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-950">{existing?"This email is already listed for "+existing.facilityName+". Check that record before adding another.":"Review the website inquiry and enter the facility name. Saving creates a prospect only."}</p>}
+          <HospitalFields lead={lead} />
         </details>
-        <section className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="font-semibold">Demo hospitals · Examples only, no affiliation</h2>
+        <details className="mt-4 rounded-xl border border-slate-200 bg-white px-5 py-4">
+          <summary className="text-sm font-semibold text-slate-600">Demo hospitals ({examples.length}) · Examples only, no affiliation</summary>
           <div className="my-3 grid gap-3 md:grid-cols-3">
             {examples.map(h => <Link key={h.id} href={"/admin?mode=demo&client="+h.id} className="rounded-lg bg-white p-4 text-sm shadow-sm"><b>{h.facilityName}</b><p>{h.city} · {h._count.requests} {h._count.requests === 1 ? "request" : "requests"}</p></Link>)}
           </div>
           <Link href="/admin/demo" className="text-sm font-semibold underline">View demo logins</Link>
-        </section>
+        </details>
 
         <section aria-label="Hospital records" className="mt-8 space-y-4">
           {hospitals.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-600">No hospital prospects yet. Add a real contact above to start the CRM.</div> : hospitals.map((hospital) => (

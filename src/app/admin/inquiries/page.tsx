@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Website inquiries | Stat Workforce" 
 const labels = { NURSE: "Nurse", HOSPITAL: "Hospital", GENERAL: "General" };
 const dateTime = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
-  timeStyle: "short",
+  timeStyle: "short", hourCycle: "h23",
   timeZone: "America/Los_Angeles",
 });
 const pageSize = 30;
@@ -90,6 +90,7 @@ export default async function AdminInquiriesPage({ searchParams }: {
                   <a className="mt-1 inline-block text-sm text-[#075e58] underline underline-offset-2" href={`mailto:${row.email}`}>{row.email}</a>
                   {row.details && <p className="mt-2 text-sm font-medium text-slate-700">{row.details}</p>}
                   <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{row.message}</p>
+                  {row.type==="HOSPITAL" && <Link className="mt-3 inline-block rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900" href={"/admin/hospitals?inquiry="+row.id}>Review in Hospital CRM</Link>}
                 </li>
               ))}
             </ul>

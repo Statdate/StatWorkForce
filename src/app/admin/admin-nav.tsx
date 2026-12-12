@@ -20,14 +20,14 @@ export function AdminNav({ current, hasAgencyAccess = false, demo = false }: { c
        { href: "/admin/inquiries", label: "Website inquiries" }, screens[1], { href: "/admin/demo", label: "Demo logins" }]
     : [screens[0], ...screens.slice(3)];
   return (
-    <nav aria-label="Admin navigation" className="flex flex-wrap gap-2 print:hidden">
+    <nav aria-label="Admin navigation" className="grid grid-cols-2 gap-1.5 print:hidden sm:flex sm:flex-wrap sm:items-center">
       {links.map(({ href, label }) => (
         <Link key={href} href={destination(href)} aria-current={href === current ? "page" : undefined}
-          className={`rounded-full px-3 py-1.5 text-sm font-medium ${href === current ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
+          className={`rounded-lg px-2 py-2.5 text-center text-[13px] font-semibold sm:px-3 sm:text-sm ${href === current ? "bg-[#13293e] text-white shadow-sm" : "bg-slate-50 text-slate-600 hover:bg-slate-100 sm:bg-transparent"}`}>
           {label}
         </Link>
       ))}
-      {hasAgencyAccess && <Alerts demo={demo} />}
+      {hasAgencyAccess && <div className="col-span-full grid w-full empty:hidden"><Alerts demo={demo} /></div>}
     </nav>
   );
 }

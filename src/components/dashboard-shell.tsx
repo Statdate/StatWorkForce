@@ -16,14 +16,14 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-[#f4f7fa] text-[#12253a] [color-scheme:light] [font-family:var(--font-geist-sans),Arial,sans-serif]">
-      <header className="border-b border-slate-200 bg-white print:hidden">
+    <div className="min-h-screen bg-[#f3f6fa] text-[#12253a] [color-scheme:light] [font-family:var(--font-geist-sans),Arial,sans-serif]">
+      <header className="border-t-[3px] border-b border-t-[#8b1020] border-b-slate-200 bg-white shadow-[0_2px_12px_#12374b05] print:hidden">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Link href="/" className="font-semibold text-slate-900">
               <Image src={logo} alt="Stat Workforce" unoptimized className="h-auto w-32 min-w-24" />
             </Link>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+            <span className="rounded-full bg-teal-50 px-2.5 py-1 text-center text-[11px] font-bold uppercase tracking-wide text-teal-800">
               {roleLabel}
             </span>
           </div>
@@ -32,14 +32,14 @@ export function DashboardShell({
             <form action={logout}>
               <button
                 type="submit"
-                className="cursor-pointer whitespace-nowrap text-sm font-medium text-slate-500 hover:text-slate-900"
+                className="cursor-pointer whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
               >
                 Sign out
               </button>
             </form>
           </div>
         </div>
-        {nav && <div className="mx-auto max-w-6xl px-6 pb-3">{nav}</div>}
+        {nav && <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-6">{nav}</div>}
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
     </div>

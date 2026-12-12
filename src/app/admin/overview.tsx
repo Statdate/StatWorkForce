@@ -22,12 +22,35 @@ export async function Overview({ query }: { query: Query }) {
   const suffix = demo ? "?mode=demo" : "";
   const pending = requests.filter(r => !r.reviewedAt).length;
   const open = requests.reduce((sum,r) => sum + r.quantity - r.responses.filter(a => a.matchedAt).length, 0);
+  const responses = (r:typeof requests[number])=>r.responses.filter(a=>a.interestedAt && !a.matchedAt).length;
+  const metrics = [
+    {id:"new",count:pending,label:"New requests"},
+    {id:"open",count:open,label:"Open positions"},
+    {id:"responses",count:requests.reduce((n,r)=>n+responses(r),0),label:"Staff responses"},
+    {id:"available",count:available.length,label:"Staff available"},
+  ];
+  const tab=metrics.some(m=>m.id===query.tab && m.id!=="available") ? query.tab : undefined;
+  const visible=requests.filter(r=>tab==="new" ? !r.reviewedAt : tab==="open" ? r.quantity>r.responses.filter(a=>a.matchedAt).length : tab==="responses" ? responses(r)>0 : true);
+  const board=(filter?:string)=>{
+    const params=new URLSearchParams();
+    if(demo) params.set("mode","demo");
+    if(query.client) params.set("client",query.client);
+    if(filter) params.set("tab",filter);
+    return "/admin"+(params.size?"?"+params:"");
+  };
   return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current="/admin" hasAgencyAccess demo={demo} />}>
     <Intro title="Hospital requests" subtitle="Review shift needs, compare availability and match staff. All times Pacific." path="/admin" notice={query.notice} demo={demo} />
-    <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {[[pending,"New requests"],[open,"Open positions"],[available.length,"Staff available"],[requests.flatMap(r => r.responses).filter(r => r.interestedAt && !r.matchedAt).length,"Staff responses"]].map(([count,title]) =>
-        <div key={title} className="rounded-xl bg-[#13293e] px-5 py-4 text-white"><div className="text-3xl font-bold">{count}</div><p className="text-sm text-slate-200">{title}</p></div>)}
-    </div>
+    <nav aria-label="Request filters" className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 shadow-sm sm:grid-cols-4">
+      {metrics.map(({id,count,label})=>
+        <Link key={id} href={id==="available"?"#available":board(id===tab?undefined:id)} aria-current={tab===id?"true":undefined}
+          className="group flex flex-col gap-1 border-b-[3px] border-transparent bg-white px-4 py-3 hover:border-teal-700 aria-[current=true]:border-[#8b1020] aria-[current=true]:bg-rose-50 sm:px-6">
+          <span className="text-xs font-semibold text-slate-600 sm:text-sm">{label}</span>
+          <span className={line+" text-2xl font-bold tabular-nums sm:text-3xl "+(count && id==="new"?"text-[#8b1020]":id==="available"?"text-teal-800":"")}>{count}
+            <span aria-hidden className="text-base font-medium text-slate-400 group-hover:text-teal-800">{id==="available"?"↓":"→"}</span></span>
+        </Link>)}
+    </nav>
+    {tab && <div className={line+" mb-4"}><span className={pill}>{metrics.find(m=>m.id===tab)?.label} · {visible.length}</span>
+      <Link className={subtle} href={board()}>All requests</Link></div>}
     {query.client && <Link className={subtle + " mb-4 inline-block"} href={"/admin"+suffix}>Show all facilities</Link>}
     <div className="grid items-start gap-6 lg:grid-cols-[1.8fr_1fr]">
       <section className="min-w-0 space-y-4">
@@ -36,7 +59,8 @@ export async function Overview({ query }: { query: Query }) {
           <p className={small}>Requests appear here when a hospital submits a shift or contract. This board checks for updates every 20 seconds.</p>
           <div className={line}><Link className={button} href="/admin/hospitals">Open Hospital CRM</Link><Link className={subtle} href="/admin/demo">Try the demo logins</Link></div>
         </div>}
-        {requests.map(r => {
+        {tab && !visible.length && !!requests.length && <p className={card}>No requests match this filter.</p>}
+        {visible.map(r => {
           const matches = r.responses.filter(a => a.matchedAt).length;
           const fields = <><input type="hidden" name="id" value={r.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
           const candidates = nurses.map(n => {
@@ -66,12 +90,15 @@ export async function Overview({ query }: { query: Query }) {
         })}
         <p className={small}>Matching is preliminary. Verify documents, full schedules, facility requirements and acceptance before confirming coverage.</p>
       </section>
-      <aside className={card + " space-y-4"}>
+      <aside id="available" className={card + " scroll-mt-4 space-y-4"}>
         <h2 className={heading}>Nurse availability</h2>
         {!available.length && <p className={small}>When staff post hours, you’ll see them here.</p>}
         {available.map(n => <div key={n.id} className="border-b border-slate-100 pb-3"><Employee n={n} demo={demo} />
           <p className={small}>{n.specialties.join(" / ")}</p>
-          {n.availability.map(a => <p key={a.id} className="mt-2 text-sm">{shift(a)}</p>)}
+          {n.availability.slice(0,2).map(a => <p key={a.id} className="mt-2 text-sm tabular-nums">{shift(a)}</p>)}
+          {n.availability.length>2 && <details className="mt-2"><summary className={subtle}>Show {n.availability.length-2} more</summary>
+            <div className="max-h-60 overflow-y-auto">{n.availability.slice(2).map(a=><p className="mt-2 text-sm tabular-nums" key={a.id}>{shift(a)}</p>)}</div>
+          </details>}
         </div>)}
         {needs > 0 && <Link href={"/admin/staff?tab=due"+(demo?"&mode=demo":"")} className="block rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">{needs} staff {needs===1?"member needs":"members need"} follow-up →</Link>}
         <Link href={"/admin/staff"+suffix} className={subtle}>View agency staff</Link>

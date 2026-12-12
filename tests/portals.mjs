@@ -89,6 +89,9 @@ test("owner setup, sign out, private sign-in, dashboard, leads and action center
   await p.waitForURL("**/admin");await see(p,"Hospital requests");
   await open(p,"/admin/inquiries");
   for(const kind of ["contact","hospitals","nurses"])await see(p,"Isolated check /"+kind);
+  await role(p,"link","Review in Hospital CRM").click();
+  await see(p,"Review the website inquiry");
+  assert.equal(await field(p,"Contact email").inputValue(),"contact@example.invalid");
   await open(p,"/admin/action-center");await fits(p);
 });
 
@@ -175,10 +178,20 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await button(p,"Submit staffing request").click();await see(p,"Request sent");
   await open(nurse,"/worker");await button(nurse,"Submit interest").click();await see(nurse,"Interest sent");
   await open(agency,"/admin");await see(agency,"Interested");
+  await agency.getByRole("link",{name:/Staff responses/}).click();await see(agency,"Interested");
+  await agency.waitForURL("**/admin?tab=responses");
+  await open(agency,"/admin/staff");await field(agency,"Find staff").fill("Jamie");
+  await button(agency,"Search").click();await agency.waitForURL("**/admin/staff?q=Jamie");
+  await button(agency,"Jamie Example, RN").waitFor();
   await open(agency,"/admin/staff?tab=due");await see(agency,"Add BLS document");
   await open(agency,"/admin/demo");await button(agency,"Show demo logins").click();await see(agency,"DEMO-RN-01");
-  await open(agency,"/admin?mode=demo");assert.equal(await agency.getByText("Example Recovery Center").count(),0);
+  await open(agency,"/admin?mode=demo");
+  await see(agency,"Demo only");
+  const alerts=await agency.request.get(url+"/api/agency/alerts?mode=demo");
+  assert.equal((await alerts.json()).live,"");
+  assert.equal(await agency.getByText("Example Recovery Center").count(),0);
   await open(nurse,"/admin");assert.equal(new URL(nurse.url()).pathname,"/unauthorized");
+  await role(nurse,"link","Back to my dashboard").click();await nurse.waitForURL("**/worker");
   await open(p,"/worker/credentials");assert.equal(new URL(p.url()).pathname,"/unauthorized");
 });
 
