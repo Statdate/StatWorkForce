@@ -12,7 +12,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const demo = mode === "demo", due = tab === "due";
   const now = new Date(), nurses = await roster(demo);
   const list = nurses.map(n => ({ n, reminders: work(n,now) })).filter(item => !due || item.reminders.length);
-  return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current={due ? "/admin/staff?tab=due" : "/admin/staff"} hasAgencyAccess />}>
+  return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current={due ? "/admin/staff?tab=due" : "/admin/staff"} hasAgencyAccess demo={demo} />}>
     <Intro title={due ? "Expiring & tasks" : "Agency staff"} path={due ? "/admin/staff?tab=due" : "/admin/staff"} demo={demo} notice={notice}
       subtitle={due ? "Expired, due in 60 days, missing RN licenses and open work. Select a name to review." : "Select an employee to review documents, update specialties or assign a task."} />
     {!demo && !due && <details className={card + " mb-5"}><summary className="cursor-pointer font-semibold">Add employee</summary>

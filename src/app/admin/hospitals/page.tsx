@@ -84,7 +84,7 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
         <section className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
           <h2 className="font-semibold">Demo hospitals · Examples only, no affiliation</h2>
           <div className="my-3 grid gap-3 md:grid-cols-3">
-            {examples.map(h => <Link key={h.id} href={"/admin?mode=demo&client="+h.id} className="rounded-lg bg-white p-4 text-sm shadow-sm"><b>{h.facilityName}</b><p>{h.city} · {h._count.requests} requests</p></Link>)}
+            {examples.map(h => <Link key={h.id} href={"/admin?mode=demo&client="+h.id} className="rounded-lg bg-white p-4 text-sm shadow-sm"><b>{h.facilityName}</b><p>{h.city} · {h._count.requests} {h._count.requests === 1 ? "request" : "requests"}</p></Link>)}
           </div>
           <Link href="/admin/demo" className="text-sm font-semibold underline">View demo logins</Link>
         </section>
