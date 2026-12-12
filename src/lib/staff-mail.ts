@@ -4,14 +4,30 @@ import { createTransport } from "nodemailer";
 const user="support@statworkforce.com";
 export function mailReady(){ return !!process.env.GMAIL_APP_PASSWORD?.trim(); }
 
-export async function sendInvitation(email:string, link:string, mode:"migrate"|"confirm"|"setup") {
+async function deliver(email:string, subject:string, text:string) {
   const pass=process.env.GMAIL_APP_PASSWORD?.replace(/\s/g,"");
-  if(!pass) return false;
+  if(!pass) return "unconfigured";
   const transport=createTransport({
     host:"smtp.gmail.com", port:465, secure:true,
     auth:{user,pass}, connectionTimeout:8000, greetingTimeout:8000, socketTimeout:15000,
     disableFileAccess:true,disableUrlAccess:true,
   });
+  try{
+    const result=await transport.sendMail({
+      from:{name:"Stat Workforce",address:user}, to:{address:email,name:""},
+      subject, text
+    });
+    return result.accepted.length===1 ? "accepted" : "unsent";
+  } catch(error) {
+    if(error instanceof Error && "code" in error){
+      if(error.code==="EAUTH") return "authentication";
+      if(error.code==="ETIMEDOUT" || error.code==="ECONNECTION") return "connection";
+    }
+    return "unsent";
+  }
+}
+
+export async function sendInvitation(email:string, link:string, mode:"migrate"|"confirm"|"setup") {
   const step=mode==="migrate"?"Enter your current staff password to replace your badge login with this email.":mode==="confirm"?"Enter the password you chose when signing up.":"Choose a password for your staff account.";
   const text=[
     "Welcome to Stat Workforce",
@@ -22,11 +38,11 @@ export async function sendInvitation(email:string, link:string, mode:"migrate"|"
     "This invitation does not confirm employment or a shift. If you did not expect it, ignore this email. Never forward the link or share your password.",
     "Stat Workforce | (661) 235-3941 | "+user,
   ].join("\n\n");
-  try{
-    const result=await transport.sendMail({
-      from:{name:"Stat Workforce",address:user}, to:{address:email,name:""},
-      subject:"Activate your Stat Workforce staff account", text
-    });
-    return result.accepted.length===1;
-  } catch {return false;}
+  return (await deliver(email,"Activate your Stat Workforce staff account",text))==="accepted";
+}
+
+// Only send this check to our own mailbox. No enrollment record or activation token.
+export function testStaffMail(reference:string){
+  return deliver(user,"Stat Workforce invitation email test "+reference,
+    "Your Stat Workforce website sent this delivery check using the staff invitation service. No employee was added and no access was granted.\n\nReference "+reference);
 }

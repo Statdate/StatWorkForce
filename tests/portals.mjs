@@ -132,6 +132,9 @@ async function setup(p,account,pass){
 test("require staff email, create a single-use invitation, activate and sign in by email",async()=>{
   await open(agency,"/admin/staff");
   await agency.getByText("Add employee",{exact:true}).click();
+  await agency.getByText("Check invitation email",{exact:true}).click();
+  await button(agency,"Send test email").click();
+  await see(agency,"No test email was sent.");
   await field(agency,"First name").fill("Jamie");await field(agency,"Last name").fill("Example");
   staffAccess=["jamie@example.invalid",randomUUID()];
   const [badge,pass]=staffAccess;

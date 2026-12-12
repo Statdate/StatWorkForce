@@ -1,3 +1,4 @@
+import { MailCheck } from "./mail-check";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { roster, shift } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
@@ -32,6 +33,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         <label className="grow">Staff email<input autoComplete="off" type="email" name="email" required maxLength={254} className={input}/></label>
         <RoleFields />
       </InviteForm>
+      <MailCheck />
     </details>}
     {waiting.length>0 && <section className={card+" mb-5 scroll-mt-4"} id="applications">
       <h2 className="text-lg font-bold">Applications & invitations ({waiting.length})</h2>
