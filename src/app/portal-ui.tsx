@@ -1,3 +1,4 @@
+import { clock } from "@/lib/shift-time";
 import { ShiftHours } from "@/components/shift-hours";
 import Link from "next/link";
 import { localDate, nurseTypes, services, shift } from "@/lib/agency";
@@ -28,7 +29,6 @@ export function Intro({ title, subtitle, demo, path, notice }: { title: string; 
 }
 
 export function Times({ slot }: { slot?: { startsAt: Date; endsAt: Date } }) {
-  const clock = (date: Date) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "America/Los_Angeles" });
   return <>
     <label className="col-span-2">Shift date<input className={input} type="date" name="date" defaultValue={slot && localDate(slot.startsAt)} min={localDate(new Date())} required /></label>
     <ShiftHours start={slot && clock(slot.startsAt)} end={slot && clock(slot.endsAt)} />

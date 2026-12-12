@@ -10,7 +10,7 @@ const email = "owner@example.invalid";
 assert.equal(process.env.GITHUB_ACTIONS,"true");
 assert.equal(process.env.AGENCY_ADMIN_EMAIL,email);
 assert.equal(process.env.DATABASE_URL,"postgresql://postgres:postgres@localhost:5432/statworkforce");
-let browser, agency, nurse, client;
+let browser, agency, nurse, client, staffAccess;
 const exceptions = [];
 const role = (p,kind,name)=>p.getByRole(kind,{name,exact:true});
 const button = (p,label)=>role(p,"button",label);
@@ -119,7 +119,8 @@ test("onboard staff, issue badge, assign work and authenticate",async()=>{
   await open(agency,"/admin/staff");
   await agency.getByText("Add employee",{exact:true}).click();
   await field(agency,"First name").fill("Jamie");await field(agency,"Last name").fill("Example");
-  const [badge,pass]=await issue(agency,"Create staff login");
+  staffAccess=await issue(agency,"Create staff login");
+  const [badge,pass]=staffAccess;
   await open(agency,"/admin/staff");
   await button(agency,"Jamie Example, RN").click();
   await field(agency,"Task for employee").fill("Add BLS document");
@@ -138,9 +139,14 @@ test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async(
   await p.getByRole("combobox").selectOption("BLS");
   await field(p,"Expiration date").fill(day(9));
   const upload=async(name,size)=>p.locator('input[type=file]').setInputFiles({name,mimeType:"application/pdf",buffer:Buffer.concat([Buffer.from("%PDF-1.4\n"),Buffer.alloc(size,32)])});
+  await upload("too-large.pdf",10500000);await see(p,"This file exceeds 10 MB.");
+  await button(p,"Clear selection").click();
   await upload("example.pdf",1500000);
   await button(p,"Save credential").click();
   await see(p,"example.pdf");
+  const document=await role(p,"link","Open PDF").getAttribute("href");
+  const file=await p.evaluate(async path=>{const r=await fetch(path);return [r.status,(await r.blob()).size];},document);
+  assert.deepEqual(file,[200,1500009]);
   await button(p,"Edit or renew").click();await field(p,"Expiration date").fill(day(120));
   await button(p,"Save changes").click();await see(p,"Current");
   await button(p,"Replace file").click();await upload("new.pdf",1200);
@@ -158,6 +164,11 @@ test("registry request to volunteer, review, provisional match, release and canc
   await field(p,"Unit").fill("Phase I");
   await field(p,"Shift date").fill(day(12));await field(p,"Start").fill("19:00");await field(p,"End").fill("07:00");
   await button(p,"Submit staffing request").click();await see(p,"Request sent");
+  await open(p,"/hospital");
+  await role(p,"link","Edit request").click();await button(p,"Save changes").waitFor();
+  assert.equal(await field(p,"Start").inputValue(),"19:00");
+  await field(p,"Start").fill("1830");await button(p,"Save changes").click();await see(p,"Request updated");
+  await see(p,"18:30–07:00 (+1 day) PT");
   await open(nurse,"/worker");await button(nurse,"Volunteer for this shift").click();await see(nurse,"Volunteered");
   await open(agency,"/admin");await see(agency,"Volunteered");
   await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
@@ -185,9 +196,11 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await button(agency,"Jamie Example, RN").waitFor();
   await open(agency,"/admin/staff?tab=due");await see(agency,"Add BLS document");
   await open(agency,"/admin/demo");await button(agency,"Show demo logins").click();await see(agency,"DEMO-RN-01");
+  const alertResponse=agency.waitForResponse(r=>r.url()===url+"/api/agency/alerts?mode=demo");
   await open(agency,"/admin?mode=demo");
   await see(agency,"Demo only");
-  const alerts=await agency.request.get(url+"/api/agency/alerts?mode=demo");
+  const alerts=await alertResponse;
+  assert.equal(alerts.status(),200);
   assert.equal((await alerts.json()).live,"");
   assert.equal(await agency.getByText("Example Recovery Center").count(),0);
   await open(nurse,"/admin");assert.equal(new URL(nurse.url()).pathname,"/unauthorized");
@@ -227,4 +240,36 @@ test("24-hour calendar, overnight batches, review, overlap, undo, editing and mu
   for(const box of await p.getByRole("checkbox").all()) await box.check();
   await button(p,"Remove selected (8)").click();await button(p,"Confirm removal").click();
   await see(p,"Saved hours (0)");await fits(p);
+});
+
+
+test("single 24-hour entry, duplicate protection and calendar visibility",async()=>{
+  const p=nurse;
+  await open(p,"/worker");
+  await field(p,"Shift date").fill(day(22));await field(p,"Start").fill("2300");await field(p,"End").fill("0730");
+  await see(p,"Ends the next day");await button(p,"Save availability").click();
+  await see(p,"Availability shared");await see(p,"23:00–07:30 (+1 day) PT");
+  await field(p,"Shift date").fill(day(23));await field(p,"Start").fill("0000");await field(p,"End").fill("0830");
+  await button(p,"Save availability").click();await see(p,"These hours overlap");
+  await open(p,"/worker/availability");await see(p,"Saved hours (1)");
+  await open(agency,"/admin");await see(agency,"23:00–07:30 (+1 day) PT");
+  await open(p,"/worker");await p.getByText("Remove",{exact:true}).click();
+  await button(p,"Confirm removal").click();await see(p,"Availability removed.");
+});
+
+test("staff password change and return to the correct dashboard",async()=>{
+  const p=nurse;
+  await button(p,"Sign out").click();
+  await p.waitForURL("**/login");
+  await button(p,"Staff").click();
+  await button(p,"Change password").click();
+  await field(p,"Staff badge number").fill(staffAccess[0]);
+  await field(p,"Current password").fill(staffAccess[1]);
+  const updated=randomUUID();
+  await field(p,"New password").fill(updated);
+  await field(p,"Confirm new password").fill(updated);
+  await button(p,"Change password and sign in").click();
+  await p.waitForURL("**/worker");await see(p,"Available assignments");
+  await button(p,"Sign out").click();await p.waitForURL("**/login");
+  await login(p,"Staff",staffAccess[0],updated);await see(p,"Available assignments");
 });

@@ -1,3 +1,4 @@
+import { RefreshBoard } from "@/components/refresh-board";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -24,20 +25,28 @@ export async function Assignments({ query }: { query: Query }) {
     }),
   ]);
   const editing = profile.availability.find(a => a.id === query.edit);
+  const groups=[
+    {id:"responses",title:"My responses & matches",list:requests.filter(r=>r.responses.length)},
+    {id:"registry",title:"Registry shifts",list:requests.filter(r=>!r.responses.length && !r.weeks && r._count.responses<r.quantity)},
+    {id:"travel",title:"Travel contracts",list:requests.filter(r=>!r.responses.length && r.weeks && r._count.responses<r.quantity)},
+  ].filter(g=>g.id!=="responses" || g.list.length);
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
     <Intro title="Available assignments" subtitle={"Welcome, " + user.firstName + " · " + profile.nurseType + " · " + profile.specialties.join(" / ")} demo={demo} notice={query.notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1.65fr_1fr]">
       <div className="min-w-0 space-y-7">
-        <nav className="flex flex-wrap gap-4 text-sm"><a href="#registry" className={subtle}>Registry</a><a href="#travel" className={subtle}>Travel</a><a href="#availability" className={subtle}>My availability</a></nav>
-        {[false,true].map(travel => {
-          const list = requests.filter(r => !!r.weeks === travel && (r.responses.length || r._count.responses < r.quantity));
-          return <section key={String(travel)} className="space-y-3" id={travel ? "travel" : "registry"}>
-            <h2 className={heading}>{travel ? "Travel contracts" : "Registry shifts"} <span className={pill}>{list.length}</span></h2>
-            {!list.length && <p className={card + " text-sm text-slate-600"}>No open {travel ? "contracts" : "shifts"} right now.</p>}
+        <nav aria-label="Jump to assignments" className={line}>
+          <div className="flex flex-wrap gap-2">
+            {groups.map(g=><a key={g.id} className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-teal-600" href={"#"+g.id}>{g.id==="responses"?"My activity":g.id==="registry"?"Registry":"Travel"} · {g.list.length}</a>)}
+          </div><RefreshBoard/>
+        </nav>
+        {groups.map(({id,title,list}) => {
+          return <section key={id} className="scroll-mt-4 space-y-3" id={id}>
+            <h2 className={heading}>{title}</h2>
+            {!list.length && <p className={card + " text-sm text-slate-600"}>No open {id==="travel" ? "contracts" : "shifts"} right now.</p>}
             {list.map(r => {
-              const mine = r.responses[0], eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
+              const travel=!!r.weeks, mine = r.responses[0], eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
               return <article key={r.id} className={card + " space-y-4"}>
-                <div className={line}><div><b>{r.client.facilityName}</b><p className={small}>{r.client.city}</p></div>
+                <div className={line}><div>{mine && <p className="mb-1 text-xs font-bold uppercase tracking-wide text-teal-800">{travel?"Travel":"Registry"}</p>}<b>{r.client.facilityName}</b><p className={small}>{r.client.city}</p></div>
                   <span className={pill}>{mine?.matchedAt ? "Matched · pending confirmation" : mine && r._count.responses >= r.quantity ? "Fully matched" : mine ? travel ? "Interest sent" : "Volunteered" : (r.quantity-r._count.responses) + " open"}</span>
                 </div>
                 <ShiftInfo item={r} />
@@ -59,7 +68,7 @@ export async function Assignments({ query }: { query: Query }) {
           <Link className={button+" block text-center"} href="/worker/availability">Open availability calendar</Link>
           <p className="text-sm font-bold">{profile.availability.length ? "Upcoming hours ("+profile.availability.length+")" : "No upcoming hours"}</p>
           {(editing?[editing]:profile.availability.slice(0,3)).map(a => <form key={a.id} action={removeAvailability} className="rounded-xl bg-teal-50 p-3 text-sm">
-            <p>{shift(a)}</p><Link className={subtle+" mr-4"} href={"/worker?edit="+a.id+"#availability"}>Edit</Link><button name="remove" value={a.id} className={subtle}>Remove</button>
+            <p className="font-medium tabular-nums">{shift(a)}</p><div className={line+" mt-2"}><Link className={subtle} href={"/worker?edit="+a.id+"#availability"}>Edit</Link><details><summary className={subtle}>Remove</summary><button name="remove" value={a.id} className="mt-2 rounded-lg bg-red-900 px-3 py-2 font-semibold text-white">Confirm removal</button></details></div>
           </form>)}
           {profile.availability.length>3 && <Link className={subtle+" block"} href="/worker/availability#saved">View all saved hours</Link>}
           <h3 className="border-t border-slate-100 pt-4 font-bold">{editing?"Edit hours":"Add one date"}</h3>
