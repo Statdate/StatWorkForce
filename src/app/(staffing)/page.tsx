@@ -9,13 +9,10 @@ import malibu from "./coast/malibu-GCLKIp9NbLc.jpg";
 import malibu900 from "./coast/malibu-900.webp";
 import malibu1500 from "./coast/malibu-1500.webp";
 import malibu2048 from "./coast/malibu-2048.webp";
-import { prisma } from "@/lib/prisma";
+import { JobSearchForm } from "./job-search-form";
 import styles from "./staffing.module.css";
 
 export const metadata: Metadata = { title: "Stat Workforce | Travel Nursing & Per Diem", description: "Nurse-led healthcare staffing in Southern California. Explore travel contracts and local per diem shifts." };
-export const dynamic = "force-dynamic";
-
-const specialties = ["PACU","PreOp","Perioperative","OR","ICU","Telemetry","Med-Surg","ED","Other"];
 const steps = [["01","Create your profile","Tell us about your experience and what you want from your next assignment."],["02","Connect with us","Our team reviews your profile and discusses your preferences."],["03","Get ready to work","Complete the applicable credentialing and placement requirements."]];
 
 const photos = {
@@ -42,19 +39,7 @@ function CoastPhoto({ scene, hero = false }: { scene: keyof typeof photos; hero?
   );
 }
 
-type Search = { specialty?: string; location?: string; kind?: string; search?: string };
-export default async function Home({searchParams}: {searchParams: Promise<Search>}) {
-  const q=await searchParams;
-  const specialty=typeof q.specialty==="string" && specialties.includes(q.specialty)?q.specialty:"";
-  const location=typeof q.location==="string"?q.location.trim().slice(0,80):"";
-  const kind=q.kind==="travel"||q.kind==="per-diem"?q.kind:"";
-  const searching=q.search==="1";
-  const jobs=searching?await prisma.agencyRequest.findMany({
-    where:{closedAt:null,startsAt:{gt:new Date()},client:{isDemo:false,archivedAt:null,status:{in:["APPROVED","ACTIVE_CLIENT"]},...(location?{city:{contains:location,mode:"insensitive" as const}}:{})},...(specialty?{specialty}:{}),...(kind==="travel"?{weeks:{gt:0}}:kind==="per-diem"?{weeks:null}:{})},
-    select:{id:true,specialty:true,nurseType:true,startsAt:true,weeks:true,weeklyHours:true,quantity:true,client:{select:{city:true,state:true}},_count:{select:{responses:{where:{matchedAt:{not:null}}}}}},
-    orderBy:{startsAt:"asc"},take:100,
-  }).then(rows=>rows.filter(row=>row.quantity>row._count.responses).slice(0,20)):[];
-
+export default function Home() {
   return <>
     <section className={styles.careerHero} aria-labelledby="home-title">
       <div className={styles.shell+" "+styles.careerHeroInner}>
@@ -71,20 +56,14 @@ export default async function Home({searchParams}: {searchParams: Promise<Search
     </section>
     <section id="opportunities" className={styles.shell+" "+styles.careerSearch} aria-label="Find nursing opportunities">
       <h2>Find your next opportunity</h2>
-      <form action="/#opportunities" method="get">
-        <input type="hidden" name="search" value="1"/>
-        <label>Specialty<select name="specialty" defaultValue={specialty}><option value="">All specialties</option>{specialties.map(s=><option key={s}>{s}</option>)}</select></label>
-        <label>Location<input name="location" placeholder="City" maxLength={80} defaultValue={location}/></label>
-        <label>Assignment type<select name="kind" defaultValue={kind}><option value="">All opportunities</option><option value="travel">Travel nursing</option><option value="per-diem">Per diem</option></select></label>
-        <button className={styles.primary} type="submit">Search jobs →</button>
-      </form>
-      {searching?<div className={styles.careerResults} aria-live="polite"><h3>{jobs.length?jobs.length+" matching opportunities":"No matching opportunities right now."}</h3>{jobs.length?jobs.map(j=><article key={j.id}><div><b>{j.specialty} {j.nurseType}</b><p>{[j.client.city,j.client.state].filter(Boolean).join(", ")} · {j.weeks?j.weeks+" weeks / "+j.weeklyHours+" hours weekly":"Per diem"}</p><small>Starts {j.startsAt.toLocaleDateString("en-US",{timeZone:"America/Los_Angeles"})}</small></div><Link className={styles.secondary} href={"/login/staff?job="+encodeURIComponent(j.id)}>Sign in to view</Link></article>):<p>Try another search or <Link href="/nurses#signup" className="underline">join our network</Link> to hear about future openings.</p>}</div>:<small>Preparing to launch in Southern California. Opportunities are subject to availability and eligibility.</small>}
+      <JobSearchForm />
+      <small>Preparing to launch in Southern California. Opportunities are subject to availability and eligibility.</small>
     </section>
     <section id="work-your-way" className={styles.shell+" "+styles.careerPaths}>
       <h2>Work your way.</h2><p className={styles.centerIntro}>Find a career path that fits your goals.</p>
       <div className={styles.careerPathGrid}>
-        <article className={styles.careerPath}><div className={styles.pathImage}>{/* Photo by Andrew A on Unsplash: https://unsplash.com/photos/coastal-road-overlooking-a-vast-blue-ocean-and-green-cliffs-x4_41y-OasQ */}<Image src="https://images.unsplash.com/photo-1779254129527-1b2bcead5f5f?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=3000" alt="Scenic Pacific Coast Highway overlooking the ocean and green cliffs" fill unoptimized sizes="(max-width: 560px) 100vw, 608px" referrerPolicy="no-referrer" /></div><div className={styles.pathContent}><h3>Travel nursing</h3><p>Explore contract-based opportunities and choose where your next chapter takes you.</p><Link href="/?search=1&kind=travel#opportunities">Explore travel nursing →</Link></div></article>
-        <article className={styles.careerPath}><div className={styles.pathImage}><CoastPhoto scene="malibu" /></div><div className={styles.pathContent}><h3>Per diem nursing</h3><p>Express interest in local shifts that fit your experience and schedule.</p><Link href="/?search=1&kind=per-diem#opportunities">Explore per diem →</Link></div></article>
+        <article className={styles.careerPath}><div className={styles.pathImage}>{/* Photo by Andrew A on Unsplash: https://unsplash.com/photos/coastal-road-overlooking-a-vast-blue-ocean-and-green-cliffs-x4_41y-OasQ */}<Image src="https://images.unsplash.com/photo-1779254129527-1b2bcead5f5f?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=3000" alt="Scenic Pacific Coast Highway overlooking the ocean and green cliffs" fill unoptimized sizes="(max-width: 560px) 100vw, 608px" referrerPolicy="no-referrer" /></div><div className={styles.pathContent}><h3>Travel nursing</h3><p>Explore contract-based opportunities and choose where your next chapter takes you.</p><Link href="/travel-nursing">Explore travel nursing →</Link></div></article>
+        <article className={styles.careerPath}><div className={styles.pathImage}><CoastPhoto scene="malibu" /></div><div className={styles.pathContent}><h3>Per diem nursing</h3><p>Express interest in local shifts that fit your experience and schedule.</p><Link href="/per-diem">Explore per diem →</Link></div></article>
       </div>
     </section>
     <section className={styles.careerSteps}><div className={styles.shell}><h2>Getting started is simple.</h2><div className={styles.stepsGrid}>{steps.map(([n,t,b])=><article key={n}><span>{n}</span><h3>{t}</h3><p>{b}</p></article>)}</div><Link className={styles.primary} href="/nurses#signup">Join Stat Workforce</Link></div></section>
