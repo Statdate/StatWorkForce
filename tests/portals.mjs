@@ -1,0 +1,181 @@
+// Run only against the disposable database and bundled site in Verify app.
+import { createRequire } from "node:module";
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { signGrant } from "../src/lib/owner-grant.mjs";
+const { chromium } = createRequire(import.meta.url)("playwright-core");
+const url = "http://127.0.0.1:3271";
+const email = "owner@example.invalid";
+assert.equal(process.env.GITHUB_ACTIONS,"true");
+assert.equal(process.env.AGENCY_ADMIN_EMAIL,email);
+assert.equal(process.env.DATABASE_URL,"postgresql://postgres:postgres@localhost:5432/statworkforce");
+let browser, agency, nurse, client;
+const exceptions = [];
+const role = (p,kind,name)=>p.getByRole(kind,{name,exact:true});
+const button = (p,label)=>role(p,"button",label);
+const field = (p,label)=>p.getByLabel(label,{exact:true});
+const see = (p,text)=>p.getByText(text).first().waitFor({state:"visible"});
+const open = async(p,path)=>{
+  const response = await p.goto(url+path,{waitUntil:"networkidle"});
+  assert.ok(response.ok(),path+" failed");
+  await p.locator("h1").first().waitFor();
+};
+async function page(width=1366){
+  const p=await browser.newPage({viewport:{width,height:880}});
+  p.setDefaultTimeout(9000);
+  p.on("pageerror",e=>exceptions.push([new URL(p.url()).pathname,e.name]));
+  p.on("response",r=>{if(r.status()>=500)exceptions.push([new URL(r.url()).pathname,r.status()]);});
+  return p;
+}
+async function fits(p){
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),new URL(p.url()).pathname+" has horizontal overflow");
+}
+const day = offset=>new Date(Date.now()+86400000*offset).toISOString().slice(0,10);
+const password=randomUUID();
+async function login(p,portal,badge,pass){
+  await open(p,"/login");
+  await button(p,portal).click();
+  await p.locator('[name=identifier]').fill(badge);
+  await field(p,"Password").fill(pass);
+  await button(p,"Sign in").click();
+  await button(p,"Sign out").waitFor();
+}
+async function issue(p,label){
+  await button(p,label).click();
+  const codes=p.getByRole("status").locator("code");
+  await codes.last().waitFor();
+  const list=await codes.allTextContents();
+  assert.equal(list.length,2);
+  return list;
+}
+before(async()=>{
+  browser=await chromium.launch({channel:"chrome",headless:true});
+  agency=await page();nurse=await page(375);client=await page(768);
+});
+after(async()=>{await browser?.close();assert.deepEqual(exceptions,[]);});
+
+test("public routes, inquiry forms, mobile fit and private dashboard redirect",async()=>{
+  const p=await page(360);
+  for(const path of ["/","/privacy","/about","/login","/owner/login","/nurses","/hospitals","/contact"]){
+    await open(p,path);
+    await fits(p);
+    if(["/nurses","/hospitals","/contact"].includes(path)){
+      await field(p,"Name").fill("Example "+path.slice(1));
+      await field(p,"Email").fill("contact@example.invalid");
+      await p.locator('textarea[name=message]').fill("Isolated check "+path);
+      await p.locator('form button[type=submit], form button:not([type])').first().click();
+      await p.waitForURL("**/contact/thanks");
+    }
+  }
+  await open(p,"/admin");assert.equal(new URL(p.url()).pathname,"/login");
+  await p.close();
+});
+
+test("owner setup, sign out, private sign-in, dashboard, leads and action center",async()=>{
+  const p=agency;
+  await open(p,"/owner/setup");
+  await p.locator("input[name=code]").fill(signGrant(email,Date.now()));
+  await button(p,"Verify code").click();
+  await field(p,"New password").fill(password);
+  await field(p,"Confirm new password").fill(password);
+  await p.getByRole("button",{name:/Save password/}).click();
+  await p.waitForURL("**/admin");
+  await button(p,"Sign out").click();
+  await p.waitForURL("**/owner/login");
+  await field(p,"Agency email").fill(email);await field(p,"Password").fill(password);
+  await button(p,"Sign in").click();
+  await p.waitForURL("**/admin");await see(p,"Hospital requests");
+  await open(p,"/admin/inquiries");
+  for(const kind of ["contact","hospitals","nurses"])await see(p,"Isolated check /"+kind);
+  await open(p,"/admin/action-center");await fits(p);
+});
+
+test("CRM creation, editing, follow-up and linked facility login",async()=>{
+  const p=agency;
+  await open(p,"/admin/hospitals");
+  await p.getByText("Add hospital prospect",{exact:true}).click();
+  await field(p,"Facility name").fill("Example Recovery Center");
+  await field(p,"City").fill("Valencia");
+  await field(p,"Follow-up date").fill(day(3));
+  await button(p,"Save hospital").click();
+  await see(p,"Hospital record added.");
+  const record=p.locator("article").filter({hasText:"Example Recovery Center"});
+  await record.getByText("Edit hospital details & contacts").click();
+  await field(record,"Staffing contact").fill("Test coordinator");
+  await button(record,"Save changes").click();
+  await see(p,"Hospital record updated.");
+  await see(p,"Test coordinator");
+  const [badge,pass]=await issue(p,"Create hospital login");
+  await login(client,"Hospitals",badge,pass);
+  await see(client,"Example Recovery Center");await fits(client);
+});
+
+test("onboard staff, issue badge, assign work and authenticate",async()=>{
+  await open(agency,"/admin/staff");
+  await agency.getByText("Add employee",{exact:true}).click();
+  await field(agency,"First name").fill("Jamie");await field(agency,"Last name").fill("Example");
+  const [badge,pass]=await issue(agency,"Create staff login");
+  await open(agency,"/admin/staff");
+  await button(agency,"Jamie Example, RN").click();
+  await field(agency,"Task for employee").fill("Add BLS document");
+  await field(agency,"Due").fill(day(6));
+  await button(agency,"Add task").click();
+  await see(agency,"Add BLS document");
+  await login(nurse,"Staff",badge,pass);
+  await see(nurse,"Add BLS document");await fits(nurse);
+});
+
+test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async()=>{
+  const p=nurse;
+  await open(p,"/worker/credentials");
+  await button(p,"+ Add credential").click();
+  await p.getByRole("combobox").selectOption("BLS");
+  await field(p,"Expiration date").fill(day(9));
+  const upload=async(name,size)=>p.locator('input[type=file]').setInputFiles({name,mimeType:"application/pdf",buffer:Buffer.concat([Buffer.from("%PDF-1.4\n"),Buffer.alloc(size,32)])});
+  await upload("example.pdf",1500000);
+  await button(p,"Save credential").click();
+  await see(p,"example.pdf");
+  await button(p,"Edit or renew").click();await field(p,"Expiration date").fill(day(120));
+  await button(p,"Save changes").click();await see(p,"Current");
+  await button(p,"Replace file").click();await upload("new.pdf",1200);
+  await button(p,"Save file").click();await p.locator("article").getByText("new.pdf").waitFor();
+  await button(p,"Remove file").click();await button(p.getByRole("dialog"),"Remove file").click();
+  await see(p,"No file attached");
+  await button(p,"Delete credential").click();await button(p,"Move to Deleted").click();
+  await button(p,"Deleted 1").click();await button(p,"Restore credential").click();
+  await button(p,"Restore").click();await see(p,"Credential restored.");await fits(p);
+});
+
+test("registry request to volunteer, review, provisional match, release and cancellation",async()=>{
+  const p=client;
+  await open(p,"/hospital");
+  await field(p,"Unit").fill("Phase I");
+  await field(p,"Shift date").fill(day(12));await field(p,"Start").fill("19:00");await field(p,"End").fill("07:00");
+  await button(p,"Submit staffing request").click();await see(p,"Request sent");
+  await open(nurse,"/worker");await button(nurse,"Volunteer for this shift").click();await see(nurse,"Volunteered");
+  await open(agency,"/admin");await see(agency,"Volunteered");
+  await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
+  await button(agency,"Match").click();await see(agency,"Match saved.");
+  await open(p,"/hospital");await see(p,"1 of 1 matched");
+  await open(nurse,"/worker");await see(nurse,"Matched · pending confirmation");
+  await button(agency,"Remove match").click();await see(agency,"Match removed.");
+  await open(nurse,"/worker");await button(nurse,"Withdraw response").click();await see(nurse,"Response withdrawn.");
+  await open(p,"/hospital");await p.getByText("Cancel request",{exact:true}).click();
+  await button(p,"Confirm cancellation").click();await see(p,"Request cancelled.");
+});
+
+test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
+  const p=client;
+  await open(p,"/hospital?tab=travel");
+  await field(p,"Unit").fill("PACU travel");
+  await field(p,"Shift date").fill(day(40));await field(p,"Start").fill("07:00");await field(p,"End").fill("19:00");
+  await button(p,"Submit staffing request").click();await see(p,"Request sent");
+  await open(nurse,"/worker");await button(nurse,"Submit interest").click();await see(nurse,"Interest sent");
+  await open(agency,"/admin");await see(agency,"Interested");
+  await open(agency,"/admin/staff?tab=due");await see(agency,"Add BLS document");
+  await open(agency,"/admin/demo");await button(agency,"Show demo logins").click();await see(agency,"DEMO-RN-01");
+  await open(agency,"/admin?mode=demo");assert.equal(await agency.getByText("Example Recovery Center").count(),0);
+  await open(nurse,"/admin");assert.equal(new URL(nurse.url()).pathname,"/unauthorized");
+  await open(p,"/worker/credentials");assert.equal(new URL(p.url()).pathname,"/unauthorized");
+});
