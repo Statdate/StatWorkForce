@@ -3,6 +3,7 @@
 import { randomBytes,createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { staffId, nurseTypes, services, value } from "@/lib/agency";
@@ -10,7 +11,7 @@ import { requireAgencyAdmin } from "@/lib/dal";
 import { ownerEmail } from "@/lib/agency-owner";
 import { hashPassword, validateNewPassword } from "@/lib/password";
 import { authenticateUser } from "@/lib/auth";
-import { sendInvitation } from "@/lib/staff-mail";
+import { sendApplicationEmails, sendInvitation } from "@/lib/staff-mail";
 import { createSession } from "@/lib/session";
 
 const person=z.object({
@@ -38,12 +39,13 @@ export async function applyForWork(_:Outcome,form:FormData):Promise<Outcome>{
   try {
     const passwordHash=await hashPassword(next.password);
     if(!await unavailable(email)){
-      await prisma.staffEnrollment.createMany({
+      const { count } = await prisma.staffEnrollment.createMany({
         data:[{...parsed.data,preference,notes,passwordHash,
           travelAlerts: form.get("travelAlerts") === "yes",
           registryAlerts: form.get("registryAlerts") === "yes",
         }],skipDuplicates:true
       });
+      if (count) after(() => sendApplicationEmails(email));
     }
   } catch {return {error:"Couldn’t save your application. Try again or call (661) 235-3941."};}
   revalidatePath("/admin/staff");

@@ -28,6 +28,23 @@ async function deliver(email:string, subject:string, text:string) {
   }
 }
 
+export async function sendApplicationEmails(email: string) {
+  const [receipt, notification] = await Promise.all([
+    deliver(email, "Stat Workforce received your application", [
+      "Thank you for applying to Stat Workforce. Your application is ready for our team to review.",
+      "If we invite you to the staff portal, you’ll receive a separate email with activation instructions.",
+      "Questions? Reply to this email or call (661) 235-3941.",
+    ].join("\n\n")),
+    deliver(user, "New Stat Workforce nursing application", [
+      "A new nursing application is ready for review.",
+      "Sign in to the Stat Workforce staff administration page to review it: https://statworkforce.com/admin/staff",
+    ].join("\n\n")),
+  ]);
+  if (receipt !== "accepted" || notification !== "accepted") {
+    console.error("Staff application email delivery", { receipt, notification });
+  }
+}
+
 export async function sendInvitation(email:string, link:string, mode:"migrate"|"confirm"|"setup") {
   const step=mode==="migrate"?"Enter your current staff password to replace your badge login with this email.":mode==="confirm"?"Enter the password you chose when signing up.":"Choose a password for your staff account.";
   const text=[
