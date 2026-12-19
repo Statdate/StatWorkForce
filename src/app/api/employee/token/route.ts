@@ -1,3 +1,4 @@
+import { betaLogin } from "@/lib/private-beta";
 import { authenticateUser } from "@/lib/auth";
 import { isOwner, ownerEmail } from "@/lib/agency-owner";
 import { ownerToken, createMobileToken } from "@/lib/session";
@@ -8,6 +9,8 @@ import { z } from "zod";
 export async function POST(request:Request) {
   const fields=z.object({email:z.email().trim().max(254),password:z.string().min(1).max(512)}).safeParse(await request.json().catch(()=>null));
   if (!fields.success) return corsJson({error:"Enter your email and password."},{status:400});
+  const beta=betaLogin(fields.data.email,fields.data.password);
+  if(beta)return beta;
   const result=await authenticateUser(fields.data.email,fields.data.password,fields.data.email.toLowerCase()===ownerEmail()?"agency":"staff");
   if(!result.ok){
     if(result.reason==="locked")return corsJson({error:"Too many attempts. Try again later."},{status:429});

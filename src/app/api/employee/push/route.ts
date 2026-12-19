@@ -1,9 +1,12 @@
+import { betaRequest } from "@/lib/private-beta";
 import { mobileOwner } from "@/lib/mobile-owner";
 import { getEmployee } from "@/lib/data/employee";
 import { corsJson,corsOptionsResponse } from "@/lib/cors";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 export async function POST(request:Request){
+  const beta=await betaRequest(request,"push");
+  if(beta)return beta;
   const u=await getEmployee()??await mobileOwner();
   if(!u)return corsJson({error:"Not authenticated"},{status:401});
   const parsed=z.object({token:z.string().regex(/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/).max(200),remove:z.boolean().optional()}).safeParse(await request.json().catch(()=>null));
