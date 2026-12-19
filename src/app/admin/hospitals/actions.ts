@@ -51,22 +51,35 @@ export async function createAgencyHospital(formData: FormData) {
     return { error: "Check " + String(issue.path[0]).replace(/[A-Z]/g, letter => " " + letter.toLowerCase()) + ". " + issue.message };
   }
   const id = String(formData.get("record") ?? "");
-  if (id) {
-    const version = z.iso.datetime().safeParse(formData.get("version"));
-    if (!version.success) return {error: "Reload this record."};
-    const result = await prisma.agencyHospital.updateMany({
-      where: { id, updatedAt: new Date(version.data), archivedAt: null, isDemo: false },
-      data: fields.data,
-    });
-    if (!result.count) return {error: "This record changed. Reload before saving."};
-  } else {
-    const existing = await prisma.agencyHospital.findFirst({where: {
-      facilityName: { equals: fields.data.facilityName, mode: "insensitive" },
-      city: fields.data.city, state: fields.data.state, archivedAt:null, isDemo:false,
-    },select:{id:true}});
-    if (existing) return {error:"This facility is already in the CRM. Open its record to edit the details."};
-    await prisma.agencyHospital.create({ data: fields.data });
-  }
+  const intake=String(formData.get("intake")??"");
+  const saved=await prisma.$transaction(async tx=>{
+    let facilityId=id;
+    if(intake){
+      const response=await tx.hospitalIntake.findFirst({where:{id:intake,submittedAt:{not:null},reviewedAt:null},select:{source:true}});
+      if(!response||(response.source.startsWith("crm:")&&response.source!=="crm:"+id))
+        return {error:"Check this response and its destination."};
+    }
+    if (id) {
+      const version = z.iso.datetime().safeParse(formData.get("version"));
+      if (!version.success) return {error: "Reload this record."};
+      const result = await tx.agencyHospital.updateMany({
+        where: { id, updatedAt: new Date(version.data), archivedAt: null, isDemo: false },
+        data: fields.data,
+      });
+      if (!result.count) return {error: "This record changed. Reload before saving."};
+    } else {
+      const existing = await tx.agencyHospital.findFirst({where: {
+        facilityName: { equals: fields.data.facilityName, mode: "insensitive" },
+        city: fields.data.city, state: fields.data.state, archivedAt:null, isDemo:false,
+      },select:{id:true}});
+      if (existing) return {error:"This facility is already in the CRM. Open its record to edit the details."};
+      facilityId=(await tx.agencyHospital.create({ data: fields.data })).id;
+    }
+    if(intake)await tx.hospitalIntake.update({where:{id:intake,reviewedAt:null},data:{reviewedAt:new Date(),facilityId}});
+    return null;
+  },{isolationLevel:"Serializable"}).catch(()=>({error:"Refresh this profile before saving again."}));
+  if(saved)return saved;
+  revalidatePath("/admin/inquiries");
   revalidatePath("/admin");
   revalidatePath("/admin/hospitals");
   revalidatePath("/admin/action-center");

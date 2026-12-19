@@ -122,3 +122,12 @@ export async function sendStaffReset(email:string,token:string,activate:boolean)
     "If you didn’t request this, ignore this message. Never forward the link."
   ].join("\n\n"))==="accepted";
 }
+
+export async function sendIntake(email:string,token:string){
+  return await deliver(email,"Complete your hospital profile with Stat Workforce",[
+    "Thank you for your interest in Stat Workforce. Tell us about your facility, staffing needs and vendor onboarding process so we can follow up with the right team.",
+    "https://statworkforce.com/hospital-intake#"+token,
+    "No login is required. This private form accepts one response within seven days. Please use business information only and leave out patient details.",
+    "Submitting a profile does not create a contract or a staffing order. Reply to this email if you have questions."
+  ].join("\n\n"))==="accepted";
+}

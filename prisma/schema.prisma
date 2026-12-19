@@ -783,3 +783,18 @@ model StaffReset {
   version String
   issuedAt DateTime @default(now())
 }
+
+model HospitalIntake {
+  id String @id @default(cuid())
+  source String @unique
+  recipient String
+  sentBy String
+  digest String? @unique
+  expiresAt DateTime
+  requestedAt DateTime @default(now())
+  sentAt DateTime?
+  submittedAt DateTime?
+  answers Json?
+  reviewedAt DateTime?
+  facilityId String?
+}

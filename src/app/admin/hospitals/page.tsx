@@ -1,3 +1,4 @@
+import {IntakeButton} from "../../hospital-intake/send";
 import { catalog,categories } from "@/lib/check-catalog";
 import { choices } from "@/lib/credential-tracker";
 import { FacilityRow } from "./facility-row";
@@ -35,9 +36,10 @@ function dateValue(value: Date | null) {
 }
 
 type Lead = {name:string;email:string;details:string|null;message:string};
-function HospitalFields({hospital,lead}: {hospital?:AgencyHospital;lead?:Lead|null}) {
+function HospitalFields({hospital,lead,intake}: {hospital?:Partial<AgencyHospital>;lead?:Lead|null;intake?:string}) {
   return <SaveForm action={createAgencyHospital} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {hospital && <><input type="hidden" name="record" value={hospital.id} /><input type="hidden" name="version" value={hospital.updatedAt.toISOString()} /></>}
+            {intake&&<input type="hidden" name="intake" value={intake}/>}
+            {hospital?.id && <><input type="hidden" name="record" value={hospital.id} /><input type="hidden" name="version" value={hospital.updatedAt?.toISOString()} /></>}
             <label className={label}>Facility name<input className={input} name="facilityName" defaultValue={hospital?.facilityName ?? ""} required maxLength={160} /></label>
             <label className={label}>Health system<input className={input} name="healthSystem" defaultValue={hospital?.healthSystem ?? ""} maxLength={160} /></label>
             <label className={label}>Website<input className={input} name="website" defaultValue={hospital?.website ?? ""} type="url" pattern="https?://.+" placeholder="https://" /></label>
@@ -58,29 +60,37 @@ function HospitalFields({hospital,lead}: {hospital?:AgencyHospital;lead?:Lead|nu
             <label className={label}>Vendor management system<input className={input} name="vendorManagementSystem" defaultValue={hospital?.vendorManagementSystem ?? ""} maxLength={160} /></label>
             <label className={label}>Follow-up date<input className={input} name="followUpAt" defaultValue={dateValue(hospital?.followUpAt ?? null)} type="date" /></label>
             <details className="col-span-full rounded-xl border border-teal-200 p-4 text-sm">
-              <summary className="cursor-pointer font-semibold text-teal-900">Facility clearance requirements ({hospital?.clearanceKeys.length??0})</summary>
+              <summary className="cursor-pointer font-semibold text-teal-900">Facility clearance requirements ({hospital?.clearanceKeys?.length??0})</summary>
               <p className="my-2">Select the items this hospital requires. Apply these to each nurse in Facility-specific requirements. Assign unit and specialty checks there individually.</p>
               {catalog.map((group,i)=><fieldset key={i} className="my-3 grid gap-2 sm:grid-cols-2">
                 <legend className="mb-2 font-semibold">{categories[i]}</legend>
                 {[...(i===0?choices:[]),...Object.entries(group)].filter(([key])=>!["SKILLS","UNIT","CLEARANCE"].includes(key)).map(([key,name])=>
-                  <label key={key}><input type="checkbox" name="clearance" value={key} defaultChecked={hospital?.clearanceKeys.includes(key)}/> {name}</label>)}
+                  <label key={key}><input type="checkbox" name="clearance" value={key} defaultChecked={hospital?.clearanceKeys?.includes(key)}/> {name}</label>)}
               </fieldset>)}
             </details>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Vendor onboarding requirements<textarea className={`${input} min-h-20`} name="vendorRequirements" defaultValue={hospital?.vendorRequirements ?? ""} maxLength={4000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Insurance requirements<textarea className={`${input} min-h-20`} name="insuranceRequirements" defaultValue={hospital?.insuranceRequirements ?? ""} maxLength={2000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Payment terms<textarea className={`${input} min-h-16`} name="paymentTerms" defaultValue={hospital?.paymentTerms ?? ""} maxLength={1000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" defaultValue={hospital?.internalNotes ?? (lead?[lead.details,lead.message].filter(Boolean).join("\n").slice(0,4000):"")} maxLength={4000} /></label>
-            <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">{hospital ? "Save changes" : "Save hospital"}</button></div>
+            <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">{intake?"Approve & save profile":hospital ? "Save changes" : "Save hospital"}</button></div>
           </SaveForm>;
 }
 
-export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string; inquiry?:string; facility?:string }> }) {
+export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string; inquiry?:string; facility?:string; intake?:string;target?:string }> }) {
   const user = await requireAgencyAdmin();
-  const [{ result, inquiry, facility }, hospitals, examples] = await Promise.all([
+  const [{ result, inquiry, facility,intake,target }, hospitals, examples,intakes] = await Promise.all([
     searchParams,
     prisma.agencyHospital.findMany({ where: { archivedAt: null, isDemo: false }, include: { portalHospital: { select: { users: { where:{accountType:"MANAGER",isActive:true}, select: { id:true,email:true } } } }, requests: { orderBy: { createdAt: "desc" } } }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
     prisma.agencyHospital.findMany({ where: { isDemo: true }, include: { _count: { select: { requests: true } } }, orderBy: { facilityName: "asc" } }),
+    prisma.hospitalIntake.findMany({select:{id:true,source:true,recipient:true,sentAt:true,expiresAt:true,submittedAt:true,reviewedAt:true,facilityId:true},orderBy:{submittedAt:"desc"}})
   ]);
+  const pending=intakes.filter(i=>i.submittedAt&&!i.reviewedAt);
+  const response=intake&&pending.some(i=>i.id===intake)?await prisma.hospitalIntake.findFirst({where:{id:intake,reviewedAt:null}}):null;
+  const answers=(response?.answers??{}) as Record<string,string>;
+  const fixed=response?.source.startsWith("crm:")?response.source.slice(4):undefined;
+  const match=hospitals.find(h=>h.id===(fixed||target));
+  const {needs,...submitted}=answers;
+  const draft={...match,...submitted,internalNotes:[match?.internalNotes,needs&&"Staffing needs · "+needs].filter(Boolean).join("\n")};
   const lead=inquiry ? await prisma.staffingInquiry.findFirst({where:{id:inquiry,type:"HOSPITAL"},select:{name:true,email:true,details:true,message:true}}) : null;
   const existing=lead && hospitals.find(h=>h.primaryContactEmail?.toLowerCase()===lead.email.toLowerCase());
   const notice = result && resultMessages[result] ? resultMessages[result] : null;
@@ -96,11 +106,34 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
           <p className="rounded-full bg-sky-100 px-3 py-1 text-sm font-semibold text-sky-900">{hospitals.length} {hospitals.length === 1 ? "record" : "records"}</p>
         </div>
 
+        {!!pending.length&&<section className="mt-5 rounded-xl border border-teal-200 bg-teal-50 p-4">
+          <h2 className="font-bold text-teal-950">Intake forms to review ({pending.length})</h2>
+          {pending.map(i=><Link className="block break-all py-1 text-sm text-teal-900 underline" key={i.id} href={"/admin/hospitals?intake="+i.id}>{i.recipient} · Review profile →</Link>)}
+        </section>}
+        {response&&<section key={response.id+(match?.id??"new")} className="mt-4 rounded-xl bg-white p-5">
+          <h2 className="text-xl font-bold">Review hospital profile</h2>
+          <p className="my-2 text-sm">Check the details from {response.recipient}. Saving does not grant portal access or approve a contract.</p>
+          {!fixed&&!!hospitals.length&&<form className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="intake" value={response.id}/>
+            <label>Destination<select name="target" className={input} defaultValue={match?.id??""}>
+              <option value="">New prospect</option>{hospitals.map(h=><option key={h.id} value={h.id}>{h.facilityName} · {h.city}</option>)}
+            </select></label><button className="text-sm font-bold text-teal-900 underline">Load destination</button>
+          </form>}
+          {match&&<div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm">
+            <b>Updating {match.facilityName}</b>
+            {Object.entries(submitted).map(([k,v])=>{
+              const prior=match[k as keyof AgencyHospital];
+              return prior&&prior!==v?<p key={k} className="break-words">{k.replace(/[A-Z]/g,c=>" "+c.toLowerCase())} · {String(prior)} → {v}</p>:null;
+            })}
+          </div>}
+          {(fixed||target)&&!match?<p>Facility unavailable. Check the CRM before saving.</p>:<HospitalFields hospital={draft} intake={response.id}/>}
+        </section>}
         {notice && <p role="status" className="mt-5 rounded-lg border border-[#c2ddd9] bg-[#edf6f5] px-4 py-3 text-sm text-[#075e58]">{notice}</p>}
 
         <details open={!!lead} className="mt-5 rounded-xl border border-slate-200 bg-white px-5 py-3">
           <summary className="cursor-pointer text-sm font-semibold text-[#8b1020]">Add hospital prospect</summary>
           {lead && <p className="mt-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-950">{existing?"This email is already listed for "+existing.facilityName+". Check that record before adding another.":"Review the website inquiry and enter the facility name. Saving creates a prospect only."}</p>}
+          {lead&&inquiry&&<IntakeButton source={"lead:"+inquiry} email={lead.email} status={intakes.find(i=>i.source==="lead:"+inquiry)}/>}
           <HospitalFields lead={lead} />
         </details>
         <section aria-label="Hospital records" className="mt-4 space-y-3">
@@ -113,7 +146,8 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                 </div>
                 <Link href={"/admin?client="+hospital.id} className="text-sm font-semibold text-teal-800 hover:underline">Upcoming requests →</Link>
               </div>
-                  {hospital.website && /^https?:\/\//i.test(hospital.website) && <a href={hospital.website} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-[#075e58] underline">{hospital.website}</a>}
+                  {(hospital.primaryContactEmail||hospital.staffingContactEmail)?<IntakeButton source={"crm:"+hospital.id} email={hospital.primaryContactEmail||hospital.staffingContactEmail!} status={intakes.find(i=>i.source==="crm:"+hospital.id)}/>:<p className="mt-2 text-xs">Add a primary or staffing email to send an intake form.</p>}
+              {hospital.website && /^https?:\/\//i.test(hospital.website) && <a href={hospital.website} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-[#075e58] underline">{hospital.website}</a>}
               <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
                 <div><p className="font-medium text-slate-500">Primary contact</p><p className="mt-1">{hospital.primaryContactName || "—"}{hospital.primaryContactTitle ? ` · ${hospital.primaryContactTitle}` : ""}</p>{hospital.primaryContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.primaryContactEmail}`}>{hospital.primaryContactEmail}</a>}{hospital.primaryContactPhone && <p>{hospital.primaryContactPhone}</p>}</div>
                 <div><p className="font-medium text-slate-500">Staffing contact</p><p className="mt-1">{hospital.staffingContactName || "—"}</p>{hospital.staffingContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.staffingContactEmail}`}>{hospital.staffingContactEmail}</a>}{hospital.staffingContactPhone && <p>{hospital.staffingContactPhone}</p>}</div>
