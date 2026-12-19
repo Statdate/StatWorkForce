@@ -44,7 +44,7 @@ async function sendOne(id:string,deliver:Deliver){
     r.weeks?r.weeks+" weeks · "+r.weeklyHours+" hours per week":"",
     offer?"Sign in with your staff email. Only you can respond to this offer.":
       "Stat Workforce will confirm final clearance and reporting instructions separately.",
-    site+(offer?"/worker?job="+encodeURIComponent(r.id):kind==="admin"?"/admin":"/hospital"),
+    site+(offer?"/worker?job="+encodeURIComponent(r.id):kind==="admin"?"/admin?view=offers":"/hospital"),
     offer?"Wait for final confirmation from Stat Workforce before reporting.":""
   ].filter(Boolean).join("\n\n");
   const sent=email && await deliver(email,subject,text).catch(()=>"failed")==="accepted";
