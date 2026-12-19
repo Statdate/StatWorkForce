@@ -315,12 +315,16 @@ test("private registry request, admin review, provisional match, release and can
   assert.equal(await row.getAttribute("aria-expanded"),"false");
   assert.equal(await button(agency,"Match").count(),0);
   await agency.setViewportSize({width:375,height:820});await fits(agency);
-  await row.click();await button(agency,"Match").waitFor();await fits(agency);
+  await row.click();
+  const picker=role(agency,"combobox","Choose a nurse");
+  await picker.waitFor();assert.equal(await button(agency,"Match").count(),0);
+  await picker.selectOption({label:"Jamie Example, RN"});await button(agency,"Match").waitFor();await fits(agency);
   await row.click();await button(agency,"Match").waitFor({state:"detached"});
   await agency.getByRole("link",{name:/Staff available/}).click();await see(agency,"Nurse availability");
   await agency.setViewportSize({width:1366,height:880});
   await open(agency,"/admin");await row.click();
   await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
+  await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Match").click();await see(agency,"Match saved.");
   await open(p,"/hospital");await see(p,"0 of 1 accepted · 1 pending");
@@ -339,8 +343,10 @@ test("private registry request, admin review, provisional match, release and can
   await button(nurse,"Decline").click();await button(nurse,"Confirm decline").click();
   await see(nurse,"Offer declined.");await processShiftNotices(capture);
   assert.equal(deliveries.length,1);
-  await open(agency,"/admin");await row.click();await see(agency,"Offer declined");
+  await open(agency,"/admin");await row.click();
+  await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
+  await see(agency,"Offer declined");
   await button(agency,"Offer again").click();await see(agency,"Match saved.");
   await processShiftNotices(capture);assert.equal(deliveries.length,2);
   await open(nurse,link);await button(nurse,"Accept offer").click();
@@ -375,6 +381,7 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await see(nurse,"No travel jobs available");
   assert.equal(await button(nurse,"Submit interest").count(),0);
   await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*PACU travel/}).click();
+  await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Match").click();await see(agency,"Match saved.");
   await open(nurse,"/worker");await see(nurse,"13 weeks · 36 h/week");

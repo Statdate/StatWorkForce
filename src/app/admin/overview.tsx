@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { manageRequest } from "../agency-actions";
 import { button, card, heading, Intro, line, pill, type Query, small, subtle } from "../portal-ui";
 import { AgencyShell } from "./agency-shell";
+import { NursePicker } from "./nurse-picker";
 import { Employee, work } from "./employee";
 
 export async function Overview({ query }: { query: Query }) {
@@ -73,6 +74,25 @@ export async function Overview({ query }: { query: Query }) {
             const answer = r.responses.find(a => a.workerId === n.id);
             return { n, answer, fits: fit(n,r,true), available:fit(n,r,r.agencyListing && !!answer?.interestedAt) };
           }).filter(c => c.answer?.matchedAt || c.answer?.declinedAt || c.fits).sort((a,b) => Number(!!b.answer?.matchedAt) - Number(!!a.answer?.matchedAt) || Number(b.available)-Number(a.available));
+          const nurseDetails = ({ n, answer, fits, available }:typeof candidates[number]) => <div className={line} key={n.id}>
+                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? "Offer accepted" : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
+                  {answer?.matchedAt && answer.notices.map(mail=><p key={mail.id} className={"text-xs font-semibold "+(mail.sentAt?"text-teal-800":mail.nextAttemptAt?"text-amber-800":"text-red-800")}>
+                    {mail.kind==="offer"?"Nurse":mail.kind==="admin"?"Admin":"Hospital"} email · {mail.sentAt?"Sent":mail.nextAttemptAt?"Queued":"Failed · check address"}
+                  </p>)}
+                  {answer?.matchedAt && answer.notices.some(m=>!m.sentAt&&!m.nextAttemptAt) && <form action={manageRequest}>{fields}
+                    <input type="hidden" name="worker" value={n.id}/><button name="action" value="retry" className={subtle}>Retry failed email</button>
+                  </form>}
+                  <Link className="text-xs font-semibold text-teal-900 underline" href={"/admin/staff/"+n.id+suffix}>{clearanceSummary(n,r,now)}</Link>
+                  {n.agencyTasks.length>0&&<p className={small}>Open tasks · {n.agencyTasks.length}</p>}
+                </div>
+                {(answer?.matchedAt || (fits && matches < r.quantity)) && <form className="flex flex-wrap items-center gap-3" action={manageRequest}>{fields}<input type="hidden" name="worker" value={n.id} />
+                  <input type="hidden" name="offer" value={answer?.matchedAt?.toISOString()??""}/>
+                  <input type="hidden" name="accepted" value={answer?.acceptedAt?.toISOString()??""}/>
+                  {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" required/>I’ve coordinated this cancellation</label>}
+                  {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
+                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match"}</button>
+                </form>}
+              </div>;
           return <article key={r.id}>
             <Link href={board(tab,expanded?undefined:r.id)} prefetch={false} scroll={false} aria-expanded={expanded}
               className={"grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-2 gap-y-1 rounded-xl px-4 py-3 hover:bg-slate-50 focus-visible:outline-teal-700 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_16px] sm:gap-x-5 sm:px-5 sm:py-4 "+(expanded?"bg-slate-50":"")}>
@@ -96,27 +116,11 @@ export async function Overview({ query }: { query: Query }) {
             </div>
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
             <div className="space-y-2 border-t border-slate-200 pt-3">
-              <h3 className="text-sm font-bold text-slate-600">{r.agencyListing ? "Agency listing" : "Private request"} · Match staff</h3>
-              {!candidates.length && <p className={small}>No staff match this specialty and role without a scheduling conflict.</p>}
-              {candidates.map(({ n, answer, fits, available }) => <div className={line} key={n.id}>
-                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? "Offer accepted" : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
-                  {answer?.matchedAt && answer.notices.map(mail=><p key={mail.id} className={"text-xs font-semibold "+(mail.sentAt?"text-teal-800":mail.nextAttemptAt?"text-amber-800":"text-red-800")}>
-                    {mail.kind==="offer"?"Nurse":mail.kind==="admin"?"Admin":"Hospital"} email · {mail.sentAt?"Sent":mail.nextAttemptAt?"Queued":"Failed · check address"}
-                  </p>)}
-                  {answer?.matchedAt && answer.notices.some(m=>!m.sentAt&&!m.nextAttemptAt) && <form action={manageRequest}>{fields}
-                    <input type="hidden" name="worker" value={n.id}/><button name="action" value="retry" className={subtle}>Retry failed email</button>
-                  </form>}
-                  <Link className="text-xs font-semibold text-teal-900 underline" href={"/admin/staff/"+n.id+suffix}>{clearanceSummary(n,r,now)}</Link>
-                  {n.agencyTasks.length>0&&<p className={small}>Open tasks · {n.agencyTasks.length}</p>}
-                </div>
-                {(answer?.matchedAt || (fits && matches < r.quantity)) && <form className="flex flex-wrap items-center gap-3" action={manageRequest}>{fields}<input type="hidden" name="worker" value={n.id} />
-                  <input type="hidden" name="offer" value={answer?.matchedAt?.toISOString()??""}/>
-                  <input type="hidden" name="accepted" value={answer?.acceptedAt?.toISOString()??""}/>
-                  {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" required/>I’ve coordinated this cancellation</label>}
-                  {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
-                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match"}</button>
-                </form>}
-              </div>)}
+              {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
+              {remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt).map(c=>({
+                id:c.n.id, name:c.n.firstName+" "+c.n.lastName+", "+c.n.nurseType,
+                available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
+              }))}/>}
             </div>
             <p className="text-xs leading-5 text-slate-600">Matching sends a private offer. Acceptance emails you and the hospital. Confirm clearance separately.</p>
             </div>}
