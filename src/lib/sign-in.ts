@@ -12,10 +12,10 @@ export async function signIn(portal: Exclude<Portal, "mobile">, form: FormData):
     password: form.get("password"),
     intent: form.get("intent"),
   });
-  const agency = portal === "agency";
-  const label = agency || portal==="staff" ? "email address" : "badge number";
-  if (!parsed.success || (portal!=="staff" && parsed.data.identifier.includes("@") !== agency)) {
-    return { message: `Enter your ${label} and current password.` };
+
+  const agency=portal==="agency";
+  if (!parsed.success || (portal!=="staff" && !parsed.data.identifier.includes("@"))) {
+    return { message: "Enter your email address and current password." };
   }
 
   const { identifier, password, intent } = parsed.data;
@@ -28,7 +28,7 @@ export async function signIn(portal: Exclude<Portal, "mobile">, form: FormData):
       const minutes = Math.ceil(result.retryAfterSeconds / 60);
       return { message: `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` };
     }
-    return { message: agency || portal==="staff" ? "Check your email and password." : "Check your portal, badge number and password." };
+    return { message: "Check your email and password." };
   }
 
   const { user } = result;

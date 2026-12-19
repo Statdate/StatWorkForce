@@ -1,5 +1,7 @@
 "use server";
 
+import {z} from "zod";
+import {ownerEmail} from "@/lib/agency-owner";
 import { randomBytes, randomUUID, createHmac } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAgencyAdmin } from "@/lib/dal";
@@ -13,7 +15,7 @@ const facilities = [
   ["Providence Holy Cross Medical Center", "Mission Hills"],
   ["Providence Saint Joseph Medical Center", "Burbank"],
 ];
-type Result = { message: string; logins?: { name: string; badge: string; password: string }[] } | undefined;
+type Result = { message: string; logins?: { name: string; identifier: string; password: string }[] } | undefined;
 
 // Only synthetic fixtures have repeatable initial passwords.
 function examplePassword(id: string) {
@@ -42,7 +44,7 @@ async function makeExamples() {
     } });
     for (const [i, [facilityName, city]] of facilities.entries()) {
       const portal = await tx.hospital.create({ data: { name: "Demo · " + facilityName, users: { create: {
-        ...users[i+1], accountType: "MANAGER", firstName: "Demo", lastName: "Coordinator",
+        ...users[i+1], email:"hospital-0"+(i+1)+"-"+users[i+1].id.slice(0,8)+"@example.invalid", accountType: "MANAGER", firstName: "Demo", lastName: "Coordinator",
       } } } });
       const client = await tx.agencyHospital.create({ data: { facilityName, city, isDemo: true, portalHospitalId: portal.id } });
       if (i < 2) await tx.agencyRequest.create({ data: {
@@ -63,29 +65,49 @@ export async function issueAccess(_state: Result, form: FormData): Promise<Resul
         { hospitalId: demoId, accountType: "WORKER" },
         { hospital: { agencyClient: { isDemo: true } }, accountType: "MANAGER" },
       ] },
-      select: { id: true, badgeNumber: true, firstName: true, lastName: true, hospital: { select: { name: true } }, passwordHash: true, accountType: true },
+      select: { id: true, email:true, badgeNumber: true, firstName: true, lastName: true, hospital: { select: { name: true } }, passwordHash: true, accountType: true },
       orderBy: { badgeNumber: "desc" },
     });
     const logins = await Promise.all(accounts.map(async a => {
       const password = examplePassword(a.id);
       return { name: a.accountType === "WORKER" ? "Staff · " + a.firstName + " " + a.lastName : "Hospitals · " + a.hospital.name.replace("Demo · ",""),
-        badge: a.badgeNumber, password: await verifyPassword(password,a.passwordHash) ? password : "Password changed" };
+        identifier: a.accountType==="WORKER"?a.badgeNumber:a.email??"Email required", password: await verifyPassword(password,a.passwordHash) ? password : "Password changed" };
     }));
     revalidatePath("/admin","layout");
     return { message: "Use a private window to keep your owner dashboard open.", logins };
   }
 
-  const password = randomBytes(18).toString("base64url"), passwordHash = await hashPassword(password);
-  const badgeNumber = "SW-H-" + randomBytes(5).toString("hex").toUpperCase();
-  let name: string;
-  if (kind === "hospital") {
-    const client = await prisma.agencyHospital.findFirst({ where: { id: value(form,"client"), archivedAt: null, isDemo: false, portalHospitalId: null, status: { not: "INACTIVE" } } });
-    if (!client) return { message: "Check the hospital status and existing account." };
-    name = client.facilityName;
+  const email=value(form,"email").toLowerCase();
+  if(!["hospital","link"].includes(kind)||email.length>254||!z.email().safeParse(email).success)
+    return {message:"Enter a valid hospital login email."};
+  const client=await prisma.agencyHospital.findFirst({
+    where:{id:value(form,"client"),archivedAt:null,isDemo:false,status:{not:"INACTIVE"}}
+  });
+  const conflict={message:"This email is already in use. Choose a unique hospital email."};
+  if(!client)return {message:"Check the hospital status."};
+  if(email===ownerEmail()||await prisma.user.findFirst({where:{email:{equals:email,mode:"insensitive"}},select:{id:true}})
+    ||await prisma.staffEnrollment.findUnique({where:{email},select:{id:true}}))return conflict;
+  try{
+    if(kind==="link"&&client.portalHospitalId){
+      const linked=await prisma.user.updateMany({
+        where:{id:value(form,"account"),hospitalId:client.portalHospitalId,email:null,isActive:true,accountType:"MANAGER",
+          hospital:{agencyClient:{is:{id:client.id,isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}}}},
+        data:{email}
+      });
+      revalidatePath("/admin/hospitals");
+      return {message:linked.count?"Login email saved. The existing password still works.":"Refresh the hospital account."};
+    }
+    if(kind!=="hospital"||client.portalHospitalId)return {message:"Check the existing portal account."};
+    const password=randomBytes(18).toString("base64url"),passwordHash=await hashPassword(password);
+    const name=client.facilityName;
     await prisma.agencyHospital.update({
-      where: { id: client.id, AND: [{ portalHospitalId: null }], archivedAt: null, isDemo: false, status: { not: "INACTIVE" } },
-      data: { portalHospital: { create: { name, users: { create: { firstName: "Staffing", lastName: "Coordinator", accountType: "MANAGER", badgeNumber, passwordHash } } } } },
+      where:{id:client.id,AND:[{portalHospitalId:null}],archivedAt:null,isDemo:false,status:{not:"INACTIVE"}},
+      data:{portalHospital:{create:{name,users:{create:{firstName:"Staffing",lastName:"Coordinator",accountType:"MANAGER",
+        email,badgeNumber:"SW-H-"+randomBytes(5).toString("hex").toUpperCase(),passwordHash}}}}}
     });
-  } else return { message: "Select a valid portal." };
-  return { message: "Save this password now. It appears only once. Ask the recipient to change it at sign-in. Reload to see the new record.", logins: [{ badge: badgeNumber, name, password }] };
+    return {message:"Save this password now. It appears only once. Ask the recipient to change it at sign-in.",logins:[{identifier:email,name,password}]};
+  }catch(error){
+    if(error instanceof Error && "code" in error && error.code==="P2002")return conflict;
+    return {message:"Couldn’t confirm access. Refresh the hospital record before retrying."};
+  }
 }
