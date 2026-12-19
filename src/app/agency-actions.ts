@@ -1,7 +1,9 @@
 "use server";
 
 import { respondForUser, decideOfferForUser } from "@/lib/data/agency-responses";
-import { queueEmployeeOffer, processEmployeePushes } from "@/lib/employee-push";
+import { changeRequest } from "@/lib/data/manage-request";
+import { alertOwner } from "@/lib/mobile-owner";
+import { processEmployeePushes } from "@/lib/employee-push";
 import { after } from "next/server";
 import { dispatchShiftNotices } from "@/lib/staff-mail";
 import { choices } from "@/lib/credential-tracker";
@@ -9,7 +11,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAgencyAdmin } from "@/lib/dal";
-import { clientUser, fit, interval, nurseTypes, rosterSelect, services, staffUser, team, value } from "@/lib/agency";
+import { clientUser, interval, nurseTypes, services, staffUser, team, value } from "@/lib/agency";
 import type { Prisma } from "@/generated/prisma/client";
 
 function finish(path: string, message: string): never {
@@ -63,8 +65,10 @@ export async function submitRequest(form: FormData) {
           data: {...data, reviewedAt: null},
         });
         if (!changed.count) return "This request has changed or received a response. Refresh to see its status.";
+        await alertOwner(tx,"Hospital request updated",client.facilityName+" · "+unit,edit);
       } else {
-        await tx.agencyRequest.create({data:{...data,agencyListing:false}});
+        const r=await tx.agencyRequest.create({data:{...data,agencyListing:false}});
+        await alertOwner(tx,"New hospital request",client.facilityName+" · "+unit,r.id);
       }
       return null;
     }, { isolationLevel: "Serializable" });
@@ -80,6 +84,7 @@ export async function cancelRequest(form: FormData) {
       where: { id: value(form,"id"), agencyListing:false, clientId: client.id, closedAt: null, startsAt: { gt: new Date() }, responses: { none: { matchedAt: { not: null } } } },
       data: { closedAt: new Date() },
     });
+    if(result.count)await alertOwner(tx,"Request cancelled",client.facilityName);
     return result.count ? "Request cancelled." : "Contact Stat Workforce to change a matched or past request.";
   });
 }
@@ -107,6 +112,7 @@ export async function availability(form: FormData) {
         const updated = await tx.agencyAvailability.updateMany({ where: { id: edit, workerId: user.id }, data: slot });
         if (!updated.count) return "Availability changed. Refresh and try again.";
       } else await tx.agencyAvailability.create({ data: { ...slot, workerId: user.id } });
+      await alertOwner(tx,"Availability updated",user.firstName+" "+user.lastName);
       return null;
     }, { isolationLevel: "Serializable" });
     if (error) return { error };
@@ -138,46 +144,12 @@ export async function decideOffer(form:FormData){
 
 export async function manageRequest(form: FormData) {
   await requireAgencyAdmin();
-  const requestId = value(form,"id"), workerId = value(form,"worker"), action = value(form,"action");
+  const requestId = value(form,"id");
   const demo = false;
   const client=value(form,"client");
   const destination="/admin?"+new URLSearchParams({edit:requestId,...(client?{client}:{}),...(demo?{mode:"demo"}:{})});
   await save(destination, async tx => {
-    const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, client: { isDemo: demo, archivedAt: null }, closedAt: null, startsAt: { gt: new Date() } },
-      include: { responses: true },
-    });
-    if (!request) return "That request is no longer open.";
-    const reviewedAt = new Date();
-    if (action === "review") {
-      await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
-      return "Request reviewed.";
-    }
-    const key = { requestId, workerId };
-    const response = request.responses.find(r => r.workerId === workerId);
-    if(action==="retry" && !demo && response?.matchedAt){
-      const retry=await tx.shiftNotice.updateMany({where:{...key,sentAt:null,nextAttemptAt:null},
-        data:{attempts:0,nextAttemptAt:new Date()}});
-      return retry.count?"Email retry queued.":"No failed emails to retry.";
-    }
-    if (action === "release" && response?.matchedAt) {
-      if(value(form,"offer")!==response.matchedAt.toISOString() || value(form,"accepted")!==(response.acceptedAt?.toISOString()??""))
-        return "The offer changed. Review the latest status before removing it.";
-      await tx.shiftNotice.deleteMany({where:key});
-      if (response.interestedAt) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
-      else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });
-      return "Match removed. You can select another nurse.";
-    }
-    if (action !== "match" || response?.matchedAt || request.responses.filter(r => r.matchedAt).length >= request.quantity) return "Check remaining openings.";
-    const worker = await tx.user.findFirst({ where: { id: workerId, ...team(demo) }, select: rosterSelect(reviewedAt) });
-    if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (request.agencyListing && !!response?.interestedAt))) return "Check availability, role, specialty and other matches.";
-    if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
-    await tx.shiftNotice.deleteMany({where:key});
-    await tx.agencyResponse.upsert({ where:{requestId_workerId:key}, create:{...key,matchedAt:reviewedAt},
-      update:{matchedAt:reviewedAt,acceptedAt:null,declinedAt:null} });
-    if(!demo){await tx.shiftNotice.create({data:{...key,kind:"offer"}});await queueEmployeeOffer(tx,workerId,request,reviewedAt);}
-    await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
-    return "Match saved. Offer queued for email. Awaiting the nurse’s response.";
+    return changeRequest(tx,form);
   },!demo);
 }
 

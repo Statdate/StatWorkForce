@@ -1,3 +1,4 @@
+import { StaffingRefresh } from "@/app/staffing-refresh";
 import { RefreshBoard } from "@/components/refresh-board";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
@@ -23,6 +24,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   const active = (r:typeof requests[number])=>!r.closedAt && r.startsAt>now;
   const ordered=[...requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt), ...requests.filter(r=>!active(r))];
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
+    <StaffingRefresh/>
     <Intro title={client.facilityName} subtitle="Your requests go directly to Stat Workforce for private matching." notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
       <section className={card}>

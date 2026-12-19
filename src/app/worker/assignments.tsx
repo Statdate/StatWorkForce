@@ -1,3 +1,4 @@
+import { StaffingRefresh } from "@/app/staffing-refresh";
 import { checkSelect } from "@/lib/check-catalog";
 import { daysLeft, checklist } from "@/lib/credential-tracker";
 import { AssignmentBoard, type Listing } from "./assignment-board";
@@ -55,6 +56,7 @@ export async function Assignments({ query }: { query: Query }) {
     };
   });
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
+    <StaffingRefresh/>
     <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} />
     <div className="mb-3 -mt-3 lg:hidden">
       <a href="#email-alerts" className={subtle}>Manage email alerts</a>

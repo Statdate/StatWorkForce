@@ -1,5 +1,6 @@
 "use server";
 import { requireAgencyAdmin } from "@/lib/dal";
+import { alertOwner } from "@/lib/mobile-owner";
 import { interval,nurseTypes,services,value } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { queueJobAlerts } from "@/lib/job-alerts";
@@ -22,6 +23,7 @@ export async function publishOpening(form:FormData){
     const duplicate=await tx.agencyRequest.findFirst({where:{...data,closedAt:null},select:{id:true}});
     if(duplicate)return "An identical opening already exists.";
     const job=await tx.agencyRequest.create({data});
+    await alertOwner(tx,travel?"Travel contract posted":"Registry shift posted",specialty+" · "+unit,job.id);
     await queueJobAlerts(tx,job);await queueEmployeeOpening(tx,job);
     return "Opening published. Matching employees will receive their selected alerts.";
   },{isolationLevel:"Serializable"});

@@ -33,6 +33,7 @@ export async function decrypt(session: string | undefined = "") {
     const { payload } = await jwtVerify(session, encodedKey, {
       algorithms: ["HS256"],
     });
+    if (payload.aud) return null;
     return payload as SessionPayload;
   } catch {
     return null;
@@ -80,4 +81,16 @@ export async function getBearerToken() {
 export async function deleteSession() {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE);
+}
+
+const ownerAudience="stat-workforce-admin-app";
+export function ownerToken(id:string,changed:Date|null){
+  return new SignJWT({changed:changed?.toISOString()}).setSubject(id).setAudience(ownerAudience)
+    .setProtectedHeader({alg:"HS256"}).setIssuedAt().setExpirationTime("12h").sign(encodedKey);
+}
+export async function ownerClaims(){
+  const token=await getBearerToken();
+  if(!token)return null;
+  try{return (await jwtVerify(token,encodedKey,{algorithms:["HS256"],audience:ownerAudience})).payload;}
+  catch{return null;}
 }

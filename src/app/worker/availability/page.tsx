@@ -1,3 +1,4 @@
+import { StaffingRefresh } from "@/app/staffing-refresh";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { staffUser } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
@@ -14,6 +15,7 @@ export default async function AvailabilityPage(){
     orderBy:{startsAt:"asc"},select:{id:true,startsAt:true,endsAt:true},
   });
   return <DashboardShell userName={user.firstName} roleLabel="Agency staff" nav={<StaffNav active="availability" />}>
+    <StaffingRefresh/>
     <Intro title="My availability" subtitle="Share your hours so Stat Workforce can match you to shifts." />
     <AvailabilityPlanner saved={saved} now={now}/>
   </DashboardShell>;

@@ -1,0 +1,50 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { team,fit,rosterSelect,value } from "@/lib/agency";
+import { queueEmployeeOffer } from "@/lib/employee-push";
+import type { Prisma,AgencyRequest,AgencyResponse } from "@/generated/prisma/client";
+
+export function requestVersion(r:AgencyRequest & {responses:AgencyResponse[]}){
+  const answers=r.responses.map(a=>[a.workerId,a.interestedAt,a.matchedAt,a.acceptedAt,a.declinedAt]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+  return createHash("sha256").update(JSON.stringify([r.id,r.clientId,r.unit,r.specialty,r.nurseType,r.startsAt,r.endsAt,r.quantity,r.weeks,r.weeklyHours,r.notes,r.reviewedAt,r.agencyListing,answers])).digest("hex");
+}
+export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
+    const requestId=value(form,"id"),workerId=value(form,"worker"),action=value(form,"action"),demo=false;
+    const request = await tx.agencyRequest.findFirst({
+      where: { id: requestId, client: { isDemo: demo, archivedAt: null,status:{not:"INACTIVE"} }, closedAt: null, startsAt: { gt: new Date() } },
+      include: { responses: true },
+    });
+    if (!request) return "That request is no longer open.";
+    if(requestVersion(request)!==value(form,"version"))return "Request changed. Review the updated shift before continuing.";
+    const reviewedAt = new Date();
+    if (action === "review") {
+      await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
+      return "Request reviewed.";
+    }
+    const key = { requestId, workerId };
+    const response = request.responses.find(r => r.workerId === workerId);
+    if(action==="retry" && !demo && response?.matchedAt){
+      const retry=await tx.shiftNotice.updateMany({where:{...key,sentAt:null,nextAttemptAt:null},
+        data:{attempts:0,nextAttemptAt:new Date()}});
+      return retry.count?"Email retry queued.":"No failed emails to retry.";
+    }
+    if (action === "release" && response?.matchedAt) {
+      if(value(form,"offer")!==response.matchedAt.toISOString() || value(form,"accepted")!==(response.acceptedAt?.toISOString()??""))
+        return "The offer changed. Review the latest status before removing it.";
+      if(response.acceptedAt&&value(form,"coordinated")!=="yes")return "Coordinate cancellation first.";
+      await tx.shiftNotice.deleteMany({where:key});
+      if (response.interestedAt) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
+      else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });
+      return "Match removed. You can select another nurse.";
+    }
+    if (action !== "match" || response?.matchedAt || request.responses.filter(r => r.matchedAt).length >= request.quantity) return "Check remaining openings.";
+    const worker = await tx.user.findFirst({ where: { id: workerId, ...team(demo) }, select: rosterSelect(reviewedAt) });
+    if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (request.agencyListing && !!response?.interestedAt))) return "Check availability, role, specialty and other matches.";
+    if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
+    await tx.shiftNotice.deleteMany({where:key});
+    await tx.agencyResponse.upsert({ where:{requestId_workerId:key}, create:{...key,matchedAt:reviewedAt},
+      update:{matchedAt:reviewedAt,acceptedAt:null,declinedAt:null} });
+    if(!demo){await tx.shiftNotice.create({data:{...key,kind:"offer"}});await queueEmployeeOffer(tx,workerId,request,reviewedAt);}
+    await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
+    return "Match saved. Offer queued for email. Awaiting the nurse’s response.";
+}
