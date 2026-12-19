@@ -1,3 +1,4 @@
+import { betaRequest } from "@/lib/private-beta";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getEmployee } from "@/lib/data/employee";
@@ -7,7 +8,9 @@ import { prisma } from "@/lib/prisma";
 import { corsJson,corsOptionsResponse } from "@/lib/cors";
 
 const json=(data:unknown,status=200)=>corsJson(data,{status,headers:{"Cache-Control":"no-store"}});
-export async function GET(){
+export async function GET(request:Request){
+  const beta=await betaRequest(request,"availability");
+  if(beta)return beta;
   const u=await getEmployee();
   if(!u)return json({error:"Sign in again."},401);
   const now=new Date();
@@ -16,6 +19,8 @@ export async function GET(){
 }
 const remove=z.object({id:z.string(),startsAt:z.iso.datetime(),endsAt:z.iso.datetime()});
 export async function POST(req:Request){
+  const beta=await betaRequest(req,"availability");
+  if(beta)return beta;
   const u=await getEmployee();
   if(!u)return json({error:"Sign in again."},401);
   const input=await req.json().catch(()=>null);
