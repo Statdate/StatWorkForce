@@ -4,7 +4,7 @@
     "preview":{"distribution":"internal","env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com","EXPO_PUBLIC_USE_RN_FETCH":"1"}},
     "production":{
       "autoIncrement":true,
-      "ios":{"image":"sdk-57"},
+      "ios":{"image":"macos-tahoe-26.6-xcode-27.1"},
       "android":{"image":"sdk-57"},
       "env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com","EXPO_PUBLIC_USE_RN_FETCH":"1"}
     }

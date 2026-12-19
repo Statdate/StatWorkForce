@@ -1102,6 +1102,36 @@ test("employee mobile API: private requests, profile, competencies and simulated
   const post=async(body)=>fetch(api,{method:"POST",headers,body:JSON.stringify(body)});
   assert.equal((await fetch(api)).status,401);
   const original=await get();
+  const prefix="Credential fixture "+randomUUID();
+  const upload=async(op,name,number,content,record)=>{
+    const form=new FormData();
+    for(const [key,value] of Object.entries({op,type:"OTHER",customName:name,issuingBody:"Fixture",credentialNumber:number,
+      expirationDate:number==="1"?"2030-05-18":"2031-06-24",id:record?.id??"",version:record?.updatedAt??""}))form.set(key,value);
+    if(content)form.set("file",new Blob(["%PDF-1.4\\n"+prefix+content],{type:"application/pdf"}),number+".pdf");
+    const res=await fetch(api,{method:"POST",headers:{Authorization:headers.Authorization},body:form});
+    return res.status;
+  };
+  const find=async name=>(await get()).credentials.find(c=>c.customName===name);
+  try{
+    const result=await Promise.all([upload("create",prefix,"1","a"),upload("create",prefix,"2","b")]);
+    assert.deepEqual(result.sort(),[200,400]);
+    const first=await find(prefix);
+    assert.equal(await upload("create",prefix.toLowerCase(),"3","c"),400);
+    assert.equal(await upload("edit",prefix,"4","renewed",first),200);
+    const renewed=await find(prefix);
+    assert.equal(renewed.id,first.id);
+    assert.equal(renewed.expirationDate.slice(0,10),"2031-06-24");
+    assert.equal(await upload("create",prefix+" second","5","renewed"),400);
+    assert.equal(await upload("create",prefix+" second","6","other"),200);
+    const other=await find(prefix+" second");
+    assert.equal(await upload("edit",prefix,"7","bad",other),400);
+    assert.equal(await upload("delete",prefix,"4",null,renewed),200);
+    const deleted=await db.credential.findUniqueOrThrow({where:{id:first.id}});
+    assert.equal(await upload("create",prefix,"8","new"),200);
+    assert.equal(await upload("restore",prefix,"4",null,{id:first.id,updatedAt:deleted.updatedAt.toISOString()}),400);
+  }finally{
+    await db.credential.deleteMany({where:{userId:staff.id,customName:{startsWith:prefix,mode:"insensitive"}}});
+  }
   assert.equal(original.profile.email,staffAccess[0]);assert.ok(original.skills.items.length);
   assert.equal((await post({action:"profile",firstName:staff.firstName,lastName:staff.lastName,phone:"555-0100",pushRegistry:true,pushTravel:false})).status,200);
   const facility=await db.agencyHospital.create({data:{facilityName:"Employee mobile integration fixture "+randomUUID(),status:"APPROVED",isDemo:false}});
