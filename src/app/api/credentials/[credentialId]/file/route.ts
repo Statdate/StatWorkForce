@@ -1,3 +1,4 @@
+import { staffId } from "@/lib/agency-scope";
 import { getApiUser } from "@/lib/dal";
 import { getCredentialFileForViewer, saveCredentialFileForUser } from "@/lib/data/worker";
 import { corsJson, corsOptionsResponse, CORS_HEADERS } from "@/lib/cors";
@@ -46,6 +47,7 @@ export async function POST(
 
   const { credentialId } = await params;
 
+  if(user.hospitalId===staffId)return corsJson({error:"Use the employee credential uploader."},{status:403});
   let file: FormDataEntryValue | null;
   try {
     file = (await request.formData()).get("file");

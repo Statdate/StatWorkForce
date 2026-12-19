@@ -339,6 +339,21 @@ test("private registry request, admin review, provisional match, release and can
     return {Authorization:"Bearer "+(await login.json()).token,"Content-Type":"application/json"};
   };
   const ownerHeaders=await headersFor(email,password),staffHeaders=await headersFor(...staffAccess);
+  const staffState=async()=>await (await fetch(endpoint,{headers:staffHeaders})).json();
+  const worker=(await staffState()).profile.id;
+  const check=async(headers,extra={})=>fetch(endpoint+"/admin",{method:"POST",headers,body:JSON.stringify({action:"check",key:"MMR_TITER",worker,...extra})});
+  assert.equal((await check(staffHeaders)).status,401);
+  assert.equal((await check(ownerHeaders)).status,200);
+  const pending=await (await fetch(endpoint+"/admin",{headers:ownerHeaders})).json();
+  const item=pending.workers.find(w=>w.id===worker).checks.find(c=>c.key==="MMR_TITER");
+  assert.ok(!item.completed);
+  const completion={id:item.id,version:item.version,date:pending.today};
+  assert.equal((await check(staffHeaders,completion)).status,401);
+  assert.equal((await check(ownerHeaders,completion)).status,200);
+  assert.ok((await staffState()).checklist.some(c=>c.agency&&c.completed&&c.name.includes("MMR titer")));
+  const {require:fixture}=createRequire(import.meta.url)("tsx/cjs/api");
+  const database=fixture("../src/lib/prisma.ts",import.meta.url).prisma;
+  await database.agencyCheck.delete({where:{id:item.id}});
   const board=async()=>await (await fetch(endpoint+"/admin",{headers:ownerHeaders})).json();
   assert.equal((await fetch(endpoint+"/admin",{headers:staffHeaders})).status,401);
   assert.equal((await fetch(endpoint+"/admin",{headers:staffHeaders,method:"POST",body:"{}"})).status,401);
@@ -1168,7 +1183,7 @@ test("employee mobile API: private requests, profile, competencies and simulated
     const form=new FormData();
     for(const [key,value] of Object.entries({op,type:"OTHER",customName:name,issuingBody:"Fixture",credentialNumber:number,
       expirationDate:number==="1"?"2030-05-18":"2031-06-24",id:record?.id??"",version:record?.updatedAt??""}))form.set(key,value);
-    if(content)form.set("file",new Blob(["%PDF-1.4\\n"+prefix+content],{type:"application/pdf"}),number+".pdf");
+    if(content)form.set("file",new Blob(["%PDF-1.4\\n"+prefix+content+"\n%%EOF"],{type:"application/pdf"}),number+".pdf");
     const res=await fetch(api,{method:"POST",headers:{Authorization:headers.Authorization},body:form});
     return res.status;
   };
@@ -1177,6 +1192,12 @@ test("employee mobile API: private requests, profile, competencies and simulated
     const result=await Promise.all([upload("create",prefix,"1","a"),upload("create",prefix,"2","b")]);
     assert.deepEqual(result.sort(),[200,400]);
     const first=await find(prefix);
+    const preview=await fetch(url+"/api/credentials/"+first.id+"/file",{headers});
+    assert.equal(preview.status,200);assert.match(await preview.text(),/%PDF-/);
+    assert.equal((await fetch(url+"/api/credentials/"+first.id+"/file")).status,401);
+    const raw=new FormData();
+    raw.set("file",new Blob(["not a PDF"],{type:"image/png"}),"photo.png");
+    assert.equal((await fetch(api,{method:"POST",headers:{Authorization:headers.Authorization},body:raw})).status,400);
     assert.equal(await upload("create",prefix.toLowerCase(),"3","c"),400);
     assert.equal(await upload("edit",prefix,"4","renewed",first),200);
     const renewed=await find(prefix);
@@ -1194,7 +1215,9 @@ test("employee mobile API: private requests, profile, competencies and simulated
     await db.credential.deleteMany({where:{userId:staff.id,customName:{startsWith:prefix,mode:"insensitive"}}});
   }
   assert.equal(original.profile.email,staffAccess[0]);assert.ok(original.skills.items.length);
-  assert.equal((await post({action:"profile",firstName:staff.firstName,lastName:staff.lastName,phone:"555-0100",pushRegistry:true,pushTravel:false})).status,200);
+  assert.equal((await post({action:"profile",firstName:"Forbidden",lastName:"Change",phone:"555-0100",pushRegistry:true,pushTravel:false})).status,200);
+  const locked=(await get()).profile;
+  assert.equal(locked.firstName,staff.firstName);assert.equal(locked.lastName,staff.lastName);assert.equal(locked.phone,"555-0100");
   const facility=await db.agencyHospital.create({data:{facilityName:"Employee mobile integration fixture "+randomUUID(),status:"APPROVED",isDemo:false}});
   const base={clientId:facility.id,unit:"Mobile fixture",specialty:staff.specialties[0],nurseType:staff.nurseType,quantity:1,startsAt:new Date(Date.now()+90*86400000),endsAt:new Date(Date.now()+90*86400000+36000000)};
   const privateJob=await db.agencyRequest.create({data:base});
@@ -1234,4 +1257,36 @@ test("employee mobile API: private requests, profile, competencies and simulated
     await db.user.update({where:{id:staff.id},data:{phone:staff.phone,pushRegistry:staff.pushRegistry,pushTravel:staff.pushTravel,expoPushToken:null}});
     await db.$disconnect();
   }
+});
+
+test("accepted shift clock is scoped, sequential, server-timed and append only",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const api=url+"/api/employee";
+  const login=await fetch(api+"/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:staffAccess[0],password:staffAccess[1]})});
+  const {user,token}=await login.json();
+  const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
+  const facility=await db.agencyHospital.create({data:{facilityName:"Timecard fixture",status:"APPROVED"}});
+  const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Clock fixture",specialty:"PACU",nurseType:"RN",quantity:1,startsAt:new Date(Date.now()-3600000),endsAt:new Date(Date.now()+3600000)}});
+  const key={requestId:job.id,workerId:user.id};
+  const punch=async(kind,sequence,other={})=>(await fetch(api+"/clock",{headers,method:"POST",body:JSON.stringify({requestId:job.id,kind,sequence,...other})})).status;
+  assert.equal(await punch("IN",1),409);
+  await db.agencyResponse.create({data:{...key,matchedAt:new Date()}});
+  assert.equal(await punch("IN",1),409);
+  await db.agencyResponse.update({where:{requestId_workerId:key},data:{acceptedAt:new Date()}});
+  assert.equal(await punch("IN",1,{recordedAt:"2000-01-01"}),409);
+  assert.deepEqual((await Promise.all([punch("IN",1),punch("IN",1)])).sort(),[200,409]);
+  assert.equal(await punch("MEAL_END",2),409);
+  assert.equal(await punch("MEAL_START",2),200);
+  assert.equal(await punch("OUT",3),409);
+  assert.equal(await punch("MEAL_END",3),200);
+  assert.equal(await punch("OUT",4),200);
+  assert.equal(await punch("IN",5),409);
+  const events=await db.agencyPunch.findMany({where:key,orderBy:{sequence:"asc"}});
+  assert.equal(events.length,4);assert.ok(events.every(e=>Math.abs(Date.now()-e.recordedAt)<120000));
+  await assert.rejects(db.agencyPunch.update({where:{id:events[0].id},data:{kind:"OUT"}}));
+  await assert.rejects(db.agencyPunch.delete({where:{id:events[0].id}}));
+  const data=await (await fetch(api,{headers})).json();
+  assert.equal(data.cards.find(c=>c.requestId===job.id).state,"Completed");
+  await db.$disconnect();
 });

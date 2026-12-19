@@ -1,3 +1,5 @@
+import {Timecards} from "@/components/timecards";
+import {ReviewChecks} from "@/components/review-checks";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Linking,Platform,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -65,7 +67,7 @@ export default function Admin(){
       <View style={{flexDirection:"row",gap:4}}>{["Requests","Workers","Alerts"].map(t=><View key={t} style={{flex:1}}><Btn title={t} secondary={tab!==t} onPress={()=>{show(t);select("");tell("");search("");void load();}}/></View>)}</View>
       {error||message?<Message text={error||message}/>:null}
     </View>
-    <Screen key={tab+selected} refresh={load}>
+    <Screen key={tab+(tab==="Requests"?selected:"")} refresh={load}>
       {!board?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
       {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Upcoming requests ({board.requests.length})</Txt>
         {!board.requests.length?<Txt muted>No upcoming requests.</Txt>:null}
@@ -93,14 +95,17 @@ export default function Admin(){
         </Card>}
       </>:null}
       {board&&tab==="Workers"?<>
+        <Btn title="View shift timecards" secondary onPress={()=>show("Timecards")}/>
         <Field label="Find workers" placeholder="Name, specialty or phone" value={query} onChangeText={search}/>
         <Txt muted>{workers.length} active workers</Txt>
         {workers.map(w=><Card key={w.id}>
           <Txt bold size={19}>{w.name} · {w.role}</Txt><Txt muted>{w.specialties.join(" · ")}</Txt><Call worker={w}/>
           {w.hours.length?<Btn secondary title={selected===w.id?"Hide hours":"Availability ("+w.hours.length+")"} onPress={()=>select(selected===w.id?"":w.id)}/>:<Txt muted>No upcoming hours</Txt>}
+          <ReviewChecks worker={w} board={board} load={load}/>
           {selected===w.id?w.hours.map(h=><Txt key={h}>{h}</Txt>):null}
         </Card>)}
       </>:null}
+      {board&&tab==="Timecards"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards}/></>:null}
       {board&&tab==="Alerts"?<>
         <Txt bold size={22}>Staffing activity</Txt>
         {board.push?<Btn title="Enable device alerts" onPress={async()=>tell(await registerForPushNotificationsAsync(true)?"Device registered.":"Check notification permissions.")}/>:<Txt muted>Device alerts are off. Updates appear here.</Txt>}

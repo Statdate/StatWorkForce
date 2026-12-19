@@ -1,5 +1,8 @@
 import { ExpirationCalendar,expirationLabel } from '@/components/expiration-calendar';
-import { useState,type ReactNode } from 'react';
+import {DocumentPreview} from "@/components/document-preview";
+import {photoPDF,discardConverted} from "@/lib/credential-photo";
+import {useLocalSearchParams} from "expo-router";
+import { useEffect,useState,type ReactNode } from 'react';
 import { Pressable,View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Screen,Heading,Card,Txt,Btn,Field,Tag,Loading,useEmployee,Empty,Message,palette,s } from '@/components/employee-ui';
@@ -18,6 +21,8 @@ function Disclosure({label,expanded,toggle,children}:{label:string;expanded:bool
 export default function Credentials(){
   const [opened,setOpened]=useState<string|null>(null);
   const [checklist,setChecklist]=useState(false);
+  const {document,alert}=useLocalSearchParams<{document?:string;alert?:string}>();
+  useEffect(()=>{if(document){setChecklist(true);setOpened(document);}},[document,alert]);
   const {data,error,busy,load}=useEmployee();const [editing,E]=useState<EmployeeCredential|'new'|null>(null),[message,M]=useState('');
   if(!data)return <Loading error={error} load={load}/>;
   const actionCount=data.checklist.filter(c=>c.tone!=='green').length;
@@ -44,6 +49,7 @@ export default function Credentials(){
             {c.issuingBody?<Txt>{c.issuingBody}</Txt>:null}
             {c.credentialNumber?<Txt>Number {c.credentialNumber}</Txt>:null}
             <Txt muted>{c.fileName??'No document attached'}</Txt>
+            {c.fileName?<DocumentPreview id={c.id}/>:null}
             <Btn secondary title="Edit / replace document" onPress={()=>{M('');E(c);}}/>
           </>:null}
         </Card>;
@@ -53,8 +59,11 @@ export default function Credentials(){
           <Txt bold size={17}>Agency checklist</Txt>
           <Txt muted size={13}>{actionCount} of {data.checklist.length} need attention</Txt>
         </Disclosure>
+        {checklist?<Txt muted size={13}>Only the agency can verify health and background checks. Your assigned items appear here. Do not upload lab results.</Txt>:null}
+        {checklist&&!data.checklist.some(c=>c.category===1)?<Txt muted>Occupational health · Awaiting agency requirements</Txt>:null}
+        {checklist&&!data.checklist.some(c=>c.category===2)?<Txt muted>Background screening · Awaiting agency requirements</Txt>:null}
         {checklist?data.checklist.map((c,i)=><View key={c.name+i} style={{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6}}>
-          <View style={{flex:1}}><Txt bold size={14}>{c.name}</Txt></View>
+          <View style={{flex:1}}><Txt bold size={14}>{c.agency&&c.completed?"✓ ":""}{c.name}</Txt>{c.agency?<Txt muted size={12}>{c.completed?"Agency verified "+expirationLabel(c.completed):"Agency review needed"}{c.expires?" · Renew by "+expirationLabel(c.expires):""}</Txt>:null}</View>
           <Tag text={c.label} tone={c.tone==='green'?'good':c.tone==='red'?'bad':'warn'}/>
         </View>):null}
       </Card>
@@ -71,7 +80,14 @@ function CredentialForm({record,records,editExisting,close}:{records:EmployeeCre
     return types.find(t=>t.value!=='OTHER'&&[t.value,t.value.replaceAll('_',' '),normalized(t.label)].includes(label))?.value??'OTHER:'+label;
   };
   const existing=records.find(c=>c.id!==record?.id&&key(c.type,c.customName??'')===key(type,name));
-  async function pick(){try{const result=await DocumentPicker.getDocumentAsync({type:['application/pdf','image/jpeg','image/png','image/webp','image/heic','image/heif'],copyToCacheDirectory:true});if(!result.canceled){const a=result.assets[0];if(a.size&&a.size>10*1024*1024){E('Choose a file up to 10 MB.');return;}F(a);E('');}}catch{E('Could not select document.');}}
+  useEffect(()=>()=>{if(file)discardConverted(file.uri);},[file]);
+  async function image(){
+    B(true);E("");
+    try{const a=await photoPDF();if(a)F(a);}
+    catch{E("Could not convert this image. Choose a smaller photo or a PDF.");}
+    finally{B(false);}
+  }
+  async function pick(){try{const result=await DocumentPicker.getDocumentAsync({type:'application/pdf',copyToCacheDirectory:true});if(!result.canceled){const a=result.assets[0];if(a.size&&a.size>10*1024*1024){E('Choose a file up to 10 MB.');return;}F(a);E('');}}catch{E('Could not select document.');}}
   async function save(op='save'){
     if(busy||(!type&&op!=='delete')||(existing&&op!=='delete'))return;
     B(true);E('');try{const form=new FormData();form.set('op',op==='delete'?'delete':record?'edit':'create');if(record){form.set('id',record.id);form.set('version',record.updatedAt);}form.set('type',type);form.set('customName',name);form.set('issuingBody',issuer);form.set('credentialNumber',number);form.set('expirationDate',expires);
@@ -107,7 +123,10 @@ function CredentialForm({record,records,editExisting,close}:{records:EmployeeCre
       <Field label="Issuing organization" value={issuer} onChangeText={I}/>
       <Field label="Credential number" value={number} onChangeText={C}/>
     </>:null}
-    <Btn secondary title={file?'Change selected document':record?.fileName?'Replace document':'Select PDF or photo'} onPress={pick}/><Txt muted>{file?.name??record?.fileName??'No file selected'}</Txt>
+    <Txt bold>{record?.fileName?"Replace document":"Upload document"}</Txt>
+    <Txt muted size={13}>PDF only, up to 10 MB. Photos are converted on your device.</Txt>
+    <Btn secondary disabled={busy} title="Choose PDF file" onPress={pick}/>
+    <Btn secondary disabled={busy} title="Choose photo and convert to PDF" onPress={image}/><Txt muted>{file?.name??record?.fileName??'No file selected'}</Txt>
     {error?<Message text={error}/>:null}<Btn title={busy?'Saving…':'Save credential'} disabled={busy||!type||!!existing||!/^\d{4}-\d{2}-\d{2}$/.test(expires)||(!record&&!file)||(type==='OTHER'&&!name.trim())} onPress={()=>save()}/>
     {record?<Btn secondary disabled={busy} title={confirm?'Confirm removal':'Remove credential'} onPress={()=>confirm?save('delete'):D(true)}/>:null}<Btn secondary disabled={busy} title="Cancel" onPress={()=>close()}/>
   </Card>;

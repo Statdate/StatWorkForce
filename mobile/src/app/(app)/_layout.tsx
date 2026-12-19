@@ -10,9 +10,14 @@ export default function EmployeeTabs(){
   const wide=width>=740&&width>height;
   useEffect(()=>{
     if(Platform.OS==="web")return;
-    const open=()=>router.navigate("/(app)");
+    const open=(response:Notifications.NotificationResponse)=>{
+      const id=response.notification.request.content.data?.requestId;
+      if(typeof id==="string")router.navigate({pathname:"/(app)",params:{job:id}});
+      else router.navigate("/(app)/notifications");
+      Notifications.clearLastNotificationResponse();
+    };
     const sub=Notifications.addNotificationResponseReceivedListener(open);
-    if(Notifications.getLastNotificationResponse())open();
+    const last=Notifications.getLastNotificationResponse();if(last)open(last);
     return ()=>sub.remove();
   },[]);
   const opts=(title:string,icon:string)=>({title,tabBarIcon:({color}:{color:ColorValue})=><Text style={{color,fontSize:22,fontWeight:'700'}}>{icon}</Text>});

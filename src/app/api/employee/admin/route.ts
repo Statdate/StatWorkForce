@@ -1,3 +1,7 @@
+import { applyCheck } from "@/lib/data/checks";
+import { catalog,categoryOf,checkName } from "@/lib/check-catalog";
+import { localDate } from "@/lib/agency";
+import { timecards } from "@/lib/data/agency-clock";
 import { z } from "zod";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -24,7 +28,9 @@ export async function GET(){
     }),
     prisma.notification.findMany({where:{userId:u.id,type:"GENERAL"},orderBy:{sentAt:"desc"},take:75,select:{id:true,title:true,body:true,sentAt:true,payload:true}})
   ]);
-  const workers=staff.map(w=>({id:w.id,name:w.firstName+" "+w.lastName,phone:w.phone,role:w.nurseType,specialties:w.specialties,hours:w.availability.map(shift)}));
+  const workers=staff.map(w=>({id:w.id,name:w.firstName+" "+w.lastName,phone:w.phone,role:w.nurseType,specialties:w.specialties,hours:w.availability.map(shift),checks:w.agencyChecks.filter(c=>[1,2].includes(categoryOf(c.key))).map(c=>({
+    id:c.id,name:checkName(c),key:c.key,version:c.updatedAt,completed:c.completedOn,expires:c.expires,facility:!!c.facilityId
+  }))}));
   const requests=rows.map(r=>({
     id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.unit,
     role:r.nurseType,specialty:r.specialty,when:shift(r),weeks:r.weeks,weeklyHours:r.weeklyHours,
@@ -38,13 +44,32 @@ export async function GET(){
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];
     }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.available)-Number(a.available))
   }));
-  return json({workers,requests,alerts,push:process.env.EXPO_PUSH_ENABLED==="true"});
+  return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:process.env.EXPO_PUSH_ENABLED==="true"});
 }
 const command=z.strictObject({id:z.string().min(1).max(100),version:z.string().length(64),action:z.enum(["review","match","release","retry"]),
   worker:z.string().max(100).optional(),confirmed:z.literal("yes").optional(),offer:z.iso.datetime().optional(),accepted:z.iso.datetime().optional(),coordinated:z.literal("yes").optional()});
 export async function POST(req:Request){
-  if(!await mobileOwner())return json({error:"Sign in as agency owner."},401);
-  const parsed=command.safeParse(await req.json().catch(()=>null));
+  const owner=await mobileOwner();
+  if(!owner)return json({error:"Sign in as agency owner."},401);
+  const body=await req.json().catch(()=>null);
+  if(body?.action==="check"){
+    const input=z.strictObject({action:z.literal("check"),worker:z.string().min(1),key:z.string(),id:z.string().optional(),version:z.iso.datetime().optional(),date:z.iso.date().optional(),renew:z.iso.date().optional()}).safeParse(body);
+    if(!input.success||![1,2].includes(categoryOf(input.data.key)))return json({error:"Check item and dates."},400);
+    const {worker,key,id,version,date,renew}=input.data;
+    const form=new FormData();
+    form.set("worker",worker);
+    if(id&&version&&date){
+      if(!await prisma.agencyCheck.findFirst({where:{workerId:worker,id,key,active:true}}))return json({error:"Item changed."},409);
+      form.set("action","complete");form.set("id",id);form.set("version",version);form.set("date",date);form.set("renew",renew??"");
+    }else if(!id&&!version&&!date&&!renew){
+      form.set("action","assign");form.set("category",String(categoryOf(key)));form.append("check",key);
+    }else return json({error:"Check item and dates."},400);
+    const message=await applyCheck(owner,form);
+    if(message!=="Checklist updated.")return json({error:message},409);
+    for(const path of ["/admin","/admin/staff","/admin/staff/"+worker,"/worker","/worker/credentials"])revalidatePath(path);
+    return json({message});
+  }
+  const parsed=command.safeParse(body);
   if(!parsed.success)return json({error:"Check the request details."},400);
   const form=new FormData();
   for(const [key,v] of Object.entries(parsed.data))form.set(key,v);

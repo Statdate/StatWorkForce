@@ -431,7 +431,9 @@ export type EmployeeProfile={id:string;firstName:string;lastName:string;email:st
 export type EmployeeJob={id:string;agencyListing:boolean;specialty:string;nurseType:string;unit:string;startsAt:string;endsAt:string;weeks:number|null;weeklyHours:number|null;remaining:number;client:{facilityName:string;city:string|null;state:string};response:{interestedAt:string|null;matchedAt:string|null;acceptedAt:string|null}|null};
 export type Assessment={id:string;title:string;sections:{title:string;items:string[]}[];ratings:number[];revision:number;version:string;submittedAt:string|null;approvedAt:string|null;closedAt:string|null;expires:string|null};
 export type EmployeeCredential=Credential & {credentialNumber:string|null;reviewStatus:string;updatedAt:string};
-export type EmployeeData={profile:EmployeeProfile;jobs:EmployeeJob[];skills:{levels:string[];declaration:string;items:Assessment[]};credentials:EmployeeCredential[];checklist:{name:string;label:string;tone:string}[];notifications:{id:string;title:string;body:string|null;sentAt:string}[]};
+export type Timecard={requestId:string;workerId:string;name:string;facility:string;unit:string;when:string;state:string;actions:{kind:string;label:string}[];punches:{label:string;time:string}[]};
+export const recordTime=(requestId:string,kind:string,sequence:number)=>request<{ok:true}>("/api/employee/clock",{method:"POST",body:JSON.stringify({requestId,kind,sequence})});
+export type EmployeeData={cards:Timecard[];profile:EmployeeProfile;jobs:EmployeeJob[];skills:{levels:string[];declaration:string;items:Assessment[]};credentials:EmployeeCredential[];checklist:{name:string;label:string;tone:string;agency:boolean;category:number;completed:string|null;expires:string|null}[];notifications:{requestId:string|null;credentialId:string|null;type:string;id:string;title:string;body:string|null;sentAt:string}[]};
 export function getEmployeeData(){return request<EmployeeData>("/api/employee");}
 export function employeeAction<T= {ok?:boolean;message?:string;version?:string}>(body:object){return request<T>("/api/employee",{method:"POST",body:JSON.stringify(body)});}
 export function employeePush(token:string,remove=false){return request<{ok:boolean}>("/api/employee/push",{method:"POST",body:JSON.stringify({token,remove})});}
@@ -453,9 +455,9 @@ export const identity=()=>request<LoginResponse["user"]>("/api/employee/identity
 export type Hours={id:string;date:string;startsAt:string;endsAt:string;label:string};
 export const getHours=()=>request<{today:string;saved:Hours[]}>("/api/employee/availability");
 export const updateHours=(data:{remove:Hours}|{dates:string[];start:string;end:string})=>request<{added?:Hours[];skipped?:{date:string;reason:string}[];removed?:number}>("/api/employee/availability",{method:"POST",body:JSON.stringify(data)});
-export type Worker={id:string;name:string;phone:string|null;role:string;specialties:string[];hours:string[]};
+export type Worker={checks:{id:string;name:string;key:string;version:string;completed:string|null;expires:string|null;facility:boolean}[];id:string;name:string;phone:string|null;role:string;specialties:string[];hours:string[]};
 export type Candidate={worker:string;available:boolean;interested:boolean;clearance:string;declined:boolean;offer:string|null;accepted:string|null;retry:boolean};
 export type StaffingRequest={id:string;version:string;facility:string;city:string|null;unit:string;role:string;specialty:string;when:string;weeks:number|null;weeklyHours:number|null;notes:string|null;listing:boolean;reviewed:boolean;quantity:number;remaining:number;candidates:Candidate[]};
-export type Board={workers:Worker[];requests:StaffingRequest[];push:boolean;alerts:{id:string;title:string;body:string|null;sentAt:string;payload:{requestId?:string}|null}[]};
+export type Board={today:string;options:Record<string,string>;cards:Timecard[];workers:Worker[];requests:StaffingRequest[];push:boolean;alerts:{id:string;title:string;body:string|null;sentAt:string;payload:{requestId?:string}|null}[]};
 export const getBoard=()=>request<Board>("/api/employee/admin");
 export const manageShift=(body:object)=>request<{message:string}>("/api/employee/admin",{method:"POST",body:JSON.stringify(body)});
