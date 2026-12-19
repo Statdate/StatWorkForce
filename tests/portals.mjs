@@ -405,11 +405,21 @@ test("switch an existing badge to verified email and preserve tasks and files",a
     const row=await db.query('UPDATE "User" SET email=NULL WHERE email=$1 AND "hospitalId"=$2 RETURNING id, "badgeNumber"',[staffAccess[0],"sw-agency-staff"]);
     assert.equal(row.rowCount,1);
     const {badgeNumber,id}=row.rows[0];
+    await db.query(`INSERT INTO "StaffEnrollment" (id,email,"firstName","lastName","nurseType",specialty,preference,"tokenHash","expiresAt")
+      SELECT $1,$2,'Mismatch',"lastName","nurseType",'PACU','Both','old-link',now()+interval '1 day' FROM "User" WHERE id=$3`,[randomUUID(),staffAccess[0],id]);
     await open(agency,"/admin/staff");
     await agency.getByText("Switch badge login to email",{exact:true}).click();
     await field(agency,"Employee email").fill(staffAccess[0]);
     await button(agency,"Invite to switch").click();
+    await see(agency,"Check the name, staff type and invitation");
+    await db.query(`UPDATE "StaffEnrollment" SET "firstName"=(SELECT "firstName" FROM "User" WHERE id=$1) WHERE email=$2`,[id,staffAccess[0]]);
+    await field(agency,"Employee email").fill(staffAccess[0]);
+    await button(agency,"Invite to switch").click();
     const path=await activationLink(agency);
+    assert.match(path,/#migrate[.]/);
+    const linked=await db.query('SELECT "workerId","tokenHash" FROM "StaffEnrollment" WHERE email=$1',[staffAccess[0]]);
+    assert.equal(linked.rows[0].workerId,id);
+    assert.notEqual(linked.rows[0].tokenHash,"old-link");
     await open(p,"/login/staff");await button(p,"Use an existing or demo badge").click();
     await field(p,"Staff badge number").fill(badgeNumber);await field(p,"Password").fill(staffAccess[1]);
     await button(p,"Sign in").click();await p.waitForURL("**/worker");
