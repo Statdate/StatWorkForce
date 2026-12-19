@@ -103,3 +103,13 @@ export async function emailAssessment(id:string,manual=false){
   try {return await skillMail(deliver,new Date(),id,manual);}
   catch {return "Check delivery in the staff record.";}
 }
+
+export async function sendBadgeRecovery(email:string,token:string){
+  return await deliver(email,"Reset your Stat Workforce staff password",[
+    "Your agency administrator requested a password reset for your existing staff badge.",
+    "Use this private link once within 30 minutes, before your activation invitation expires.",
+    "https://statworkforce.com/login/recover-staff#"+token,
+    "Then open your separate activation email and use the new password. Your sign-in email will not change until activation.",
+    "If you did not request this, contact support@statworkforce.com. Never forward this link."
+  ].join("\n\n"))==="accepted";
+}

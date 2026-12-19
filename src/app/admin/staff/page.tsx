@@ -1,3 +1,4 @@
+import { RecoveryForm } from "../../login/recover-staff/forms";
 import { reminderMessage } from "@/lib/email-layout";
 import { MailCheck } from "./mail-check";
 import { roster, shift, team } from "@/lib/agency";
@@ -70,6 +71,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
           <span className={pill}>{!w.expiresAt?w.preference?"Awaiting review":"Invitation revoked":w.expiresAt<now?"Expired":w.sentAt?"Sent via Gmail":"Email unconfirmed"}</span>
         </div>
         <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {[w.specialty,...w.additionalSpecialties].join(" / ")} {w.nurseType} {w.preference && "· "+w.preference}</p>
+        {w.workerId && w.expiresAt && w.expiresAt > now && <RecoveryForm id={w.id} />}
         {w.notes && <p className="mt-1 text-sm">{w.notes}</p>}
         <InviteForm id={w.id} label={w.expiresAt?"Resend invitation":w.preference?"Approve & invite":"Create new invitation"}/>
         <EnrollmentControls id={w.id} application={!!w.preference} invited={!!w.expiresAt} />
