@@ -16,28 +16,28 @@ export default function Skills(){
 function AssessmentForm({record,levels,declaration,close}:{record:Assessment;levels:string[];declaration:string;close:()=>void}){
   const [ratings,R]=useState([...record.ratings]),[version,V]=useState(record.version),[section,S]=useState(0),[attest,A]=useState(false),[busy,B]=useState(false),[message,M]=useState('');
   const [saved,setSaved]=useState(record.ratings);
-  const [confirm,setConfirm]=useState(false);
-  const back=()=>{
-    if(ratings.some((v,i)=>v!==saved[i])||attest)setConfirm(true);
+  const [confirm,setConfirm]=useState<'top'|'bottom'|null>(null);
+  const back=(position:'top'|'bottom')=>{
+    if(ratings.some((v,i)=>v!==saved[i])||attest)setConfirm(position);
     else close();
   };
   const readOnly=!!record.submittedAt||!!record.closedAt||record.revision!==1;
   const count=ratings.filter(v=>v>=0).length, current=record.sections[section];
   const offset=record.sections.slice(0,section).reduce((n,s)=>n+s.items.length,0);
-  async function save(submit=false,next?:number){B(true);M('');try{const r=await employeeAction<{version:string}>({action:'skills',id:record.id,version,ratings,attest:submit});V(r.version);setSaved(ratings);if(submit){await close();return;}if(next!==undefined)S(next);M('Progress saved.');}catch(e){M(e instanceof Error?e.message:'Could not save.');}finally{B(false);}}
+  async function save(submit=false,next?:number){B(true);M('');setConfirm(null);try{const r=await employeeAction<{version:string}>({action:'skills',id:record.id,version,ratings,attest:submit});V(r.version);setSaved(ratings);if(submit){await close();return;}if(next!==undefined)S(next);M('Progress saved.');}catch(e){M(e instanceof Error?e.message:'Could not save.');}finally{B(false);}}
   if(!current)return <Card><Txt>No questions available. Contact Stat Workforce.</Txt><Btn secondary title="Back" onPress={close}/></Card>;
-  const navigation=confirm?<Card><Txt bold>Leave without saving?</Txt>
+  const navigation=(position:'top'|'bottom')=>confirm===position?<Card><Txt bold>Leave without saving?</Txt>
     <Txt>Unsaved ratings and an unsubmitted attestation will be lost.</Txt>
-    <Btn title="Keep editing" onPress={()=>setConfirm(false)}/>
+    <Btn title="Keep editing" onPress={()=>setConfirm(null)}/>
     <Btn secondary title="Discard and go back" onPress={close}/></Card>:
-    <Btn secondary title="‹  Back to competencies" disabled={busy} onPress={back}/>;
+    <Btn secondary title="‹  Back to competencies" disabled={busy} onPress={()=>back(position)}/>;
   return <>
-    {navigation}
+    {navigation('top')}
     <Card><Txt bold size={20}>{record.title}</Txt><Txt muted>{count} of {ratings.length} rated</Txt><View style={{height:8,backgroundColor:'#e5ebef',borderRadius:6,overflow:'hidden'}}><View style={{height:8,backgroundColor:palette.teal,width:(100*count/Math.max(ratings.length,1)+'%') as `${number}%`}}/></View><Txt bold>Section {section+1} of {record.sections.length} · {current.title}</Txt></Card>
-    {current.items.map((item,i)=><Card key={offset+i}><Txt bold>{item}</Txt>{levels.map((level,v)=><Pressable disabled={readOnly||busy||confirm} accessibilityRole="radio" accessibilityState={{checked:ratings[offset+i]===v,disabled:readOnly||busy}} key={v} onPress={()=>R(old=>old.map((n,k)=>k===offset+i?v:n))} style={{padding:10,borderRadius:9,borderWidth:1,borderColor:ratings[offset+i]===v?palette.teal:palette.line,backgroundColor:ratings[offset+i]===v?'#e4f3ec':'#fff'}}><Text style={{fontSize:13,color:palette.navy,fontWeight:ratings[offset+i]===v?'700':'400'}}>{v} · {level}</Text></Pressable>)}</Card>)}
+    {current.items.map((item,i)=><Card key={offset+i}><Txt bold>{item}</Txt>{levels.map((level,v)=><Pressable disabled={readOnly||busy||!!confirm} accessibilityRole="radio" accessibilityState={{checked:ratings[offset+i]===v,disabled:readOnly||busy}} key={v} onPress={()=>R(old=>old.map((n,k)=>k===offset+i?v:n))} style={{padding:10,borderRadius:9,borderWidth:1,borderColor:ratings[offset+i]===v?palette.teal:palette.line,backgroundColor:ratings[offset+i]===v?'#e4f3ec':'#fff'}}><Text style={{fontSize:13,color:palette.navy,fontWeight:ratings[offset+i]===v?'700':'400'}}>{v} · {level}</Text></Pressable>)}</Card>)}
     {message?<Message text={message}/>:null}
     <View style={s.row}>{section>0?<Btn secondary disabled={busy} title="Previous section" onPress={()=>readOnly?S(section-1):save(false,section-1)}/>:null}{section<record.sections.length-1?<Btn disabled={busy} title={readOnly?'Next section':'Save & next section'} onPress={()=>readOnly?S(section+1):save(false,section+1)}/>:null}</View>
     {!readOnly?<><Btn secondary disabled={busy} title="Save progress" onPress={()=>save()}/>{section===record.sections.length-1?<Card><Txt bold>Attestation</Txt><Txt>{declaration}</Txt><Pressable accessibilityRole="checkbox" accessibilityState={{checked:attest}} onPress={()=>A(!attest)} style={{padding:13,borderRadius:10,borderWidth:1,borderColor:attest?palette.teal:palette.line}}><Txt bold>{attest?'✓':'○'} I agree</Txt></Pressable><Btn title="Submit for review" disabled={busy||!attest||count!==ratings.length} onPress={()=>save(true)}/></Card>:null}</>:null}
-    {navigation}
+    {navigation('bottom')}
   </>;
 }

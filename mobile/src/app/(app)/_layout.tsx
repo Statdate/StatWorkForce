@@ -16,7 +16,7 @@ export default function EmployeeTabs(){
     return ()=>sub.remove();
   },[]);
   const opts=(title:string,icon:string)=>({title,tabBarIcon:({color}:{color:ColorValue})=><Text style={{color,fontSize:22,fontWeight:'700'}}>{icon}</Text>});
-  return <Tabs screenOptions={{tabBarPosition:wide?'left':'bottom',tabBarLabelPosition:wide?'beside-icon':'below-icon',headerTitleAlign:'center',headerTitle:()=> <Image source={require('../../../assets/images/stat-workforce-logo.png')} resizeMode="contain" style={{width:138,height:height<480?32:42,transform:[{translateY:4}]}}/>,headerShadowVisible:false,headerStyle:{backgroundColor:'#fff'},tabBarActiveTintColor:palette.red,tabBarInactiveTintColor:palette.muted,tabBarLabelStyle:{fontSize:11,fontWeight:'600'},tabBarStyle:{borderTopColor:palette.line,backgroundColor:'#fff'}}}>
+  return <Tabs screenOptions={{tabBarPosition:wide?'left':'bottom',tabBarLabelPosition:wide?'beside-icon':'below-icon',headerTitleAlign:'center',headerTitle:()=> <Image source={require('../../../assets/images/stat-workforce-logo.png')} resizeMode="contain" style={{width:138,height:height<480?32:42,transform:[{translateY:4}]}}/>,headerShadowVisible:false,headerStyle:{backgroundColor:'#fff'},tabBarActiveTintColor:palette.red,tabBarInactiveTintColor:palette.muted,tabBarLabelStyle:{fontSize:11,fontWeight:'600'},tabBarStyle:{...(wide?{width:188}:{}),borderTopColor:palette.line,backgroundColor:'#fff'}}}>
     <Tabs.Screen name="index" options={opts("Work","▣")}/>
     <Tabs.Screen name="credentials" options={opts(compact?"Docs":"Credentials","▤")}/>
     <Tabs.Screen name="skills" options={opts("Skills","✓")}/>
