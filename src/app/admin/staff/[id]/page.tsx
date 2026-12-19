@@ -108,15 +108,18 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                     </CheckForm>
                   </details></>:c?<><div className={line+" mt-1 text-sm"}>Expiration · {dateOnly(c.expirationDate)}
                     {c.fileName&&<a target="_blank" rel="noreferrer" download={c.fileMimeType?.startsWith("image/hei")?c.fileName:undefined} href={"/api/credentials/"+c.id+"/file"} className={subtle}>{c.fileMimeType?.startsWith("image/hei")?"Download HEIC":"Open file"}</a>}</div>
-                    <details className={small+" mt-2"}><summary className="cursor-pointer">{c.reviewStatus==="verified"?"Review details":"Review & verify"}</summary>
+                    <details className={small+" mt-2"}><summary className="cursor-pointer">{c.reviewStatus==="verified"?(license(key)?"Edit expiration & verify":"Review details"):"Review & verify"}</summary>
                       <p>{c.reviewedAt?"Last review · "+dateOnly(c.reviewedAt):"Awaiting verification"}</p>
                       <CheckForm worker={id} demo={demo} key={c.updatedAt.toISOString()}>
                         <input type="hidden" name="id" value={c.id}/><input type="hidden" name="version" value={c.updatedAt.toISOString()}/>
+                        {license(key)&&<label className="block font-semibold">License expiration date
+                          <input className={input} type="date" name="expirationDate" required min={localDate(now)} defaultValue={c.expirationDate.toISOString().slice(0,10)}/>
+                        </label>}
                         {license(key)&&<label className="block"><input type="checkbox" name="source" value="yes"/> I verified the active California license and expiration at the primary source.</label>}
                         <div className={line}>
-                          <button name="action" value="verify" className={button}>Mark verified</button>
-                          <button className={subtle} name="action" value="correction">Needs correction</button>
-                          {c.reviewStatus!=="pending"&&<button className={subtle} name="action" value="pending">Reset review</button>}
+                          <button name="action" value="verify" className={button}>{license(key)&&c.reviewStatus==="verified"?"Save date & verify":"Mark verified"}</button>
+                          <button formNoValidate className={subtle} name="action" value="correction">Needs correction</button>
+                          {c.reviewStatus!=="pending"&&<button formNoValidate className={subtle} name="action" value="pending">Reset review</button>}
                         </div>
                       </CheckForm>
                       <p>Issuer · {c.issuingBody||"Unlisted"}</p><p>Number · {c.credentialNumber||"Unlisted"}</p>
