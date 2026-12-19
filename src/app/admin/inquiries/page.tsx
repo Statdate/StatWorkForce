@@ -1,3 +1,4 @@
+import {IntakeButton} from "../../hospital-intake/send";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAgencyAdmin } from "@/lib/dal";
@@ -37,6 +38,8 @@ export default async function AdminInquiriesPage({ searchParams }: {
   ]);
   const nextPage = rows.length > pageSize;
   const visible = rows.slice(0, pageSize);
+  const intakes=await prisma.hospitalIntake.findMany({where:{source:{in:visible.filter(r=>r.type==="HOSPITAL").map(r=>"lead:"+r.id)}},
+    select:{id:true,source:true,recipient:true,sentAt:true,expiresAt:true,submittedAt:true,reviewedAt:true,facilityId:true}});
   const countByType = new Map(counts.map((entry) => [entry.type, entry._count._all]));
 
   return (
@@ -84,6 +87,7 @@ export default async function AdminInquiriesPage({ searchParams }: {
                     <summary className="text-slate-600">{row.message.slice(0, 120)}… <span className="font-semibold text-teal-800">Full message</span></summary>
                     <p className="whitespace-pre-wrap py-2">{row.message}</p>
                   </details> : <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{row.message}</p>}
+                  {row.type==="HOSPITAL"&&<IntakeButton source={"lead:"+row.id} email={row.email} status={intakes.find(i=>i.source==="lead:"+row.id)}/>}
                   {row.type==="HOSPITAL" && <Link className="mt-3 inline-block rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900" href={"/admin/hospitals?inquiry="+row.id}>Review in Hospital CRM</Link>}
                 </li>
               ))}

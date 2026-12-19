@@ -894,6 +894,48 @@ test("assign, save, attest, review and generate a restricted hospital skills rep
   await db.$disconnect();
 });
 
+test("private intake, one response, no automatic access and reviewed CRM import",async()=>{
+  const {Client}=createRequire(import.meta.url)("pg");
+  const db=new Client({connectionString:process.env.DATABASE_URL});
+  await db.connect();
+  const p=await page(375);
+  try{
+    await open(agency,"/admin/inquiries?type=HOSPITAL");
+    const send=button(agency,"Send intake form").first();
+    agency.once("dialog",d=>d.accept());await send.click();
+    await see(agency,"Email is unavailable.");
+    const lead=(await db.query('SELECT id,email FROM "StaffingInquiry" WHERE type=$1 LIMIT 1',["HOSPITAL"])).rows[0];
+    const key=randomBytes(32).toString("base64url");
+    const id=randomUUID();
+    await db.query(`INSERT INTO "HospitalIntake" (id,source,recipient,digest,"expiresAt","sentAt","sentBy")
+      VALUES ($1,$2,$3,$4,now()+interval '7 days',now(),'test')`,[id,"lead:"+lead.id,lead.email,createHash("sha256").update(key).digest("hex")]);
+    await open(p,"/hospital-intake#"+key);
+    await field(p,"Facility name").fill("Fictional Coast Center");
+    await field(p,"City").fill("Valencia");
+    await field(p,"State (two letters)").fill("ca");
+    await field(p,"Full name").fill("Test Coordinator");
+    await field(p,"Work email").fill("profile@example.invalid");
+    await p.locator('[name=needs]').fill("PACU registry");
+    await fits(p);
+    await button(p,"Submit hospital profile").click();
+    await see(p,"received your profile");
+    await p.reload();await see(p,"already used");
+    assert.equal((await db.query('SELECT id FROM "AgencyHospital" WHERE "facilityName"=$1',["Fictional Coast Center"])).rowCount,0);
+    await open(agency,"/admin/inquiries?type=HOSPITAL");
+    await role(agency,"link","Review completed intake →").click();
+    await see(agency,"Review hospital profile");
+    const review=agency.locator("section").filter({hasText:"Review hospital profile"});
+    assert.equal(await field(review,"Facility name").inputValue(),"Fictional Coast Center");
+    assert.equal(await review.locator("textarea[name=internalNotes]").inputValue(),"Staffing needs · PACU registry");
+    await button(review,"Approve & save profile").click();
+    await see(agency,"Hospital record added.");
+    const created=await db.query('SELECT "portalHospitalId",status FROM "AgencyHospital" WHERE "facilityName"=$1',["Fictional Coast Center"]);
+    assert.deepEqual(created.rows,[{portalHospitalId:null,status:"PROSPECT"}]);
+    await open(agency,"/admin/inquiries?type=HOSPITAL");
+    await see(agency,"Profile saved");
+  }finally{await db.end();await p.close();}
+});
+
 test("owner email recovery, private response, expiry, password change and replay rejection",async()=>{
   const p=await page(375);
   await open(p,"/owner/login");
