@@ -751,7 +751,25 @@ model JobAlert {
   @@index([nextAttemptAt])
 }
 
+model VaccineDeclination {
+  checkId String
+  check AgencyCheck @relation(fields:[checkId],references:[id],onDelete:Restrict)
+  revision Int
+  signerId String
+  signature String
+  signedAt DateTime
+  facility String
+  title String
+  period String
+  statement String
+  version String
+  @@id([checkId,revision])
+}
+
 model AgencyCheck {
+  revision Int @default(1)
+  signedAt DateTime?
+  declarations VaccineDeclination[]
   id String @id @default(cuid())
   workerId String
   worker User @relation(fields:[workerId],references:[id],onDelete:Cascade)

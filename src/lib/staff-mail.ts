@@ -1,6 +1,6 @@
 import "server-only";
 import { skillMail } from "./skill-mail";
-import { remindItem } from "./check-mail";
+import { requestItems } from "./check-mail";
 import { brandedEmail } from "./email-layout";
 import { processCredentialReminders } from "./credential-reminders";
 import { processShiftNotices } from "./shift-notices";
@@ -102,8 +102,8 @@ export async function dispatchCredentialReminders() {
   catch { console.error("Credential reminder sweep failed"); }
 }
 
-export function sendItemReminder(workerId:string,item:string) {
-  return remindItem(workerId,item,deliver);
+export function sendItemReminder(workerId:string,item:string[]) {
+  return requestItems(workerId,item,deliver);
 }
 
 export async function emailAssessment(id:string,manual=false){
