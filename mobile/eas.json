@@ -1,8 +1,13 @@
 {
   "cli":{"appVersionSource":"remote"},
   "build":{
-    "preview":{"distribution":"internal","env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com"}},
-    "production":{"autoIncrement":true,"env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com"}}
+    "preview":{"distribution":"internal","env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com","EXPO_PUBLIC_USE_RN_FETCH":"1"}},
+    "production":{
+      "autoIncrement":true,
+      "ios":{"image":"sdk-57"},
+      "android":{"image":"sdk-57"},
+      "env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com","EXPO_PUBLIC_USE_RN_FETCH":"1"}
+    }
   },
-  "submit":{"production":{}}
+  "submit":{"production":{"ios":{"ascAppId":"6849483257"}}}
 }
