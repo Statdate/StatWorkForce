@@ -1,8 +1,9 @@
+import { Platform } from "react-native";
 import { fromByteArray } from "base64-js";
 import { getItem } from "@/lib/storage";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
-const TOKEN_KEY = "swf_mobile_token";
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://statworkforce.com";
+const TOKEN_KEY = "swf_employee_token_v1";
 
 export class ApiError extends Error {
   constructor(
@@ -40,9 +41,9 @@ export type LoginResponse = {
 };
 
 export function login(badgeNumber: string, password: string) {
-  return request<LoginResponse>("/api/auth/token", {
+  return request<LoginResponse>("/api/employee/token", {
     method: "POST",
-    body: JSON.stringify({ badgeNumber, password }),
+    body: JSON.stringify({ email:badgeNumber, password }),
   });
 }
 
@@ -425,3 +426,25 @@ export function reviewShiftPickup(assignmentId: string, decision: "APPROVED" | "
 }
 
 export { TOKEN_KEY };
+
+export type EmployeeProfile={id:string;firstName:string;lastName:string;email:string;phone:string|null;nurseType:string;specialties:string[];serviceUnits:string[];pushRegistry:boolean;pushTravel:boolean};
+export type EmployeeJob={id:string;agencyListing:boolean;specialty:string;nurseType:string;unit:string;startsAt:string;endsAt:string;weeks:number|null;weeklyHours:number|null;remaining:number;client:{facilityName:string;city:string|null;state:string};response:{interestedAt:string|null;matchedAt:string|null;acceptedAt:string|null}|null};
+export type Assessment={id:string;title:string;sections:{title:string;items:string[]}[];ratings:number[];revision:number;version:string;submittedAt:string|null;approvedAt:string|null;closedAt:string|null;expires:string|null};
+export type EmployeeCredential=Credential & {credentialNumber:string|null;reviewStatus:string;updatedAt:string};
+export type EmployeeData={profile:EmployeeProfile;jobs:EmployeeJob[];skills:{levels:string[];declaration:string;items:Assessment[]};credentials:EmployeeCredential[];checklist:{name:string;label:string;tone:string}[];notifications:{id:string;title:string;body:string|null;sentAt:string}[]};
+export function getEmployeeData(){return request<EmployeeData>("/api/employee");}
+export function employeeAction<T= {ok?:boolean;message?:string;version?:string}>(body:object){return request<T>("/api/employee",{method:"POST",body:JSON.stringify(body)});}
+export function employeePush(token:string,remove=false){return request<{ok:boolean}>("/api/employee/push",{method:"POST",body:JSON.stringify({token,remove})});}
+export async function employeeCredential(form:FormData,file?:{uri:string;name:string;mimeType?:string;file?:File}){
+  if(file){
+    if(Platform.OS==="web"){
+      if(!file.file)throw new Error("Select a file from your device.");
+      form.append("file",file.file,file.name);
+    }else form.append("file",{uri:file.uri,name:file.name,type:file.mimeType??"application/octet-stream"} as unknown as Blob);
+  }
+  const token=await getItem(TOKEN_KEY);
+  const response=await fetch(API_URL+"/api/employee",{method:"POST",headers:token?{Authorization:"Bearer "+token}:{},body:form});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw new ApiError(body.error??"Could not save credential.",response.status);
+  return body as {ok:boolean};
+}

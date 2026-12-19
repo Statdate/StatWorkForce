@@ -1,119 +1,18 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { Image,KeyboardAvoidingView,Platform,View,Linking,ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/auth-context';
-import { ApiError } from '@/lib/api';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
-
-export default function SignInScreen() {
-  const { signIn } = useAuth();
-  const [badgeNumber, setBadgeNumber] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  async function handleSignIn() {
-    setError(null);
-    setIsSubmitting(true);
-    try {
-      await signIn(badgeNumber.trim(), password);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  return (
-    <ThemedView style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}>
-        <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="title" style={styles.title}>
-            Stat Workforce
-          </ThemedText>
-          <ThemedText themeColor="textSecondary" style={styles.subtitle}>
-            Sign in with your badge number and password.
-          </ThemedText>
-
-          <ThemedView type="backgroundElement" style={styles.form}>
-            <TextInput
-              placeholder="Badge number"
-              accessibilityLabel="Badge number"
-              value={badgeNumber}
-              onChangeText={setBadgeNumber}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="number-pad"
-              style={styles.input}
-            />
-            <TextInput
-              placeholder="Password"
-              accessibilityLabel="Password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              style={styles.input}
-            />
-            {error && (
-              <ThemedText themeColor="text" style={styles.error} accessibilityRole="alert">
-                {error}
-              </ThemedText>
-            )}
-            <Pressable
-              onPress={handleSignIn}
-              disabled={isSubmitting || !badgeNumber || !password}
-              accessibilityRole="button"
-              accessibilityLabel="Sign in"
-              accessibilityState={{ disabled: isSubmitting || !badgeNumber || !password }}
-              style={[styles.button, (isSubmitting || !badgeNumber || !password) && styles.buttonDisabled]}>
-              {isSubmitting ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <ThemedText style={styles.buttonText}>Sign in</ThemedText>
-              )}
-            </Pressable>
-          </ThemedView>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
-    </ThemedView>
-  );
+import { palette,Txt,Field,Btn,Message } from '@/components/employee-ui';
+export default function SignIn(){
+  const {signIn}=useAuth();const [email,E]=useState(''),[password,P]=useState(''),[busy,B]=useState(false),[error,X]=useState('');
+  async function submit(){B(true);X('');try{await signIn(email.trim(),password);}catch(e){X(e instanceof Error?e.message:'Could not sign in.');}finally{B(false);}}
+  return <SafeAreaView style={{flex:1,backgroundColor:palette.light}}><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:24,maxWidth:480,width:'100%',alignSelf:'center',gap:20}}>
+    <View style={{alignItems:'center',gap:10}}><Image source={require('../../assets/images/stat-workforce-logo.png')} resizeMode="contain" style={{width:220,height:110}}/><Txt size={28} bold>Work your way.</Txt><Txt muted>Sign in to your employee account.</Txt></View>
+    <View style={{backgroundColor:'#fff',borderRadius:18,borderColor:palette.line,borderWidth:1,padding:20,gap:14}}>
+      <Field label="Staff email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" value={email} onChangeText={E} placeholder="you@example.com"/>
+      <Field label="Password" secureTextEntry autoCapitalize="none" autoComplete="current-password" value={password} onChangeText={P}/>
+      {error?<Message text={error}/>:null}<Btn title={busy?'Signing in…':'Sign in'} disabled={busy||!email.includes('@')||!password} onPress={submit}/>
+      <Btn secondary title="Forgot password?" onPress={()=>void Linking.openURL('https://statworkforce.com/login/recover-staff')}/>
+    </View><Txt muted size={13}>New employee? Activate your account using your Stat Workforce invitation before signing in.</Txt>
+  </ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  flex: { flex: 1 },
-  safeArea: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.three,
-  },
-  title: { textAlign: 'center' },
-  subtitle: { textAlign: 'center', marginBottom: Spacing.three },
-  form: {
-    borderRadius: Spacing.three,
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  input: {
-    backgroundColor: '#fff',
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two + 2,
-    fontSize: 16,
-  },
-  error: { color: '#dc2626' },
-  button: {
-    backgroundColor: '#0f172a',
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-  },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: '#fff', fontWeight: '600' },
-});

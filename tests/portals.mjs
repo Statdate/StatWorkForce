@@ -1087,3 +1087,60 @@ test("owner email recovery, private response, expiry, password change and replay
   await p.waitForURL("**/admin");
   await p.close();
 });
+
+test("employee mobile API: private requests, profile, competencies and simulated push",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {queueEmployeeOpening,processEmployeePushes}=load("../src/lib/employee-push.ts",import.meta.url);
+  const staff=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const api=url+"/api/employee";
+  const login=await fetch(api+"/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:staffAccess[0],password:staffAccess[1]})});
+  assert.equal(login.status,200);
+  const {token}=await login.json();
+  const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
+  const get=async()=>{const res=await fetch(api,{headers});assert.equal(res.status,200);return res.json();};
+  const post=async(body)=>fetch(api,{method:"POST",headers,body:JSON.stringify(body)});
+  assert.equal((await fetch(api)).status,401);
+  const original=await get();
+  assert.equal(original.profile.email,staffAccess[0]);assert.ok(original.skills.items.length);
+  assert.equal((await post({action:"profile",firstName:staff.firstName,lastName:staff.lastName,phone:"555-0100",pushRegistry:true,pushTravel:false})).status,200);
+  const facility=await db.agencyHospital.create({data:{facilityName:"Employee mobile integration fixture "+randomUUID(),status:"APPROVED",isDemo:false}});
+  const base={clientId:facility.id,unit:"Mobile fixture",specialty:staff.specialties[0],nurseType:staff.nurseType,quantity:1,startsAt:new Date(Date.now()+90*86400000),endsAt:new Date(Date.now()+90*86400000+36000000)};
+  const privateJob=await db.agencyRequest.create({data:base});
+  const publicJob=await db.agencyRequest.create({data:{...base,unit:"Mobile listing",agencyListing:true}});
+  try{
+    await queueEmployeeOpening(db,privateJob);
+    await queueEmployeeOpening(db,publicJob);
+    await queueEmployeeOpening(db,publicJob);
+    assert.equal(await db.employeePush.count({where:{requestId:privateJob.id}}),0);
+    assert.equal(await db.employeePush.count({where:{requestId:publicJob.id,workerId:staff.id}}),1);
+    let state=await get();
+    assert.ok(state.jobs.some(j=>j.id===publicJob.id));assert.ok(!state.jobs.some(j=>j.id===privateJob.id));
+    assert.equal((await post({action:"interest",id:privateJob.id,withdraw:false})).status,200);
+    assert.equal(await db.agencyResponse.count({where:{requestId:privateJob.id}}),0);
+    await db.user.update({where:{id:staff.id},data:{expoPushToken:"ExponentPushToken[synthetic_test]"}});
+    const calls=[];
+    await processEmployeePushes(async(_url,init)=>{calls.push(JSON.parse(init.body));return Response.json({data:{status:"ok",id:"simulated"}});});
+    await processEmployeePushes(async()=>{throw Error("should not resend");});
+    assert.equal(calls.filter(c=>c.to==="ExponentPushToken[synthetic_test]"&&c.data.requestId===publicJob.id).length,1);
+    assert.doesNotMatch(JSON.stringify(calls),/Mobile listing|Mobile fixture|555-0100/);
+    const match=await db.agencyResponse.create({data:{requestId:privateJob.id,workerId:staff.id,matchedAt:new Date()}});
+    state=await get();assert.ok(state.jobs.some(j=>j.id===privateJob.id));
+    const stale=await post({action:"offer",id:privateJob.id,offer:new Date(0).toISOString(),decision:"accept"});
+    assert.match((await stale.json()).message,/no longer/);
+    assert.equal((await post({action:"offer",id:privateJob.id,offer:match.matchedAt.toISOString(),decision:"accept"})).status,200);
+    assert.ok((await db.agencyResponse.findUniqueOrThrow({where:{requestId_workerId:{requestId:privateJob.id,workerId:staff.id}}})).acceptedAt);
+    const assessment=state.skills.items.find(a=>!a.submittedAt&&!a.closedAt);
+    if(assessment){
+      assert.equal((await post({action:"skills",id:assessment.id,version:assessment.version,ratings:assessment.ratings.map(()=>-1),attest:true})).status,409);
+      const result=await post({action:"skills",id:assessment.id,version:assessment.version,ratings:assessment.ratings.map(()=>3),attest:false});
+      assert.equal(result.status,200);
+      assert.equal((await post({action:"skills",id:assessment.id,version:assessment.version,ratings:assessment.ratings,attest:false})).status,409);
+    }
+  }finally{
+    await db.agencyRequest.deleteMany({where:{id:{in:[privateJob.id,publicJob.id]}}});
+    await db.agencyHospital.delete({where:{id:facility.id}});
+    await db.user.update({where:{id:staff.id},data:{phone:staff.phone,pushRegistry:staff.pushRegistry,pushTravel:staff.pushTravel,expoPushToken:null}});
+    await db.$disconnect();
+  }
+});

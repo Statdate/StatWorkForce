@@ -6,9 +6,9 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "statworkforce",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.anonymous.statworkforce",
+      "bundleIdentifier": "com.statworkforce.employee",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Stat Workforce uses Face ID to quickly and securely unlock the app."
       }
@@ -21,12 +21,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "READ_CALENDAR",
-        "WRITE_CALENDAR",
-        "android.permission.READ_CALENDAR",
-        "android.permission.WRITE_CALENDAR"
-      ]
+      "package": "com.statworkforce.employee"
     },
     "web": {
       "output": "static",
@@ -37,18 +32,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#12293e",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
       ],
       "expo-secure-store",
-      [
-        "expo-calendar",
-        {
-          "calendarPermission": "Stat Workforce would like to add your published shifts to your calendar."
-        }
-      ],
       [
         "expo-notifications",
         {
