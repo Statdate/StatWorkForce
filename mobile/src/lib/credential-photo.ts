@@ -1,7 +1,7 @@
 import * as Picker from "expo-image-picker";
 import {ImageManipulator,SaveFormat} from "expo-image-manipulator";
 import {File as LocalFile,Paths} from "expo-file-system";
-import {PDFDocument} from "pdf-lib";
+import {PDFDocument} from "pdf-lib/dist/pdf-lib.esm.js";
 import {toByteArray} from "base64-js";
 import {Platform} from "react-native";
 
