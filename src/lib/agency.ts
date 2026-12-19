@@ -1,3 +1,4 @@
+import { checkSelect } from "@/lib/check-catalog";
 import "server-only";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/dal";
@@ -8,7 +9,7 @@ export { localDate, day, shift, type Window } from "@/lib/shift-time";
 import { isStaff, team } from "./agency-scope";
 export { isStaff, team, staffId, demoId } from "./agency-scope";
 export const nurseTypes = ["RN", "LVN", "CNA", "Surgical tech", "Other"];
-export const services = ["PACU", "PreOp", "Perioperative", "OR", "ICU", "Telemetry", "Med-Surg", "ED", "Other"];
+export const services = ["PACU", "PreOp", "Perioperative", "OR", "ICU", "Telemetry", "Med-Surg", "ED", "Endoscopy / GI", "Ambulatory surgery", "Other"];
 export const dateOnly = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", dateStyle: "medium" });
 export const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 export function interval(form: FormData) {
@@ -34,8 +35,9 @@ export async function clientUser() {
 
 export const workerSelect = {
   id: true, firstName: true, lastName: true, email:true, badgeNumber: true, phone: true, nurseType: true,
-  specialties: true, serviceUnits: true, credentialChecklist: true,
-  credentials: { where: { deletedAt: null }, select: { id: true, type: true, customName: true, expirationDate: true, fileName: true, issueDate: true, fileUploadedAt: true, issuingBody: true, credentialNumber: true }, orderBy: { expirationDate: "asc" } },
+  specialties: true, serviceUnits: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist: true,
+  credentials: { where: { deletedAt: null }, select: { id: true, type: true, customName: true, expirationDate: true, fileName: true, fileMimeType:true, updatedAt:true, reviewStatus:true, reviewedAt:true, issueDate: true, fileUploadedAt: true, issuingBody: true, credentialNumber: true }, orderBy: { expirationDate: "asc" } },
+  assessments:{where:{closedAt:null},select:{id:true,specialty:true,submittedAt:true,approvedAt:true,expires:true}},
   agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" }, select: { id: true, title: true, dueAt: true } },
 } as const;
 export function rosterSelect(now: Date) {

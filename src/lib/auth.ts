@@ -76,7 +76,7 @@ export async function authenticateUser(identifier: string, password: string, por
   // same time as a wrong password, instead of returning near-instantly and
   // letting an attacker enumerate valid badge numbers by response time.
   const applicant=staffEmail && !user ? await prisma.staffEnrollment.findUnique({
-    where:{email:key},select:{id:true,passwordHash:true,expiresAt:true}
+    where:{email:key,declinedAt:null},select:{id:true,passwordHash:true,expiresAt:true}
   }) : null;
   const passwordMatches = await verifyPassword(password, user?.passwordHash ?? applicant?.passwordHash ?? DUMMY_HASH);
   if (applicant?.passwordHash && passwordMatches) {

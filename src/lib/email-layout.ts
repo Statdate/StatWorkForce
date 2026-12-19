@@ -2,7 +2,7 @@ const escapeHtml = (s:string) => s.replaceAll("&","&amp;").replaceAll("<","&lt;"
 const site = "https://statworkforce.com";
 const actions: Record<string,string> = {
   "/activate":"Activate my account", "/owner/reset":"Reset password",
-  "/worker":"View assignment", "/worker/credentials":"Review my credentials",
+  "/worker/skills":"Open my skills checklist", "/worker":"View assignment", "/worker/credentials":"Review my credentials",
   "/admin/staff":"Open agency staff", "/unsubscribe":"Manage email preferences",
   "/login/staff":"Staff sign in",
 };
@@ -27,7 +27,7 @@ export function brandedEmail(subject:string,text:string,items:Deadline[]=[]) {
 const deadlineText=(items:Deadline[])=>items.map(i=>i.label+" · "+i.detail).join("\n");
 export function reminderMessage(items:Deadline[],owner=false) {
   const subject=owner?"Staff credential summary":"Your credential reminder";
-  const text=[owner?"These deadlines need attention. Sign in to review staff records.":"Please review these dates and upload renewed documents in your private portal.",
+  const text=[owner?"These deadlines need attention. Sign in to review staff records.":"Review these dates in your private portal. License uploads are optional. Contact the agency for any checks that need review.",
     deadlineText(items),site+(owner?"/admin/staff?tab=due":"/worker/credentials"),
     "For your privacy, please don’t send documents or credential numbers by email."].join("\n\n");
   return {subject,text,html:brandedEmail(subject,text,items)};

@@ -1,5 +1,7 @@
 "use server";
 
+import { catalog } from "@/lib/check-catalog";
+import { choices } from "@/lib/credential-tracker";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -29,6 +31,7 @@ const newHospitalSchema = z.object({
   hrContactName: optionalText(120),
   hrContactEmail: optionalEmail,
   vendorManagementSystem: optionalText(160),
+  clearanceKeys:z.array(z.string()).transform(keys=>[...new Set(keys.filter(k=>!["UNIT","SKILLS","CLEARANCE"].includes(k)&&(catalog.some(g=>Object.hasOwn(g,k))||choices.some(([c])=>c===k))))]),
   vendorRequirements: optionalText(4000),
   insuranceRequirements: optionalText(2000),
   paymentTerms: optionalText(1000),
@@ -37,7 +40,7 @@ const newHospitalSchema = z.object({
 });
 
 function parseForm<T extends z.ZodType>(schema: T, formData: FormData) {
-  return schema.safeParse(Object.fromEntries(formData));
+  return schema.safeParse({...Object.fromEntries(formData),clearanceKeys:formData.getAll("clearance")});
 }
 
 export async function createAgencyHospital(formData: FormData) {

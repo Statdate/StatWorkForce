@@ -4,7 +4,7 @@ import { roster, shift, team } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { card, input, Intro, line, type PageProps, pill, RoleFields, StaffSpecialties, small } from "../../portal-ui";
 import { InviteForm } from "../invite-form";
-import { cancelInvitation } from "../../enrollment";
+import { EnrollmentControls } from "./enrollment-controls";
 import { mailReady } from "@/lib/staff-mail";
 import { prisma } from "@/lib/prisma";
 import { AgencyShell } from "../agency-shell";
@@ -17,13 +17,14 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const { mode, tab, notice, q } = await searchParams;
   const demo = mode === "demo", due = tab === "due";
   const now = new Date(), nurses = await roster(demo);
-  const waiting=demo||due?[]:await prisma.staffEnrollment.findMany({
+  const records=demo||due?[]:await prisma.staffEnrollment.findMany({
     orderBy:{createdAt:"desc"},
-    select:{id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
+    select:{declinedAt:true,id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
   });
+  const waiting=records.filter(r=>!r.declinedAt), declined=records.filter(r=>r.declinedAt);
   const pending=waiting.filter(w=>w.preference && !w.expiresAt).length;
   const search = q?.trim().toLowerCase() ?? "";
-  const colors: [Tone,string][] = [["red","Missing or expired"],["yellow","Due soon"],["green","Current"]];
+  const colors: [Tone,string][] = [["red","Needs action"],["yellow","Due or pending"],["green","Verified"]];
   const rosterRows = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => ({ n, reminders: work(n,now), ...checklist(n,now) })).filter(item => !due || item.reminders.length);
   const filter = (tab==="red" || tab==="yellow" || tab==="green") ? tab : undefined;
   const list = rosterRows.filter(row=>!filter || row.totals[filter]>0);
@@ -36,7 +37,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   }
   return <AgencyShell name={user.firstName} current={due ? "/admin/staff?tab=due" : "/admin/staff"} demo={demo}>
     <Intro title={due ? "Expiring & tasks" : "Agency staff"} path={due ? "/admin/staff?tab=due" : "/admin/staff"} demo={demo} notice={notice}
-      subtitle={due ? "Missing, expired or due within 60 days · Open tasks" : "Select a name for credentials, availability and tasks."} />
+      subtitle={due ? "Missing, expired, pending review or due within 60 days · Open tasks" : "Select a name for credentials, availability and tasks."} />
     <div className="mb-4 grid items-start gap-3 empty:hidden sm:grid-cols-2">
     {!demo && !due && <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm open:col-span-full"><summary className="cursor-pointer font-semibold">Add employee</summary>
       <p className={small+" mt-2"}>The employee will use their email to sign in and create their own password. The invitation expires after 48 hours.</p>
@@ -53,13 +54,13 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
     {!demo && !due && <Subscribers />}
     <details className="col-span-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
       <summary className="cursor-pointer font-semibold">Expiration emails · Preview reminder</summary>
-      <p className="my-3">Active staff receive their own dates. A summary goes to anthony@statworkforce.com. The first check inside each window triggers a reminder at 60, 30, 14, 7 and 1 day, on the due date and once overdue. Demo staff are excluded.</p>
+      <p className="my-3">Active staff with email receive renewal dates for credentials and completed checks with a renewal date. A summary goes to anthony@statworkforce.com. The first check inside each window triggers a reminder at 60, 30, 14, 7 and 1 day, on the due date and once overdue. Demo staff are excluded.</p>
       {!mailReady() && <p>Email delivery is disabled until Gmail is connected.</p>}
       <p className={small}>Sample email · Buttons disabled</p>
       <iframe title="Sample credential reminder" sandbox="" className="h-[660px] w-full" srcDoc={reminderMessage([{label:"BLS",detail:"Due tomorrow",urgent:true},{label:"ACLS",detail:"Due in 30 days",urgent:false}]).html.replace("<head>","<head><style>a{pointer-events:none}</style>")}/>
     </details>
     </div>
-    {waiting.length>0 && <details className={card+" mb-5 scroll-mt-4 open:space-y-3"} id="applications" open={tab==="applications"}>
+    {records.length>0 && <details className={card+" mb-5 scroll-mt-4 open:space-y-3"} id="applications" open={tab==="applications"}>
       <summary className="cursor-pointer text-base font-bold marker:text-teal-700">Applications &amp; invitations ({waiting.length})
         {pending>0 && <span className="ml-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs text-amber-950">{pending} awaiting review</span>}
       </summary>
@@ -71,8 +72,15 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {[w.specialty,...w.additionalSpecialties].join(" / ")} {w.nurseType} {w.preference && "· "+w.preference}</p>
         {w.notes && <p className="mt-1 text-sm">{w.notes}</p>}
         <InviteForm id={w.id} label={w.expiresAt?"Resend invitation":w.preference?"Approve & invite":"Create new invitation"}/>
-        {w.expiresAt && <form action={cancelInvitation} className="mt-2"><button className="text-sm font-semibold text-slate-600 underline" name="request" value={w.id}>Revoke link</button></form>}
+        <EnrollmentControls id={w.id} application={!!w.preference} invited={!!w.expiresAt} />
       </article>)}
+      {!!declined.length && <details className="mt-4 border-t border-slate-200 pt-3">
+        <summary className="cursor-pointer text-sm font-semibold">Declined ({declined.length})</summary>
+        {declined.map(w=><article key={w.id} className="py-3 text-sm"><strong>{w.firstName} {w.lastName}</strong> · {w.email}
+          <p>{[w.specialty,...w.additionalSpecialties].join(" / ")} · {w.preference}</p>
+          <EnrollmentControls id={w.id} application declined />
+        </article>)}
+      </details>}
     </details>}
     {!due && <nav aria-label="Credential filters" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
       <Link href={href()} aria-current={!filter?"page":undefined} className="rounded-xl bg-[#12293e] px-4 py-3 text-sm font-semibold text-white aria-[current=page]:ring-2 aria-[current=page]:ring-offset-2 aria-[current=page]:ring-slate-600">All staff <b className="block text-2xl">{rosterRows.length}</b></Link>
@@ -100,7 +108,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-            {colors.map(([key])=>totals[key]>0 && <span className={tones[key]+" rounded-full px-2.5 py-1.5"} key={key}>{totals[key]} {key==="red"?"to fix":key==="yellow"?"due soon":"current"}</span>)}
+            {colors.map(([key])=>totals[key]>0 && <span className={tones[key]+" rounded-full px-2.5 py-1.5"} key={key}>{totals[key]} {key==="red"?"to fix":key==="yellow"?"to review":"verified"}</span>)}
             {!rows.length && <span>No items</span>}<span className="pl-1 text-lg text-slate-500">→</span>
           </div>
         </Link>

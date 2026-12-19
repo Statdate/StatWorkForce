@@ -1,3 +1,4 @@
+import { checkRenewals } from "./check-mail";
 import { prisma } from "./prisma";
 import { team } from "./agency-scope";
 import { daysLeft, milestone } from "./credential-tracker";
@@ -58,4 +59,5 @@ export async function processCredentialReminders(send:Send, now=new Date()) {
   }
   for(const batch of groups.values()) if(batch[0].user.email) await notify(batch,false);
   await notify(records,true);
+  await checkRenewals(send,now);
 }

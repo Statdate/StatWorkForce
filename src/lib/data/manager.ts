@@ -1,4 +1,5 @@
 import "server-only";
+import { isStaff } from "../agency-scope";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireRole, scopedUnitIds, type CurrentUser } from "@/lib/dal";
@@ -341,12 +342,13 @@ export async function getUnitCredentials(unitId: string) {
  * web's [unitId] pages, so its Credentials tab shows one combined
  * expiration overview instead. */
 export async function getUnitCredentialsForManager(manager: CurrentUser, unitIds?: string[]) {
+  if(isStaff(manager.hospitalId))return {credentials:[],workersWithoutCredentials:[]};
   const scoped = unitIds ?? (await allScopedUnitIds(manager));
   if (scoped.length === 0) return { credentials: [], workersWithoutCredentials: [] };
 
   const [credentials, workersWithoutCredentials] = await Promise.all([
     prisma.credential.findMany({
-      where: { deletedAt: null, user: { accountType: "WORKER", unitMemberships: { some: { unitId: { in: scoped } } } } },
+      where: { deletedAt: null, user: { accountType: "WORKER", hospitalId:manager.hospitalId, unitMemberships: { some: { unitId: { in: scoped } } } } },
       omit: { fileData: true },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, badgeNumber: true } },
@@ -355,7 +357,7 @@ export async function getUnitCredentialsForManager(manager: CurrentUser, unitIds
     }),
     prisma.user.findMany({
       where: {
-        accountType: "WORKER",
+        accountType: "WORKER", hospitalId:manager.hospitalId,
         unitMemberships: { some: { unitId: { in: scoped } } },
         credentials: { none: { deletedAt: null } },
       },

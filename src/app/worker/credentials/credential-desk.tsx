@@ -1,5 +1,6 @@
 "use client";
 
+import { license } from "@/lib/check-catalog";
 import {status,tones} from "@/lib/credential-tracker";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +9,7 @@ import type { CredentialType } from "@/generated/prisma/client";
 import { CredentialPreviewButton } from "@/components/credential-preview-button";
 
 type Entry = {
-  id: string; type: CredentialType; customName: string | null; expirationDate: string;
+  id: string; reviewStatus?:string; type: CredentialType; customName: string | null; expirationDate: string;
   issuingBody: string | null; credentialNumber: string | null; fileName: string | null;
   fileMimeType: string | null; updatedAt: string; deletedAt: string | null;
 };
@@ -35,7 +36,7 @@ function DocumentPicker({ previous, required }: { required?: boolean; previous?:
     if (!files || !f) return;
     const problem = files?.length !== 1 ? "Choose one file at a time." : !f.size ? "This file is empty." :
       f.size > limit ? "This file exceeds 10 MB. Choose a smaller file." :
-      !/\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name) && !/^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/.test(f.type) ? "Choose a supported file type." : "";
+      !/\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name) && !/^(application\/pdf|image\/(jpeg|png|webp|heic|heif|heic-sequence|heif-sequence))$/.test(f.type) ? "Choose a supported file type." : "";
     warn(problem);
     input.setCustomValidity(problem);
     if (problem) { input.value = ""; choose(null); return; }
@@ -48,10 +49,10 @@ function DocumentPicker({ previous, required }: { required?: boolean; previous?:
     <label className="relative flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-teal-700/35 bg-teal-50/50 px-3 py-5 text-center text-sm focus-within:ring-2 focus-within:ring-teal-700 hover:bg-teal-50"
       onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();select(e.dataTransfer.files);}}>
       <input ref={picker} type="file" name="file" aria-label="Choose document" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        accept=".pdf,.jpeg,.jpg,.png,.webp,.heic,.heif" onChange={e=>select(e.currentTarget.files)} />
+        accept=".pdf,.jpeg,.jpg,.png,.webp,.heic,.heif,image/heic,image/heif,image/heic-sequence,image/heif-sequence" onChange={e=>select(e.currentTarget.files)} />
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="text-teal-800" aria-hidden="true"><path d="M12 16V3M6 9l6-6 6 6M4 15v5h16v-5" /></svg>
       <strong className="max-w-full break-all text-teal-900">{file ? file.name : previous ? "Choose a replacement file" : "Choose a file or drop it here"}</strong>
-      <span className="text-xs text-slate-600">{file ? Math.ceil(file.size/1024) + " KB · Choose again to change" : "PDF, JPG, PNG, WebP or HEIC · Up to 10 MB"}</span>
+      <span className="text-xs text-slate-600">{file ? Math.ceil(file.size/1024) + " KB · Choose again to change" : "PDF, JPG, PNG, WebP or HEIC/HEIF · Up to 10 MB"}</span>
     </label>
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     {(file || error) && <button type="button" className={secondary} onClick={()=>{if(picker.current){picker.current.value="";picker.current.setCustomValidity("");}choose(null);warn("");}}>Clear selection</button>}
@@ -73,7 +74,7 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
   const active = records.filter(r=>!r.deletedAt);
   const deleted = records.filter(r=>r.deletedAt);
   function days(r: Entry) { return (Date.parse(r.expirationDate)-Date.parse(today))/86400000; }
-  const views = { All: active, "Due soon": active.filter(r=>days(r)>=0&&days(r)<=60), Expired: active.filter(r=>days(r)<0), "Missing file": active.filter(r=>!r.fileName), Deleted: deleted };
+  const views = { All: active, "Due soon": active.filter(r=>days(r)>=0&&days(r)<=60), Expired: active.filter(r=>days(r)<0), "Missing file": active.filter(r=>!r.fileName&&!license(r.type)), Deleted: deleted };
   const visible = views[filter as keyof typeof views];
   function open(next: Op, entry?: Entry, fileOnly=false) {
     set({op:next,row:entry,fileOnly}); setType(entry?.type ?? ""); report(""); announce(""); reset(n=>n+1);
@@ -103,10 +104,10 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
   return <div className="mx-auto max-w-4xl space-y-5 pb-10">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-3xl font-bold tracking-tight">My credentials</h1>
-        <p className="mt-1 text-sm text-slate-600">Manage your licenses and certifications. Due soon covers the next 60 days.</p></div>
+        <p className="mt-1 text-sm text-slate-600">License uploads are optional. Use this uploader only for professional credentials.</p></div>
       <button className={primary} onClick={()=>open("create")}>+ Add credential</button>
     </div>
-    {!!missing.length && <p className="rounded-xl bg-red-100 p-4 text-sm text-red-900"><b>Required uploads</b> · {missing.join(" · ")}</p>}
+    {!!missing.length && <p className="rounded-xl bg-red-100 p-4 text-sm text-red-900"><b>Missing credentials</b> · {missing.join(" · ")}</p>}
     {demo && <p className="rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950"><b>Demo only</b> · Use fictional documents.</p>}
     <div className="flex flex-wrap gap-2" aria-label="Filter credentials">
       {Object.entries(views).map(([name,items])=><button key={name} aria-pressed={filter===name} onClick={()=>filterBy(name)}
@@ -126,21 +127,21 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
               {(c.issuingBody || c.credentialNumber) && <p className="text-sm text-slate-500">{[c.issuingBody,c.credentialNumber].filter(Boolean).join(" · ")}</p>}
               <p className="text-sm">{left<0?"Expired":"Expires"} {fmt(c.expirationDate)}</p>
             </div>
-            <span className={"rounded-full px-3 py-1 text-xs font-semibold "+(c.deletedAt?"bg-slate-100":tones[status(left,c.fileName).tone])}>
-              {c.deletedAt ? "Deleted" : status(left,c.fileName).label}</span>
+            <span className={"rounded-full px-3 py-1 text-xs font-semibold "+(c.deletedAt?"bg-slate-100":tones[status(left,c.fileName,c.type,c.reviewStatus).tone])}>
+              {c.deletedAt ? "Deleted" : status(left,c.fileName,c.type,c.reviewStatus).label}</span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-y border-slate-100 bg-slate-50/80 px-5 py-3 text-sm">
-            <p className="min-w-0 break-all text-slate-600">{c.fileName || "No file attached"}</p>
+            <p className="min-w-0 break-all text-slate-600">{c.fileName || (license(c.type)?"No upload required":"No file attached")}</p>
             {!c.deletedAt && <div className="flex flex-wrap items-center gap-3">
               {c.fileName && c.fileMimeType && <CredentialPreviewButton credentialId={c.id} fileName={c.fileName} fileMimeType={c.fileMimeType} />}
-              <button className={secondary} onClick={()=>open("edit",c,true)}>{c.fileName?"Replace file":"Upload file"}</button>
+              <button disabled={busy||refreshing} className={secondary} onClick={()=>open("edit",c,true)}>{c.fileName?"Replace file":license(c.type)?"Attach optional file":"Upload file"}</button>
             </div>}
           </div>
           <div className="flex flex-wrap items-center gap-2 px-4 py-2">
-            {c.deletedAt ? <button className={secondary} onClick={()=>open("restore",c)}>Restore credential</button> : <>
-              <button className={secondary} onClick={()=>open("edit",c)}>Edit or renew</button>
-              {c.fileName && <button className={danger} onClick={()=>open("detach",c)}>Remove file</button>}
-              <button className={danger+" ml-auto"} onClick={()=>open("delete",c)}>Delete credential</button>
+            {c.deletedAt ? <button disabled={busy||refreshing} className={secondary} onClick={()=>open("restore",c)}>Restore credential</button> : <>
+              <button disabled={busy||refreshing} className={secondary} onClick={()=>open("edit",c)}>Edit or renew</button>
+              {c.fileName && <button disabled={busy||refreshing} className={danger} onClick={()=>open("detach",c)}>Remove file</button>}
+              <button disabled={busy||refreshing} className={danger+" ml-auto"} onClick={()=>open("delete",c)}>Delete credential</button>
             </>}
           </div>
         </article>;
@@ -161,10 +162,10 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
             <label className="block">Expiration date<input name="expirationDate" type="date" required defaultValue={row?.expirationDate} className={input} /></label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label>Issuer (optional)<input className={input} name="issuingBody" maxLength={150} defaultValue={row?.issuingBody ?? ""} /></label>
-              <label>Number (optional)<input className={input} name="credentialNumber" maxLength={100} defaultValue={row?.credentialNumber ?? ""} /></label>
+              <label>{license(type)?"License number":"Number (optional)"}<input className={input} name="credentialNumber" required={license(type)&&!fileOnly} maxLength={100} defaultValue={row?.credentialNumber ?? ""} /></label>
             </div>
           </div>
-          <DocumentPicker required={fileOnly} previous={row?.fileName} />
+          {license(type)&&!fileOnly?<p className="text-sm font-medium text-teal-800">No upload required. Enter your license information and expiration date.</p>:<DocumentPicker required={fileOnly} previous={row?.fileName} />}
         </> : <p className="text-sm leading-6">{op==="delete"?"This removes the credential from active lists and reminders. You can restore it and its file from Deleted.":op==="restore"?"This credential and any attached file will appear in your active list again.":"Only the attached file will be permanently removed. Your credential and expiration date will stay on file."}</p>}
         {err && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{err}</p>}
         <div className="flex flex-wrap justify-end gap-3">

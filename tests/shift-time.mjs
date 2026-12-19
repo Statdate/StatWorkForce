@@ -48,3 +48,15 @@ test("branded HTML escapes input, keeps private links intact and has a text alte
   const msg=reminderMessage([{label:"BLS",detail:"Due today",urgent:true}]);
   for(const format of [msg.text,msg.html]) assert.match(format,/Due today.*worker\/credentials/s);
 });
+
+import * as questionBank from "../src/lib/skills.ts";
+test("all ten skill sets are complete with eight questions per section and annual renewal",()=>{
+  const {skills,sections,specialties,anniversary}=questionBank.default??questionBank;
+  assert.equal(Object.keys(specialties).length,10);
+  for(const key of Object.keys(specialties)){
+    assert.equal(skills(key).length,key==="PACU"?96:80);
+    assert.ok(sections(key).every(g=>g.items.length===8&&g.items.every(Boolean)));
+    assert.equal(new Set(skills(key)).size,skills(key).length);
+  }
+  assert.equal(anniversary("2028-02-29").toISOString().slice(0,10),"2029-02-28");
+});

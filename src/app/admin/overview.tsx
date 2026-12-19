@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { clientSummary, fit, roster, shift } from "@/lib/agency";
+import { clearanceSummary } from "@/lib/credential-tracker";
+import { fit, roster, shift } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 import { manageRequest } from "../agency-actions";
@@ -13,8 +14,8 @@ export async function Overview({ query }: { query: Query }) {
   const [requests, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
       where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
-      include: { client: clientSummary, responses: true }, orderBy: { startsAt: "asc" },
-    }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null}}),
+      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: true }, orderBy: { startsAt: "asc" },
+    }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null,declinedAt:null}}),
   ]);
   const available = nurses.filter(n => n.availability.length);
   const needs = nurses.filter(n => work(n,now).length > 0).length;
@@ -79,7 +80,8 @@ export async function Overview({ query }: { query: Query }) {
               {!candidates.length && <p className={small}>{r.weeks ? "Waiting for a nurse to submit interest." : "No responses or availability covering this shift yet."}</p>}
               {candidates.map(({ n, answer, fits }) => <div className={line} key={n.id}>
                 <div><Employee n={n} demo={demo} /><p className={small}>{answer?.matchedAt ? "Matched" : answer?.interestedAt ? r.weeks ? "Interested" : "Volunteered" : "Available"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
-                  {work(n,now).length > 0 && <p className="text-xs font-semibold text-amber-800">Review credentials & tasks</p>}
+                  <Link className="text-xs font-semibold text-teal-900 underline" href={"/admin/staff/"+n.id+suffix}>{clearanceSummary(n,r,now)}</Link>
+                  {n.agencyTasks.length>0&&<p className={small}>Open tasks · {n.agencyTasks.length}</p>}
                 </div>
                 {(answer?.matchedAt || (fits && matches < r.quantity)) && <form action={manageRequest}>{fields}<input type="hidden" name="worker" value={n.id} />
                   <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : "Match"}</button>

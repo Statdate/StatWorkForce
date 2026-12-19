@@ -125,7 +125,7 @@ export async function getCredentialsForUser(userId: string) {
     where: { userId, deletedAt: null },
     // The document bytes never belong in a list payload — fetch them one at a
     // time through getCredentialFileForUser() instead.
-    omit: { fileData: true },
+    omit: { fileData: true, reviewedBy:true },
     orderBy: { expirationDate: "asc" },
   });
 }
@@ -210,7 +210,7 @@ export async function addCredentialForUser(userId: string, input: NewCredentialI
           }
         : {}),
     },
-    omit: { fileData: true },
+    omit: { fileData: true, reviewedBy:true },
   });
 }
 
@@ -235,6 +235,7 @@ export async function saveCredentialFileForUser(
   const result = await prisma.credential.updateMany({
     where: { id: credentialId, userId, deletedAt: null },
     data: {
+      reviewStatus:"pending",reviewedBy:null,reviewedAt:null,
       fileName: file.name,
       fileMimeType: file.mimeType,
       fileData: file.data,
@@ -277,10 +278,11 @@ export async function getCredentialFileForViewer(viewer: CurrentUser, credential
 
   const owner = credential.user;
   const isOwner = owner.id === viewer.id;
+  if(isStaff(owner.hospitalId) && !isOwner && !isAgencyAdmin(viewer))return null;
   const isAdmin = viewer.accountType === "ADMIN" && owner.hospitalId === viewer.hospitalId;
   const viewerUnits = scopedUnitIds(viewer);
   const isManagerOfWorker =
-    viewer.accountType === "MANAGER" &&
+    viewer.accountType === "MANAGER" && viewer.hospitalId===owner.hospitalId &&
     viewerUnits !== null &&
     owner.unitMemberships.some((m) => viewerUnits.includes(m.unitId));
 

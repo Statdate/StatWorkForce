@@ -1,4 +1,5 @@
 import "server-only";
+import {staffId,demoId} from "../agency-scope";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/dal";
 import { credentialDisplayName, EXPIRING_SOON_MS } from "@/lib/credential-types";
@@ -24,7 +25,7 @@ export async function ensureCredentialExpiryNotifications() {
       deletedAt: null,
       expirationDate: { lte: cutoff },
       OR: [{ workerReminderSentAt: null }, { managerReminderSentAt: null }],
-      user: { accountType: "WORKER", isActive: true },
+      user: { accountType: "WORKER", isActive: true,hospitalId:{notIn:[staffId,demoId]} },
     },
     select: {
       id: true,

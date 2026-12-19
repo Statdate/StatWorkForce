@@ -114,6 +114,8 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await field(p,"Facility name").fill("Example Recovery Center");
   await field(p,"City").fill("Valencia");
   await field(p,"Follow-up date").fill(day(3));
+  await p.getByText(/Facility clearance requirements/).first().click();
+  await field(p,"TB screening").check();
   await button(p,"Save hospital").click();
   await see(p,"Hospital record added.");
   const record=p.locator("article").filter({hasText:"Example Recovery Center"});
@@ -205,7 +207,7 @@ test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async(
   const file=await p.evaluate(async path=>{const r=await fetch(path);return [r.status,(await r.blob()).size];},document);
   assert.deepEqual(file,[200,1500009]);
   await button(p,"Edit or renew").click();await field(p,"Expiration date").fill(day(120));
-  await button(p,"Save changes").click();await see(p,"Current");
+  await button(p,"Save changes").click();await p.locator("article").getByText("Current dates · Pending verification",{exact:true}).waitFor();
   await button(p,"Replace file").click();
   await role(p,"dialog","Replace file").waitFor();
   await upload("new.pdf",1200);await see(p,"new.pdf");
@@ -348,8 +350,9 @@ test("staff password change and return to the correct dashboard",async()=>{
 });
 
 
+const candidatePassword=randomUUID();
 test("public application, pending status, review, resend and email confirmation",async()=>{
-  const p=await page(375),account="candidate@example.invalid",pass=randomUUID();
+  const p=await page(375),account="candidate@example.invalid",pass=candidatePassword;
   await open(p,"/nurses");
   const form=p.locator("form").filter({has:p.locator("[name=preference]")});
   const travelChoice = role(form,"checkbox","Travel jobs");
@@ -567,6 +570,155 @@ test("credential reminders are private, deduplicated and retry independently",as
     await db.credential.update({where:{id:ids[0]},data:{deletedAt:now}});
     await run(capture,new Date("2020-01-08T19:00Z"));assert.equal(sent.length,5);
   } finally {await db.credential.deleteMany({where:{id:{in:ids}}});await db.$disconnect();}
+});
+
+test("license without upload, owner verification, HEIC round trip and access restrictions",async()=>{
+  await open(nurse,"/worker/credentials");
+  const add=async type=>{
+    await button(nurse,"+ Add credential").click();
+    await nurse.getByRole("combobox").selectOption(type);
+    await field(nurse,"Expiration date").fill(day(180));
+  };
+  await add("RN_LICENSE");await field(nurse,"License number").fill("FICTIONAL-01");
+  assert.equal(await nurse.locator("input[type=file]").count(),0);
+  await button(nurse,"Save credential").click();await see(nurse,"No upload required");
+  await open(agency,"/admin/staff");await role(agency,"link","Jamie Example, RN").click();
+  const license=agency.locator("article").filter({hasText:"RN License (Nursing)"});
+  await license.getByText("Review & verify").click();
+  await button(license,"Mark verified").click();await see(license,"Confirm the license number");
+  await license.getByRole("checkbox").check();
+  await button(license,"Mark verified").click();await license.getByText("Verified",{exact:true}).waitFor();
+  await open(nurse,"/worker/credentials");
+  const rn=nurse.locator("article").filter({hasText:"RN License (Nursing)"});
+  await see(rn,"Verified");
+  await button(rn,"Edit or renew").click();await field(nurse,"Expiration date").fill(day(210));
+  await button(nurse,"Save changes").click();await see(rn,"Pending verification");
+  await add("CPAN");
+  // A 64x64 solid teal HEIC image.
+  const buffer=Buffer.from("AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAUJtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAImlsb2MAAAAAREAAAQABAAAAAAFmAAEAAAAAAAAAHAAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGh2YzEAAAAAwmlwcnAAAACkaXBjbwAAAHhodmNDAQNwAAAAAAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQArQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbqSSmubgIaDAgAAAMACAAAAwAIQGIAAQAHRAHBcrAiQAAAABRpc3BlAAAAAAAAAEAAAABAAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAAkbWRhdAAAABgoAa8TgOaocNP//VxRX+pWr/0/rrSeb98=","base64");
+  await nurse.locator("input[type=file]").setInputFiles({name:"test.HEIC",mimeType:"image/heic",buffer});
+  await see(nurse,"test.HEIC");await button(nurse,"Save credential").click();
+  const path=await role(nurse,"link","Download file").getAttribute("href");
+  for(const p of [nurse,agency]){
+    const response=await p.evaluate(async path=>{
+      const r=await fetch(path);
+      return {status:r.status,type:r.headers.get("content-type"),data:Array.from(new Uint8Array(await r.arrayBuffer()))};
+    },path);
+    assert.equal(response.status,200);
+    assert.equal(response.type,"image/heic");
+    assert.deepEqual(Buffer.from(response.data),buffer);
+  }
+  const other=await page(375);
+  try{
+    await login(other,"Staff","candidate@example.invalid",candidatePassword);
+    for(const p of [client,other]){
+      assert.equal(await p.evaluate(async path=>(await fetch(path)).status,path),404);
+      await open(p,new URL(agency.url()).pathname);
+      assert.equal(new URL(p.url()).pathname,"/unauthorized");
+    }
+  }finally{await other.close();}
+});
+
+test("owner batch availability, facility template, verification and private renewal reminders",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {remindItem,checkRenewals}=load("../src/lib/check-mail.ts",import.meta.url);
+  const w=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const facility=await db.agencyHospital.findFirstOrThrow({where:{facilityName:"Example Recovery Center"}});
+  assert.ok(facility.clearanceKeys.includes("TB"));
+  await open(agency,"/admin/staff/"+w.id);
+  await agency.getByText(/Manage availability/).first().click();
+  await agency.getByText("Repeat by weekday",{exact:true}).click();
+  await field(agency,"From").fill(day(82));await field(agency,"Through").fill(day(95));
+  await button(agency,"Mon").click();await button(agency,"Add matching dates (2)").click();
+  await button(agency,"Save 2 dates").click();await see(agency,"Saved 2 dates.");
+  await open(nurse,"/worker/availability");await see(nurse,"Saved hours (2)");
+  await button(agency,"Undo last batch (2)").click();await see(agency,"Removed 2 dates.");
+  await agency.getByText(/Facility-specific requirements/).first().click();
+  await agency.getByText("Apply hospital requirements").click();
+  const template=agency.locator("form").filter({hasText:"Apply requirements"});
+  await template.getByRole("combobox").selectOption(facility.id);
+  await button(template,"Apply requirements").click();await see(template,"Checklist updated.");
+  await agency.getByText(/Occupational health/).first().click();
+  const item=agency.locator("article").filter({hasText:"TB screening"});
+  await see(item,"Example Recovery Center");
+  await button(item,"Email reminder").click();await see(item,"Email service unavailable.");
+  const check=await db.agencyCheck.findFirstOrThrow({where:{workerId:w.id,key:"TB",facilityId:facility.id}});
+  const sent=[],capture=async(...args)=>{sent.push(args);return "accepted";};
+  await Promise.all([remindItem(w.id,check.id,capture),remindItem(w.id,check.id,capture)]);
+  assert.equal(sent.length,1);assert.equal(sent[0][0],w.email);
+  await item.getByText("Record completion").click();
+  await field(item,"Renew by (optional)").fill(day(5));
+  await button(item,"Verify completion").click();await see(item,"Due in");
+  await remindItem(w.id,check.id,capture);assert.equal(sent.length,1);
+  await checkRenewals(capture,new Date());await checkRenewals(capture,new Date());
+  assert.equal(sent.length,3);assert.equal(sent[2][0],"anthony@statworkforce.com");
+  assert.doesNotMatch(JSON.stringify(sent),/TB screening|Example Recovery Center|FICTIONAL-01/);
+  await open(nurse,"/worker/credentials");await nurse.getByText(/Occupational health/).first().click();
+  await see(nurse,"TB screening");await fits(nurse);
+  await db.$disconnect();
+});
+
+test("decline and restore, delete application and remove invitation without removing workers",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const data={firstName:"Test",lastName:"Cleanup",nurseType:"RN",specialty:"PACU"};
+  const a=await db.staffEnrollment.create({data:{...data,email:"cleanup@example.invalid",preference:"Both",tokenHash:randomUUID(),expiresAt:new Date(day(1))}});
+  const b=await db.staffEnrollment.create({data:{...data,email:"old@example.invalid",tokenHash:randomUUID(),expiresAt:new Date(day(-5))}});
+  await open(agency,"/admin/staff?tab=applications");
+  const confirm=async label=>{agency.once("dialog",d=>d.accept());await button(agency,label).click();};
+  await confirm("Decline");await see(agency,"Declined (1)");
+  assert.equal((await db.staffEnrollment.findUniqueOrThrow({where:{id:a.id}})).tokenHash,null);
+  await agency.getByText("Declined (1)").click();await confirm("Restore");await see(agency,"Awaiting review");
+  await confirm("Delete application");await see(agency,"Applications & invitations (1)");
+  await confirm("Remove invitation");await agency.locator("#applications").waitFor({state:"detached"});
+  assert.equal(await db.staffEnrollment.count({where:{id:{in:[a.id,b.id]}}}),0);
+  await role(agency,"link","Jamie Example, RN").waitFor();await db.$disconnect();
+});
+
+test("assign, save, attest, review and generate a restricted hospital skills report",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {skillMail}=load("../src/lib/skill-mail.ts",import.meta.url);
+  const {skills}=load("../src/lib/skills.ts",import.meta.url);
+  const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const path="/admin/staff/"+worker.id;
+  await open(agency,path);
+  await agency.getByText(/Skills & competencies/).first().click();
+  await button(agency,"Assign RN").click();await see(agency,"In progress");
+  const assigned=await db.skillAssessment.findFirstOrThrow({where:{workerId:worker.id,specialty:"RN"}});
+  const sent=[],capture=async(...args)=>{sent.push(args);return "accepted";};
+  await skillMail(capture,new Date(),assigned.id);await skillMail(capture,new Date(),assigned.id);
+  assert.equal(sent.length,1);assert.equal(sent[0][0],worker.email);
+  assert.match(sent[0][3],/worker\/skills/);
+  await open(nurse,"/worker/skills");
+  await nurse.getByText(/General RN/).first().click();
+  const questions=skills("RN");
+  for(let i=0;i<8;i++)await button(nurse,questions[i]+" · "+(i%5)).click();
+  await button(nurse,"Save & next").click();await see(nurse,"Section 2 of 10");await fits(nurse);
+  await open(nurse,"/worker/skills");await nurse.getByText(/General RN/).first().click();
+  await see(nurse,"Section 2 of 10");
+  for(let i=8;i<80;i++){
+    await button(nurse,questions[i]+" · 3").click();
+    if(i%8===7&&i<79){await button(nurse,"Save & next").click();await see(nurse,"Section "+(2+Math.floor(i/8))+" of 10");}
+  }
+  assert.equal(await button(nurse,"Sign & submit").isEnabled(),false);
+  await nurse.getByRole("checkbox").check();await button(nurse,"Sign & submit").click();
+  await see(nurse,"Awaiting review");
+  await open(agency,path+"/skills");await see(agency,"Review ratings 0–2 (6)");
+  await button(agency,"Approve self-assessment").click();await see(agency,"Generate report");
+  await agency.locator('select[name="facility"]').selectOption({label:"Example Recovery Center"});
+  await button(agency,"Generate report").click();await see(agency,"Competency report");
+  assert.doesNotMatch(await agency.locator("main").innerText(),/TB screening|FICTIONAL-01|test.HEIC/);
+  await open(agency,path+"/skills");await see(agency,"Approved");
+  const reviewed=await db.skillAssessment.findUniqueOrThrow({where:{id:assigned.id}});
+  assert.ok(reviewed.approvedAt&&reviewed.expires);
+  const later=new Date(+reviewed.expires-6*86400000);
+  await skillMail(capture,later,assigned.id);await skillMail(capture,later,assigned.id);
+  assert.equal(sent.length,3);assert.equal(sent[2][0],"anthony@statworkforce.com");
+  agency.once("dialog",d=>d.accept());await button(agency,"Request reassessment").click();await see(agency,"History");
+  assert.equal(await db.skillAssessment.count({where:{workerId:worker.id,closedAt:null}}),1);
+  await db.$disconnect();
 });
 
 test("owner email recovery, private response, expiry, password change and replay rejection",async()=>{

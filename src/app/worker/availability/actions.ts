@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { staffUser } from "@/lib/agency";
+import { requireAgencyAdmin } from "@/lib/dal";
+import { staffUser, team } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { batchLimit, checkDates, normalizeTime } from "@/lib/shift-time";
 
@@ -13,12 +14,20 @@ const selection = z.object({
 });
 const removal = z.array(z.object({id:z.string().min(1).max(100),startsAt:z.date(),endsAt:z.date()})).min(1).max(batchLimit);
 
-function refresh() {
+export type Target={id:string;demo:boolean};
+async function resolveWorker(target?:Target) {
+  if(target===undefined) return (await staffUser()).id;
+  await requireAgencyAdmin();
+  const parsed=z.object({id:z.string().min(1),demo:z.boolean()}).parse(target);
+  return (await prisma.user.findFirstOrThrow({where:{...team(parsed.demo),id:parsed.id},select:{id:true}})).id;
+}
+function refresh(target?:Target) {
+  if(target) revalidatePath("/admin/staff/"+target.id);
   for (const path of ["/worker/availability","/worker","/admin","/admin/staff"]) revalidatePath(path);
 }
 
-export async function saveDates(input: unknown) {
-  const { id:workerId } = await staffUser();
+export async function saveDates(input: unknown,target?:Target) {
+  const workerId=await resolveWorker(target);
   const parsed = selection.safeParse(input);
   if (!parsed.success || !parsed.data.start || !parsed.data.end || parsed.data.start===parsed.data.end)
     return { error:"Choose dates and two different 24-hour times." };
@@ -34,15 +43,15 @@ export async function saveDates(input: unknown) {
       }) : [];
       return {added,skipped};
     },{isolationLevel:"Serializable"});
-    refresh();
+    refresh(target);
     return result;
   } catch {
     return {error:"Couldn’t save your availability. Refresh the page to check your hours and try again."};
   }
 }
 
-export async function removeDates(input: unknown) {
-  const {id:workerId}=await staffUser();
+export async function removeDates(input: unknown,target?:Target) {
+  const workerId=await resolveWorker(target);
   const parsed=removal.safeParse(input);
   if(!parsed.success) return {error:"Choose saved dates to remove."};
   // A stale tab must never undo a shift that has since been edited.
@@ -51,7 +60,7 @@ export async function removeDates(input: unknown) {
     const result=await prisma.agencyAvailability.deleteMany({
       where:{workerId,endsAt:{gt:new Date()},OR:slots},
     });
-    refresh();
+    refresh(target);
     return {removed:result.count};
   } catch {
     return {error:"Couldn’t remove your dates. Refresh and try again."};

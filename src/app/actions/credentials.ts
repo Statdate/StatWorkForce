@@ -11,6 +11,7 @@ const fields = z.object({
   credentialNumber: z.string().trim().max(100),
   expirationDate: z.iso.date(),
 });
+const resetReview={reviewStatus:"pending",reviewedAt:null,reviewedBy:null};
 const max = 10 * 1024 * 1024;
 function detectFile(bytes: Uint8Array) {
   const head = Buffer.from(bytes.subarray(0,32));
@@ -18,7 +19,7 @@ function detectFile(bytes: Uint8Array) {
   if (head.toString("hex",0,8) === "89504e470d0a1a0a") return "image/png";
   if (head.toString("hex",0,3) === "ffd8ff") return "image/jpeg";
   if (head.toString("ascii",0,4) === "RIFF" && head.toString("ascii",8,12) === "WEBP") return "image/webp";
-  if (/^ftyp(heic|heix|hevc|hevx|mif1|msf1)/.test(head.toString("ascii",4,12))) return "image/heic";
+  if (/^ftyp(heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)/.test(head.toString("ascii",4,12))) return "image/heic";
   return null;
 }
 
@@ -34,8 +35,8 @@ export async function changeCredentialForUser(user: CurrentUser, form: FormData)
   if (op === "delete" || op === "restore" || op === "detach") {
     const result = await prisma.credential.updateMany({
       where: { ...where, deletedAt: op === "restore" ? { not: null } : null },
-      data: op === "detach" ? { fileName: null, fileMimeType: null, fileData: null, fileUploadedAt: null }
-        : { deletedAt: op === "delete" ? new Date() : null },
+      data: op === "detach" ? { ...resetReview, fileName: null, fileMimeType: null, fileData: null, fileUploadedAt: null }
+        : { ...resetReview, deletedAt: op === "delete" ? new Date() : null },
     });
     return result.count ? null : conflict;
   }
@@ -67,7 +68,7 @@ export async function changeCredentialForUser(user: CurrentUser, form: FormData)
   const previous = await prisma.credential.findFirst({ where, select: { expirationDate: true, type: true } });
   if (!previous) return conflict;
   const renewed = previous.type !== type || previous.expirationDate.getTime() !== data.expirationDate.getTime();
-  const result = await prisma.credential.updateMany({ where, data: { ...data,
+  const result = await prisma.credential.updateMany({ where, data: { ...data, ...resetReview,
     ...(renewed ? { workerReminderSentAt: null, managerReminderSentAt: null } : {}) } });
   return result.count ? null : conflict;
 }

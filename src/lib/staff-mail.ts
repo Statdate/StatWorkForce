@@ -1,4 +1,6 @@
 import "server-only";
+import { skillMail } from "./skill-mail";
+import { remindItem } from "./check-mail";
 import { brandedEmail } from "./email-layout";
 import { processCredentialReminders } from "./credential-reminders";
 import { processJobAlerts } from "./job-alerts";
@@ -88,6 +90,16 @@ export async function sendOwnerReset(email: string, grant: string) {
 
 export async function dispatchCredentialReminders() {
   if (!mailReady()) return;
-  try { await processCredentialReminders(deliver); }
+  try { await processCredentialReminders(deliver); await skillMail(deliver,new Date()); }
   catch { console.error("Credential reminder sweep failed"); }
+}
+
+export function sendItemReminder(workerId:string,item:string) {
+  return remindItem(workerId,item,deliver);
+}
+
+export async function emailAssessment(id:string,manual=false){
+  if(!mailReady())return "Email unavailable.";
+  try {return await skillMail(deliver,new Date(),id,manual);}
+  catch {return "Check delivery in the staff record.";}
 }
