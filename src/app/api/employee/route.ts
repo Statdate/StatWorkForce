@@ -1,3 +1,4 @@
+import { betaRequest } from "@/lib/private-beta";
 import { after } from "next/server";
 import { z } from "zod";
 import { corsJson, corsOptionsResponse } from "@/lib/cors";
@@ -12,7 +13,9 @@ import { revalidatePath } from "next/cache";
 
 const response=(data:unknown,status=200)=>corsJson(data,{status,headers:{"Cache-Control":"no-store"}});
 const refresh=()=>{for(const p of ["/worker","/worker/credentials","/worker/skills","/admin","/admin/staff"])revalidatePath(p);};
-export async function GET(){
+export async function GET(request:Request){
+  const beta=await betaRequest(request,"employee");
+  if(beta)return beta;
   const user=await getEmployee();
   if(!user)return response({error:"Sign in with your employee account."},401);
   const [profile,jobs,skills,credentials,checklist,notifications]=await Promise.all([employeeProfile(user.id),employeeJobs(user.id),employeeSkills(user.id),getCredentialsForUser(user.id),employeeChecklist(user.id),prisma.notification.findMany({where:{userId:user.id},orderBy:{sentAt:"desc"},take:50,select:{id:true,title:true,body:true,sentAt:true}})]);
@@ -25,6 +28,8 @@ const requestSchema=z.discriminatedUnion("action",[
   z.object({action:z.literal("skills"),id:z.string().min(1).max(100),version:z.iso.datetime(),ratings:z.array(z.number().int().min(-1).max(4)).max(150),attest:z.boolean()}),
 ]);
 export async function POST(request:Request){
+  const beta=await betaRequest(request,"employee");
+  if(beta)return beta;
   const user=await getEmployee();
   if(!user)return response({error:"Sign in with your employee account."},401);
   try{
