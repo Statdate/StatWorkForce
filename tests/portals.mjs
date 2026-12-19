@@ -143,7 +143,7 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await button(record,"Create hospital login").click();
   await see(record,"This email is already in use.");
   await emailField.fill(address.toUpperCase());
-  const [loginEmail,pass]=await issue(p,"Create hospital login");
+  const [loginEmail,initialPass]=await issue(p,"Create hospital login");
   assert.equal(loginEmail,address);
   await open(client,"/login");
   assert.equal(await field(client,"Hospital email").getAttribute("type"),"email");
@@ -152,9 +152,42 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await field(client,"Password").fill(password);
   await button(client,"Sign in").click();
   await see(client,"Check your email and password.");
-  await login(client,"Hospitals",loginEmail.toUpperCase(),pass);
+  await login(client,"Hospitals",loginEmail.toUpperCase(),initialPass);
   await see(client,"Example Recovery Center");
   await button(client,"Sign out").click();await client.waitForURL("**/login");
+  const pass=randomUUID();
+  await client.getByText("Forgot your password?",{exact:true}).click();
+  await field(client,"Email for password reset").fill(email);
+  await button(client,"Email me a reset link").click();
+  await see(client,"If this email matches an active hospital account");
+  const db=new (createRequire(import.meta.url)("pg").Client)({connectionString:process.env.DATABASE_URL});
+  await db.connect();
+  try{
+    const digest=value=>createHash("sha256").update(value).digest("hex");
+    const {id,hospitalId,accountType,passwordHash}=(await db.query('SELECT * FROM "User" WHERE email=$1',[address])).rows[0];
+    const version=digest(JSON.stringify([id,hospitalId,accountType,passwordHash]));
+    const token="hospital."+randomBytes(32).toString("base64url");
+    await db.query(`INSERT INTO "StaffReset" (email,digest,version,"issuedAt") VALUES ($1,$2,$3,now()-interval '31 minutes')`,
+      ["hospital:"+address,digest(token),version]);
+    async function resetHospital(value){
+      await open(client,"/login");
+      await open(client,"/login/recover-hospital#"+value);
+      await field(client,"New password").fill(pass);
+      await field(client,"Confirm new password").fill(pass);
+      await button(client,"Save hospital password").click();
+    }
+    await resetHospital(token);
+    await see(client,"This link is invalid or expired.");
+    await db.query('UPDATE "StaffReset" SET "issuedAt"=now() WHERE digest=$1',[digest(token)]);
+    await resetHospital(token.replace("hospital.","self."));
+    await see(client,"This link is invalid or expired.");
+    await resetHospital(token);
+    await see(client,"Password saved.");
+    await resetHospital(token);
+    await see(client,"This link is invalid or expired.");
+    await login(client,"Hospitals",address,pass);
+    await button(client,"Sign out").click();await client.waitForURL("**/login");
+  }finally{await db.end();}
   // Exercise the transition from a legacy account without losing its password.
   const {Client}=createRequire(import.meta.url)("pg");
   const legacy=new Client({connectionString:process.env.DATABASE_URL});

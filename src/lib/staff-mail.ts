@@ -131,3 +131,12 @@ export async function sendIntake(email:string,token:string){
     "Submitting a profile does not create a contract or a staffing order. Reply to this email if you have questions."
   ].join("\n\n"))==="accepted";
 }
+
+export async function sendHospitalReset(email:string,token:string){
+  return await deliver(email,"Reset your Stat Workforce hospital password",[
+    "Use the button below to choose a new password for your hospital portal. This private link works once and expires in 30 minutes.",
+    "https://statworkforce.com/login/recover-hospital#"+token,
+    "After saving, select Hospitals and sign in with this email and your new password.",
+    "If you didn’t request this, ignore this email. Your password will stay the same. Never forward this link."
+  ].join("\n\n"))==="accepted";
+}
