@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 import { getItem, setItem, deleteItem } from "@/lib/storage";
-import { login as apiLogin, getEmployeeData, TOKEN_KEY } from "@/lib/api";
+import { login as apiLogin, identity, TOKEN_KEY } from "@/lib/api";
 import { registerForPushNotificationsAsync, unregisterEmployeePush } from "@/lib/push-notifications";
 import { isBiometricEnabled, authenticateWithBiometrics } from "@/lib/biometric";
 
@@ -45,8 +45,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = await getItem(TOKEN_KEY);
       if (token) {
         try {
-          const {profile}=await getEmployeeData();
-          setUser({...profile,accountType:"WORKER",badgeNumber:""});
+          const profile=await identity();
+          setUser({...profile,badgeNumber:""});
           if (await isBiometricEnabled()) {
             setIsLocked(true);
           }
@@ -60,11 +60,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function signIn(badgeNumber: string, password: string) {
-    const { token, user: loggedInUser } = await apiLogin(badgeNumber, password);
+    const { token } = await apiLogin(badgeNumber, password);
     await setItem(TOKEN_KEY, token);
     try {
-      const {profile}=await getEmployeeData();
-      setUser({...profile,accountType:loggedInUser.accountType,badgeNumber:""});
+      const profile=await identity();
+      setUser({...profile,badgeNumber:""});
     } catch (e) { await deleteItem(TOKEN_KEY); throw e; }
     setIsLocked(false);
     registerForPushNotificationsAsync();
