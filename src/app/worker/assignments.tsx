@@ -1,5 +1,5 @@
 import { checkSelect } from "@/lib/check-catalog";
-import { checklist } from "@/lib/credential-tracker";
+import { daysLeft, checklist } from "@/lib/credential-tracker";
 import { AssignmentBoard, type Listing } from "./assignment-board";
 import { EmailAlerts } from "./email-alerts";
 import { shiftHours } from "@/lib/shift-time";
@@ -17,6 +17,7 @@ export async function Assignments({ query }: { query: Query }) {
   const [profile, requests] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
       jobSubscriptions: { where: { email: user.email ?? "" }, select: { kind: true } },
+      assessments:{where:{closedAt:null},select:{submittedAt:true,approvedAt:true,expires:true}},
       nurseType: true, specialties: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true,
       credentials:{where:{deletedAt:null},select:{type:true,customName:true,reviewStatus:true,fileName:true,expirationDate:true}}, availability: { where: { endsAt: { gt: now } }, orderBy: { startsAt: "asc" } },
       agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" } },
@@ -62,6 +63,7 @@ export async function Assignments({ query }: { query: Query }) {
         <AssignmentBoard listings={listings} />
       </div>
       <aside className="min-w-0 space-y-5">
+        {profile.assessments.some(a=>!a.submittedAt||a.approvedAt&&a.expires&&daysLeft(a.expires,now)<=60)&&<Link href="/worker/skills" className="block rounded-xl bg-teal-100 p-4 text-sm font-semibold text-teal-950">Complete your skills checklist →</Link>}
         {(red+yellow)>0 && <Link href="/worker/credentials" className="block rounded-xl bg-amber-100 p-4 text-sm font-semibold text-amber-950">Review credentials →<br/>{red} need action · {yellow} due soon or pending</Link>}
         <EmailAlerts email={demo ? null : user.email} demo={demo} kinds={profile.jobSubscriptions.map(s => s.kind)} />
         <section id="availability" className={card + " space-y-4"}>

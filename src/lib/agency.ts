@@ -37,6 +37,7 @@ export const workerSelect = {
   id: true, firstName: true, lastName: true, email:true, badgeNumber: true, phone: true, nurseType: true,
   specialties: true, serviceUnits: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist: true,
   credentials: { where: { deletedAt: null }, select: { id: true, type: true, customName: true, expirationDate: true, fileName: true, fileMimeType:true, updatedAt:true, reviewStatus:true, reviewedAt:true, issueDate: true, fileUploadedAt: true, issuingBody: true, credentialNumber: true }, orderBy: { expirationDate: "asc" } },
+  assessments:{where:{closedAt:null},select:{specialty:true,submittedAt:true,approvedAt:true,expires:true}},
   agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" }, select: { id: true, title: true, dueAt: true } },
 } as const;
 export function rosterSelect(now: Date) {

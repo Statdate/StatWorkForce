@@ -1,3 +1,5 @@
+import { SkillButton } from "../skill-button";
+import { specialties } from "@/lib/skills";
 import { categories,catalog,license } from "@/lib/check-catalog";
 import { CheckForm, Reminder } from "../check-controls";
 import { AvailabilityPlanner } from "../../../worker/availability/planner";
@@ -38,6 +40,24 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <p className="mt-3 text-sm text-slate-200">{n.email||"No email on file"} · {n.phone||"No phone on file"}</p>
     </header>
     {notice && <p role="status" className="mb-4 rounded-lg bg-teal-50 p-3">{notice}</p>}
+    <details className="mb-3 rounded-xl border border-slate-200 bg-white p-4">
+      <summary className="cursor-pointer font-bold">Skills &amp; competencies · {n.assessments.length} assigned</summary>
+      <div className={line+" my-3"}>
+        <p className={small}>{demo?"Demo · Emails disabled":n.email?"Assigning emails "+n.email:"Portal only · No email linked"}</p>
+        <Link className={subtle} href={"/admin/staff/"+id+"/skills"+(demo?"?mode=demo":"")}>Review assessments &amp; reports →</Link>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+      {Object.entries(specialties).map(([code,title])=>{
+        const a=n.assessments.find(r=>r.specialty===code);
+        return <div key={code} className={line+" rounded-lg border border-slate-200 p-3 text-sm"}>
+          <strong>{title}</strong>
+          {a?<Link className={subtle} href={"/admin/staff/"+id+"/skills"+(demo?"?mode=demo":"")+"#"+code}>{a.approvedAt?"Approved":a.submittedAt?"Review":"In progress"}</Link>:
+            <SkillButton workerId={id} demo={demo} code={code} action="assign" label={"Assign "+code}/>}
+        </div>;
+      })}
+      </div>
+      <p className={small+" mt-3"}>Annual self-assessment · Record exams, observed skills and mandatory education separately under Competency and training.</p>
+    </details>
     <details className="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-4">
       <summary className="cursor-pointer font-bold text-teal-950">Manage availability · {n.availability.length} upcoming</summary>
       <p className="my-3 text-sm">Saving hours for {n.firstName} {n.lastName} · Pacific time. To change a saved window, remove it and add the new hours.</p>
@@ -71,6 +91,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                   <details className="mt-2"><summary className={subtle}>{check.completedOn?"Update check":"Record completion"}</summary>
                     <CheckForm worker={id} demo={demo} key={check.updatedAt.toISOString()}>
                       <input type="hidden" name="id" value={check.id}/><input type="hidden" name="version" value={check.updatedAt.toISOString()}/>
+                      {["KNOWLEDGE","MEDICATION","ANNUAL","MANDATORY"].includes(key)&&<p>Leave renewal blank to use one year from completion.</p>}
                       <div className="flex flex-wrap gap-3">
                         <label>Completed on<input type="date" className={input} name="date" required max={localDate(now)} defaultValue={check.completedOn?.toISOString().slice(0,10)??localDate(now)}/></label>
                         <label>Renew by (optional)<input type="date" className={input} name="renew" defaultValue={check.expires?.toISOString().slice(0,10)}/></label>

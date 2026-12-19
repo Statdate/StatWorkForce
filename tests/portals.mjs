@@ -587,7 +587,7 @@ test("license without upload, owner verification, HEIC round trip and access res
   await license.getByText("Review & verify").click();
   await button(license,"Mark verified").click();await see(license,"Confirm the license number");
   await license.getByRole("checkbox").check();
-  await button(license,"Mark verified").click();await see(license,"Verified");
+  await button(license,"Mark verified").click();await license.getByText("Verified",{exact:true}).waitFor();
   await open(nurse,"/worker/credentials");
   const rn=nurse.locator("article").filter({hasText:"RN License (Nursing)"});
   await see(rn,"Verified");
@@ -674,6 +674,46 @@ test("decline and restore, delete application and remove invitation without remo
   await confirm("Remove invitation");await agency.locator("#applications").waitFor({state:"detached"});
   assert.equal(await db.staffEnrollment.count({where:{id:{in:[a.id,b.id]}}}),0);
   await role(agency,"link","Jamie Example, RN").waitFor();await db.$disconnect();
+});
+
+test("assign, save, attest, review and generate a restricted hospital skills report",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {skillMail}=load("../src/lib/skill-mail.ts",import.meta.url);
+  const {skills}=load("../src/lib/skills.ts",import.meta.url);
+  const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const path="/admin/staff/"+worker.id;
+  await open(agency,path);
+  await agency.getByText(/Skills & competencies/).first().click();
+  await button(agency,"Assign RN").click();await see(agency,"In progress");
+  const assigned=await db.skillAssessment.findFirstOrThrow({where:{workerId:worker.id,specialty:"RN"}});
+  const sent=[],capture=async(...args)=>{sent.push(args);return "accepted";};
+  await skillMail(capture,new Date(),assigned.id);await skillMail(capture,new Date(),assigned.id);
+  assert.equal(sent.length,1);assert.equal(sent[0][0],worker.email);
+  assert.match(sent[0][3],/worker\/skills/);
+  await open(nurse,"/worker/skills");
+  await nurse.getByText(/General RN/).first().click();
+  const questions=skills("RN");
+  for(let i=0;i<8;i++)await button(nurse,questions[i]+" · "+(i%5)).click();
+  await button(nurse,"Save & next").click();await see(nurse,"Section 2 of 10");await fits(nurse);
+  await open(nurse,"/worker/skills");await nurse.getByText(/General RN/).first().click();
+  await see(nurse,"Section 2 of 10");
+  for(let i=8;i<80;i++){
+    await button(nurse,questions[i]+" · 3").click();
+    if(i%8===7&&i<79){await button(nurse,"Save & next").click();await see(nurse,"Section "+(2+Math.floor(i/8))+" of 10");}
+  }
+  assert.equal(await button(nurse,"Sign & submit").isEnabled(),false);
+  await nurse.getByRole("checkbox").check();await button(nurse,"Sign & submit").click();
+  await see(nurse,"Awaiting review");
+  await open(agency,path+"/skills");await see(agency,"Review ratings 0–2 (6)");
+  await button(agency,"Approve self-assessment").click();await see(agency,"Generate report");
+  await field(agency,"Hospital").selectOption({label:"Example Recovery Center"});
+  await button(agency,"Generate report").click();await see(agency,"Competency report");
+  assert.doesNotMatch(await agency.locator("main").innerText(),/TB screening|FICTIONAL-01|test.HEIC/);
+  await open(agency,path+"/skills");await see(agency,"Approved");
+  agency.once("dialog",d=>d.accept());await button(agency,"Request reassessment").click();await see(agency,"History");
+  assert.equal(await db.skillAssessment.count({where:{workerId:worker.id,closedAt:null}}),1);
+  await db.$disconnect();
 });
 
 test("owner email recovery, private response, expiry, password change and replay rejection",async()=>{

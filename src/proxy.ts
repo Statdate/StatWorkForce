@@ -33,6 +33,7 @@ export async function proxy(request: NextRequest) {
   const session = await decrypt(cookie);
 
   if (!session?.userId) {
+    if(pathname==="/worker/skills")return NextResponse.redirect(new URL("/login/staff?view=skills",request.url));
     if (pathname === "/worker/credentials") return NextResponse.redirect(new URL("/login/staff?view=credentials",request.url));
     if (pathname === "/admin/staff" && request.nextUrl.searchParams.get("tab")==="due") return NextResponse.redirect(new URL("/owner/login?view=credentials",request.url));
     const job = request.nextUrl.searchParams.get("job");

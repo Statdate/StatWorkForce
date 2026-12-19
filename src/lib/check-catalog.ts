@@ -17,7 +17,7 @@ export const catalog: Record<string,string>[]=[
     I9:"I-9 employment eligibility", EMPLOYMENT:"Required employment documentation",
   },
   {
-    SKILLS:"Specialty skills checklist", MEDICATION:"Medication competency", ANNUAL:"Annual competency assessment",
+    SKILLS:"Observed specialty skills validation", KNOWLEDGE:"Clinical knowledge assessment", MANDATORY:"Mandatory education", REMEDIATE:"Remediation and reassessment", MEDICATION:"Medication competency", ANNUAL:"Annual competency assessment",
     HIPAA:"HIPAA training", OSHA:"OSHA training", INFECTION:"Infection prevention", FIRE:"Fire safety",
     VIOLENCE:"Workplace violence prevention",
   },

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 import { team, value, localDate } from "@/lib/agency";
+import { anniversary } from "@/lib/skills";
 import { choices, requiredFor } from "@/lib/credential-tracker";
 import { categoryOf } from "@/lib/check-catalog";
 import { sendItemReminder, mailReady } from "@/lib/staff-mail";
@@ -75,8 +76,10 @@ export async function updateCheck(form:FormData) {
     if(action==="complete" && (!z.iso.date().safeParse(date).success || date>localDate(new Date()) ||
       (renew&&(!z.iso.date().safeParse(renew).success||renew<date))))return "Check the completion and renewal dates.";
     if(!["complete","reset","remove"].includes(action))return "Choose an action.";
+    const existing=await prisma.agencyCheck.findFirst({where:{id:value(form,"id"),workerId},select:{key:true}});
+    const annual=existing&&["KNOWLEDGE","MEDICATION","ANNUAL","MANDATORY"].includes(existing.key);
     const result=await prisma.agencyCheck.updateMany({where:{id:value(form,"id"),workerId,active:true,updatedAt:new Date(version)},
-      data:action==="remove"?{active:false,updatedBy}:{completedOn:action==="complete"?new Date(date):null,expires:action==="complete"&&renew?new Date(renew):null,updatedBy}});
+      data:action==="remove"?{active:false,updatedBy}:{completedOn:action==="complete"?new Date(date):null,expires:action==="complete"?(renew?new Date(renew):annual?anniversary(date):null):null,updatedBy}});
     if(!result.count)return "This record changed. Refresh before editing.";
   }
   for(const path of ["/admin/staff/"+workerId,"/admin/staff","/admin","/worker","/worker/credentials"])revalidatePath(path);

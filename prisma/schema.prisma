@@ -161,6 +161,7 @@ model JobType {
 // ---------------------------------------------------------------------------
 
 model User {
+  assessments SkillAssessment[]
   agencyChecks AgencyCheck[]
   checklistMail ChecklistMail[]
   credentialChecklist String[] @default(["AUTO"])
@@ -749,4 +750,24 @@ model ChecklistMail {
   accepted DateTime?
   attempts Int @default(1)
   @@id([workerId,item,window])
+}
+
+model SkillAssessment {
+  id String @id @default(cuid())
+  workerId String
+  worker User @relation(fields:[workerId],references:[id],onDelete:Cascade)
+  specialty String
+  revision Int @default(1)
+  currentKey String? @unique
+  ratings Int[]
+  assignedAt DateTime @default(now())
+  assignedBy String
+  submittedAt DateTime?
+  attestedName String?
+  approvedAt DateTime?
+  approvedBy String?
+  expires DateTime?
+  closedAt DateTime?
+  updatedAt DateTime @updatedAt
+  @@index([workerId,assignedAt])
 }

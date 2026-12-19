@@ -7,7 +7,7 @@ import { day, localDate } from "./shift-time";
 
 type Send=(email:string,subject:string,text:string,html:string)=>Promise<string>;
 type Ticket={workerId:string;item:string;window:string};
-async function claim(key:Ticket,now:Date) {
+export async function claim(key:Ticket,now:Date) {
   const inserted=await prisma.checklistMail.createMany({data:[{...key,attempted:now}],skipDuplicates:true});
   if(inserted.count) return true;
   const retry=await prisma.checklistMail.updateMany({

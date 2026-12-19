@@ -1,5 +1,6 @@
 import { dateOnly, shift, type Nurse } from "@/lib/agency";
-import { checklist, tones } from "@/lib/credential-tracker";
+import { specialties } from "@/lib/skills";
+import { daysLeft, checklist, tones } from "@/lib/credential-tracker";
 import Link from "next/link";
 import { staffUpdate } from "../agency-actions";
 import { button, input, line, RoleFields, StaffSpecialties, small, subtle } from "../portal-ui";
@@ -8,6 +9,7 @@ import { ProfileDialog } from "./profile-dialog";
 export function work(n: Nurse, now: Date) {
   const items = checklist(n, now).rows.filter(r=>r.tone!=="green");
   return [...items.map(r=>r.name+" · "+r.label+(r.record?" · "+dateOnly(r.record.expirationDate):r.check?.expires?" · "+dateOnly(r.check.expires):"")),
+    ...n.assessments.filter(a=>!a.approvedAt||a.expires&&daysLeft(a.expires,now)<=60).map(a=>specialties[a.specialty]+" · "+(!a.submittedAt?"Skills incomplete":!a.approvedAt?"Skills review needed":"Renew skills · "+dateOnly(a.expires!))),
     ...n.agencyTasks.map(t => t.title + " · " + dateOnly(t.dueAt))];
 }
 
