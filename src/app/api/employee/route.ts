@@ -1,0 +1,63 @@
+import { after } from "next/server";
+import { z } from "zod";
+import { corsJson, corsOptionsResponse } from "@/lib/cors";
+import { getEmployee,employeeJobs,employeeProfile,employeeSkills,employeeChecklist } from "@/lib/data/employee";
+import { decideOfferForUser, respondForUser } from "@/lib/data/agency-responses";
+import { saveSkillsForUser } from "@/lib/data/agency-skills";
+import { dispatchShiftNotices } from "@/lib/staff-mail";
+import { getCredentialsForUser } from "@/lib/data/worker";
+import { changeCredentialForUser } from "@/app/actions/credentials";
+import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+
+const response=(data:unknown,status=200)=>corsJson(data,{status,headers:{"Cache-Control":"no-store"}});
+const refresh=()=>{for(const p of ["/worker","/worker/credentials","/worker/skills","/admin","/admin/staff"])revalidatePath(p);};
+export async function GET(){
+  const user=await getEmployee();
+  if(!user)return response({error:"Sign in with your employee account."},401);
+  const [profile,jobs,skills,credentials,checklist,notifications]=await Promise.all([employeeProfile(user.id),employeeJobs(user.id),employeeSkills(user.id),getCredentialsForUser(user.id),employeeChecklist(user.id),prisma.notification.findMany({where:{userId:user.id},orderBy:{sentAt:"desc"},take:50,select:{id:true,title:true,body:true,sentAt:true}})]);
+  return response({profile,jobs,skills,credentials,checklist,notifications});
+}
+const requestSchema=z.discriminatedUnion("action",[
+  z.object({action:z.literal("profile"),firstName:z.string().trim().min(1).max(80),lastName:z.string().trim().min(1).max(80),phone:z.string().trim().max(40),pushRegistry:z.boolean(),pushTravel:z.boolean()}),
+  z.object({action:z.literal("interest"),id:z.string().min(1).max(100),withdraw:z.boolean()}),
+  z.object({action:z.literal("offer"),id:z.string().min(1).max(100),offer:z.iso.datetime(),decision:z.enum(["accept","decline"])}),
+  z.object({action:z.literal("skills"),id:z.string().min(1).max(100),version:z.iso.datetime(),ratings:z.array(z.number().int().min(-1).max(4)).max(150),attest:z.boolean()}),
+]);
+export async function POST(request:Request){
+  const user=await getEmployee();
+  if(!user)return response({error:"Sign in with your employee account."},401);
+  try{
+    if(request.headers.get("content-type")?.includes("multipart/form-data")){
+      if(Number(request.headers.get("content-length"))>11*1024*1024)return response({error:"Choose a document up to 10 MB."},413);
+      const error=await changeCredentialForUser(user,await request.formData());
+      if(error)return response({error},400);
+      refresh();return response({ok:true});
+    }
+    const parsed=requestSchema.safeParse(await request.json().catch(()=>null));
+    if(!parsed.success)return response({error:"Check your information and try again."},400);
+    const body=parsed.data;
+    if(body.action==="profile"){
+      const {action:_,...data}=body;void _;
+      await prisma.user.update({where:{id:user.id},data});refresh();return response({ok:true});
+    }
+    if(body.action==="skills"){
+      const result=await saveSkillsForUser(user,body);
+      if("error" in result)return response(result,409);
+      refresh();return response(result);
+    }
+    const form=new FormData();form.set("id",body.id);
+    if(body.action==="offer"){
+      form.set("offer",body.offer);form.set("decision",body.decision);
+      const message=await decideOfferForUser(user,form);
+      after(dispatchShiftNotices);refresh();return response({message});
+    }
+    if(body.withdraw)form.set("withdraw","1");
+    const message=await respondForUser(user,form);
+    refresh();return response({message});
+  }catch(e){
+    if(e instanceof Error && "code" in e && ["P2034","P2002"].includes(String(e.code)))return response({error:"This record changed. Refresh and try again."},409);
+    return response({error:"Could not save. Please try again."},500);
+  }
+}
+export const OPTIONS=corsOptionsResponse;

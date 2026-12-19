@@ -11,7 +11,7 @@ const screens = [
 
 export function AdminNav({ current, hasAgencyAccess = false }: { current: string; hasAgencyAccess?: boolean; demo?: boolean }) {
   const links = hasAgencyAccess
-    ? [screens[0], screens[2], { href: "/admin/staff", label: "Agency staff" },
+    ? [screens[0], { href:"/admin/openings",label:"Publish openings" }, screens[2], { href: "/admin/staff", label: "Agency staff" },
        { href: "/admin/staff?tab=due", label: "Expiring & tasks" },
        { href: "/admin/inquiries", label: "Website inquiries" }, screens[1]]
     : [screens[0], ...screens.slice(3)];

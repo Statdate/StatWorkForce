@@ -1,0 +1,8 @@
+{
+  "cli":{"appVersionSource":"remote"},
+  "build":{
+    "preview":{"distribution":"internal","env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com"}},
+    "production":{"autoIncrement":true,"env":{"EXPO_PUBLIC_API_URL":"https://statworkforce.com"}}
+  },
+  "submit":{"production":{}}
+}

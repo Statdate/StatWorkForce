@@ -199,6 +199,9 @@ model User {
   // it, so the most recently signed-in device gets the alert). Null on web-
   // only accounts and before the mobile app registers one.
   expoPushToken String?
+  pushRegistry Boolean @default(false)
+  pushTravel Boolean @default(false)
+  employeePushes EmployeePush[]
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -624,6 +627,7 @@ model AgencyAvailability {
 
 model AgencyRequest {
   agencyListing Boolean @default(false)
+  employeePushes EmployeePush[]
   alerts       JobAlert[]
   id           String           @id @default(cuid())
   clientId     String
@@ -815,4 +819,19 @@ model HospitalIntake {
   answers Json?
   reviewedAt DateTime?
   facilityId String?
+}
+
+// App push outbox: each opening/offer version can notify a worker only once.
+model EmployeePush {
+  id String @id @default(cuid())
+  workerId String
+  worker User @relation(fields:[workerId], references:[id], onDelete:Cascade)
+  requestId String
+  request AgencyRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
+  event String
+  attempts Int @default(0)
+  nextAttemptAt DateTime? @default(now())
+  acceptedAt DateTime?
+  @@unique([workerId,requestId,event])
+  @@index([nextAttemptAt])
 }

@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 import { getItem, setItem, deleteItem } from "@/lib/storage";
-import { login as apiLogin, getMe, TOKEN_KEY } from "@/lib/api";
-import { registerForPushNotificationsAsync } from "@/lib/push-notifications";
+import { login as apiLogin, getEmployeeData, TOKEN_KEY } from "@/lib/api";
+import { registerForPushNotificationsAsync, unregisterEmployeePush } from "@/lib/push-notifications";
 import { isBiometricEnabled, authenticateWithBiometrics } from "@/lib/biometric";
 
 type AuthUser = {
@@ -45,8 +45,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = await getItem(TOKEN_KEY);
       if (token) {
         try {
-          const me = await getMe();
-          setUser(me);
+          const {profile}=await getEmployeeData();
+          setUser({...profile,accountType:"WORKER",badgeNumber:""});
           if (await isBiometricEnabled()) {
             setIsLocked(true);
           }
@@ -62,17 +62,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signIn(badgeNumber: string, password: string) {
     const { token, user: loggedInUser } = await apiLogin(badgeNumber, password);
     await setItem(TOKEN_KEY, token);
-    const me = await getMe();
-    setUser(me ?? { ...loggedInUser, badgeNumber });
+    try {
+      const {profile}=await getEmployeeData();
+      setUser({...profile,accountType:loggedInUser.accountType,badgeNumber:""});
+    } catch (e) { await deleteItem(TOKEN_KEY); throw e; }
     setIsLocked(false);
     registerForPushNotificationsAsync();
   }
 
-  async function signOut() {
+  const signOut=useCallback(async()=>{
+    await unregisterEmployeePush().catch(()=>undefined);
     await deleteItem(TOKEN_KEY);
     setUser(null);
     setIsLocked(false);
-  }
+  },[]);
 
   async function unlock() {
     const success = await authenticateWithBiometrics('Unlock Stat Workforce');

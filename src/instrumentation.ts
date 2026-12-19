@@ -2,6 +2,13 @@
 // and retry transient delivery failures without blocking a hospital submission.
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    const {processEmployeePushes}=await import("./lib/employee-push");
+    async function pushes(){
+      try { await processEmployeePushes(); }
+      catch { console.warn("Employee push sweep failed; will retry."); }
+      finally { setTimeout(pushes,60_000).unref(); }
+    }
+    setTimeout(pushes,60_000).unref();
     if (!process.env.GMAIL_APP_PASSWORD?.trim()) return;
     const { dispatchJobAlerts, dispatchCredentialReminders } = await import("./lib/staff-mail");
     async function credentials() {

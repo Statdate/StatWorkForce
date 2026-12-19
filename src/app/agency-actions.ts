@@ -1,5 +1,7 @@
 "use server";
 
+import { respondForUser, decideOfferForUser } from "@/lib/data/agency-responses";
+import { queueEmployeeOffer, processEmployeePushes } from "@/lib/employee-push";
 import { after } from "next/server";
 import { dispatchShiftNotices } from "@/lib/staff-mail";
 import { choices } from "@/lib/credential-tracker";
@@ -7,7 +9,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAgencyAdmin } from "@/lib/dal";
-import { clientUser, demoId, fit, interval, nurseTypes, rosterSelect, services, staffUser, team, value } from "@/lib/agency";
+import { clientUser, fit, interval, nurseTypes, rosterSelect, services, staffUser, team, value } from "@/lib/agency";
 import type { Prisma } from "@/generated/prisma/client";
 
 function finish(path: string, message: string): never {
@@ -24,7 +26,7 @@ async function save(path: string, change: (tx: Prisma.TransactionClient) => Prom
   let message: string;
   try {
     message = await prisma.$transaction(change, { isolationLevel: "Serializable" });
-    if(notify)after(dispatchShiftNotices);
+    if(notify)after(async()=>{await Promise.allSettled([dispatchShiftNotices(),processEmployeePushes()]);});
   } catch (e) {
     if (!(e instanceof Error && "code" in e && ["P2034","P2002"].includes(String(e.code)))) throw e;
     message = "This record just changed. Please check it and try again.";
@@ -114,50 +116,24 @@ export async function availability(form: FormData) {
 
 export async function respond(form: FormData) {
   const user = await staffUser();
-  const requestId = value(form,"id"), workerId = user.id;
-  await save("/worker?tab=activity", async tx => {
-    const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, agencyListing:true, client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
-      include: { responses: true },
-    });
-    if (!request) return "That assignment is no longer open.";
-    const mine = request.responses.find(r => r.workerId === workerId);
-    if (mine?.matchedAt) return "Contact Stat Workforce to change your match.";
-    if (value(form,"withdraw")) {
-      await tx.agencyResponse.deleteMany({ where: { requestId, workerId, matchedAt: null } });
-      return "Response withdrawn.";
-    }
-    if (request.responses.filter(r => r.matchedAt).length >= request.quantity) return "All openings are matched.";
-    const worker = await tx.user.findUniqueOrThrow({ where: { id: workerId }, select: rosterSelect(new Date()) });
-    if (!fit(worker, request, true)) return "Check your specialty, role and existing matches with Stat Workforce.";
-    if (!mine) await tx.agencyResponse.create({ data: { requestId, workerId, interestedAt: new Date() } });
-    return request.weeks ? "Travel interest sent. Stat Workforce will review your inquiry." : "You volunteered for this shift. Await confirmation before reporting.";
-  });
+  let message: string;
+  try { message = await respondForUser(user, form); }
+  catch (e) {
+    if (!(e instanceof Error && "code" in e && ["P2034","P2002"].includes(String(e.code)))) throw e;
+    message = "This record just changed. Please check it and try again.";
+  }
+  finish("/worker?tab=activity", message);
 }
 
 export async function decideOffer(form:FormData){
   const user=await staffUser();
-  const demo=user.hospitalId===demoId;
-  const requestId=value(form,"id"),workerId=user.id;
-  const decision=value(form,"decision");
-  const stale="This offer is no longer waiting for a response. Refresh your assignments.";
-  await save("/worker?tab=activity",async tx=>{
-    if(decision!=="accept"&&decision!=="decline")return stale;
-    const matchedAt=new Date(value(form,"offer"));
-    if(!Number.isFinite(+matchedAt))return stale;
-    const now=new Date();
-    const key={requestId,workerId};
-    const changed=await tx.agencyResponse.updateMany({
-      where:{...key,matchedAt,acceptedAt:null,declinedAt:null,worker:team(demo),
-        request:{closedAt:null,startsAt:{gt:now},client:{isDemo:demo,archivedAt:null,status:{not:"INACTIVE"}}}},
-      data:decision==="accept"?{acceptedAt:now}:{declinedAt:now,matchedAt:null,interestedAt:null}
-    });
-    if(!changed.count)return stale;
-    await tx.shiftNotice.deleteMany({where:{...key,kind:"offer",sentAt:null}});
-    if(decision==="decline")return "Offer declined. Stat Workforce can now offer it to another nurse.";
-    if(!demo)await tx.shiftNotice.createMany({data:["admin","hospital"].map(kind=>({...key,kind}))});
-    return "Offer accepted. Wait for final confirmation before reporting.";
-  },!demo);
+  let message:string;
+  try { message=await decideOfferForUser(user,form); after(dispatchShiftNotices); }
+  catch(e){
+    if (!(e instanceof Error && "code" in e && ["P2034","P2002"].includes(String(e.code)))) throw e;
+    message = "This record just changed. Please check it and try again.";
+  }
+  finish("/worker?tab=activity",message);
 }
 
 export async function manageRequest(form: FormData) {
@@ -199,7 +175,7 @@ export async function manageRequest(form: FormData) {
     await tx.shiftNotice.deleteMany({where:key});
     await tx.agencyResponse.upsert({ where:{requestId_workerId:key}, create:{...key,matchedAt:reviewedAt},
       update:{matchedAt:reviewedAt,acceptedAt:null,declinedAt:null} });
-    if(!demo)await tx.shiftNotice.create({data:{...key,kind:"offer"}});
+    if(!demo){await tx.shiftNotice.create({data:{...key,kind:"offer"}});await queueEmployeeOffer(tx,workerId,request,reviewedAt);}
     await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
     return "Match saved. Offer queued for email. Awaiting the nurse’s response.";
   },!demo);
