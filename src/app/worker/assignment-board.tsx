@@ -15,7 +15,7 @@ export type Listing = {
 const tabs = [
   { id: "travel", name: "Travel jobs", empty: "No travel jobs available right now." },
   { id: "registry", name: "Registry shifts", empty: "No registry shifts available right now." },
-  { id: "activity", name: "My activity", empty: "Your responses and upcoming matches will appear here." },
+  { id: "activity", name: "My activity", empty: "No upcoming assignments yet. Share your availability so Stat Workforce can match you to a shift." },
 ] as const;
 const group = (job: Listing) => job.activity ? "activity" : job.travel ? "travel" : "registry";
 
@@ -26,7 +26,7 @@ export function AssignmentBoard({ listings }: { listings: Listing[] }) {
   const target = listings.find(job => job.id === linked);
   const counts = tabs.map(t => listings.filter(job => group(job) === t.id).length);
   const tab = tabs.find(t => t.id === (target ? group(target) : params.get("tab"))) ??
-    tabs.find((_, i) => counts[i]) ?? tabs[0];
+    (listings.some(job=>job.matched) ? tabs[2] : tabs.find((_, i) => counts[i]) ?? tabs[2]);
   const jobs = listings.filter(job => group(job) === tab.id);
   if (target) jobs.unshift(...jobs.splice(jobs.indexOf(target), 1));
 

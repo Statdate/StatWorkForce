@@ -18,7 +18,7 @@ export async function getPublicJobs() {
   const now = new Date();
   const rows = await prisma.agencyRequest.findMany({
     where: {
-      closedAt: null,
+      agencyListing: true, closedAt: null,
       startsAt: { gt: now },
       endsAt: { gt: now },
       client: {

@@ -295,7 +295,7 @@ test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async(
   await button(p,"Restore").click();await see(p,"Credential restored.");await fits(p);
 });
 
-test("registry request to volunteer, review, provisional match, release and cancellation",async()=>{
+test("private registry request, admin review, provisional match, release and cancellation",async()=>{
   const p=client;
   await open(p,"/hospital");
   await field(p,"Unit").fill("Phase I");
@@ -307,18 +307,18 @@ test("registry request to volunteer, review, provisional match, release and canc
   await field(p,"Start").fill("1830");await button(p,"Save changes").click();await see(p,"Request updated");
   await see(p,"18:30–07:00 (+1 day) PT");
   await open(nurse,"/worker");
-  await see(nurse,"18:30–07:00 (+1 day) PT");
-  await role(nurse,"tab","Travel jobs").click();await see(nurse,"No travel jobs available");
-  await role(nurse,"tab","Registry shifts").click();await button(nurse,"Volunteer for this shift").click();await see(nurse,"Volunteered");
+  assert.equal(await nurse.getByText("Phase I",{exact:false}).count(),0);
   await role(nurse,"tab","Registry shifts").click();await see(nurse,"No registry shifts available");
-  assert.equal(await nurse.getByText("You volunteered for this shift.",{exact:false}).count(),0);
-  await open(agency,"/admin");await see(agency,"Volunteered");
+  assert.equal(await button(nurse,"Volunteer for this shift").count(),0);
+  await open(agency,"/admin");await see(agency,"18:30–07:00 (+1 day) PT");
   await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
+  await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Match").click();await see(agency,"Match saved.");
   await open(p,"/hospital");await see(p,"1 of 1 matched");
   await open(nurse,"/worker");await see(nurse,"Matched · pending confirmation");
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
-  await open(nurse,"/worker");await button(nurse,"Withdraw response").click();await see(nurse,"Response withdrawn.");
+  await open(nurse,"/worker");await see(nurse,"No upcoming assignments yet.");
+  assert.equal(await nurse.getByText("Phase I",{exact:false}).count(),0);
   await open(p,"/hospital");await p.getByText("Cancel request",{exact:true}).click();
   await button(p,"Confirm cancellation").click();await see(p,"Request cancelled.");
 });
@@ -329,11 +329,14 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await field(p,"Unit").fill("PACU travel");
   await field(p,"Shift date").fill(day(40));await field(p,"Start").fill("07:00");await field(p,"End").fill("19:00");
   await button(p,"Submit staffing request").click();await see(p,"Request sent");
+  await open(nurse,"/worker");await role(nurse,"tab","Travel jobs").click();
+  await see(nurse,"No travel jobs available");
+  assert.equal(await button(nurse,"Submit interest").count(),0);
+  await open(agency,"/admin");await see(agency,"PACU travel");
+  await field(agency,"Availability confirmed with nurse").check();
+  await button(agency,"Match").click();await see(agency,"Match saved.");
   await open(nurse,"/worker");await see(nurse,"13 weeks · 36 h/week");
-  await button(nurse,"Submit interest").click();await see(nurse,"Interest sent");
-  await open(agency,"/admin");await see(agency,"Interested");
-  await agency.getByRole("link",{name:/Staff responses/}).click();await see(agency,"Interested");
-  await agency.waitForURL("**/admin?tab=responses");
+  await button(agency,"Remove match").click();await see(agency,"Match removed.");
   await open(agency,"/admin/staff");await field(agency,"Find staff").fill("Jamie");
   await button(agency,"Search").click();await agency.waitForURL("**/admin/staff?q=Jamie");
   await role(agency,"link","Jamie Example, RN").waitFor();
@@ -618,7 +621,7 @@ test("assignment tabs, scroll buttons, search, keyboard and phone layout",async(
     for(let i=0;i<8;i++){
       const startsAt=new Date(day(65+i)+"T14:00:00Z");
       const job=await db.agencyRequest.create({data:{
-        clientId:hospital.id,specialty:"PACU",nurseType:"RN",quantity:1,unit:"Test recovery "+i,
+        agencyListing:true,clientId:hospital.id,specialty:"PACU",nurseType:"RN",quantity:1,unit:"Test recovery "+i,
         startsAt,endsAt:new Date(+startsAt+36000000),...(i===7?{}:{weeks:8,weeklyHours:40}),
       }});
       ids.push(job.id);
@@ -640,7 +643,7 @@ test("assignment tabs, scroll buttons, search, keyboard and phone layout",async(
       await role(nurse,"tab","Travel jobs").press("ArrowRight");await see(nurse,"Test recovery 7");
       assert.equal(await button(nurse,"Submit interest").count(),0);
       await nurse.reload();await see(nurse,"Test recovery 7");await fits(nurse);
-      await role(nurse,"tab","My activity").click();await see(nurse,"Interest sent");
+      await role(nurse,"tab","My activity").click();await see(nurse,"No upcoming assignments yet.");
     }
     await open(nurse,"/worker?job="+ids[6]);
     assert.match(await nurse.locator("#job-list article").first().innerText(),/Test recovery 6/);
@@ -653,7 +656,7 @@ test("assignment tabs, scroll buttons, search, keyboard and phone layout",async(
 test("matching opt-in only, no duplicate alerts, private job link, retry, unsubscribe and cancellation",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
-  const {processJobAlerts}=load("../src/lib/job-alerts.ts",import.meta.url);
+  const {processJobAlerts,queueJobAlerts}=load("../src/lib/job-alerts.ts",import.meta.url);
   const p=await page(375);
   const sent=[];
   const capture=async (email,subject,body)=>{sent.push({email,subject,body});return "accepted";};
@@ -665,7 +668,25 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     await field(client,"Start").fill("0730");await field(client,"End").fill("1930");
     await client.locator('textarea[name="notes"]').fill("Private note for agency only");
     await button(client,"Submit staffing request").click();await see(client,"Request sent");
-    return db.agencyRequest.findFirstOrThrow({where:{unit}});
+    const request=await db.agencyRequest.findFirstOrThrow({where:{unit}});
+    assert.equal(request.agencyListing,false);
+    assert.equal(await db.jobAlert.count({where:{requestId:request.id}}),0);
+    await queueJobAlerts(db,request);
+    assert.equal(await db.jobAlert.count({where:{requestId:request.id}}),0);
+    if(unit==="Recovery east"){
+      await open(nurse,"/worker?job="+request.id);
+      await see(nurse,"That opening is no longer available");
+      assert.equal(await nurse.getByText(unit,{exact:false}).count(),0);
+      const sub=await db.jobSubscription.findFirstOrThrow({where:{kind:"REGISTRY"}});
+      await db.jobAlert.create({data:{requestId:request.id,subscriptionId:sub.id}});
+      await processJobAlerts(capture);assert.equal(sent.length,0);
+    }
+    // Exercise opt-in delivery separately using an independent agency listing fixture.
+    const {clientId,nurseType,quantity,startsAt,endsAt,weeks,weeklyHours}=request;
+    const listing=await db.agencyRequest.create({data:{agencyListing:true,unit:unit+" listing",clientId,nurseType,
+      specialty,quantity,startsAt,endsAt,weeks,weeklyHours}});
+    await queueJobAlerts(db,listing);
+    return listing;
   }
   try{
     await open(nurse,"/worker");
