@@ -16,7 +16,8 @@ export const catalog: Record<string,string>[]=[
     FIT_QUAL:"Qualitative respirator fit test",CONCENTRA_PHYSICAL:"Concentra standard physical",
     PHYSICAL:"Physical examination", TB:"TB screening", MMR:"MMR documentation", VARICELLA:"Varicella documentation",
     HEP_B:"Hepatitis B documentation", TDAP:"Tdap documentation", FLU:"Influenza documentation",
-    COVID:"COVID-19 documentation", FIT:"Respirator fit testing", DRUG:"Drug screening",
+    COVID:"COVID-19 documentation", FLU_DECLINATION:"Influenza vaccine declination",
+    COVID_DECLINATION:"COVID-19 vaccine declination", FIT:"Respirator fit testing", DRUG:"Drug screening",
   },
   {
     BACKGROUND:"Criminal background check", OIG:"OIG exclusion screening", SAM:"SAM exclusion screening",
@@ -34,8 +35,9 @@ export const catalog: Record<string,string>[]=[
 ];
 export const categoryOf=(key:string)=>catalog.findIndex(group=>Object.hasOwn(group,key));
 export const license=(key:string)=>key==="RN_LICENSE" || key==="LPN_LICENSE";
-export const checkSelect={id:true,key:true,scope:true,facilityId:true,facility:{select:{facilityName:true}},completedOn:true,expires:true,updatedAt:true} as const;
-export type Check={id:string;key:string;scope:string;facilityId:string|null;facility:{facilityName:string}|null;completedOn:Date|null;expires:Date|null;updatedAt:Date};
+export const isDeclination=(key:string)=>key==="FLU_DECLINATION"||key==="COVID_DECLINATION";
+export const checkSelect={signedAt:true,id:true,key:true,scope:true,facilityId:true,facility:{select:{facilityName:true}},completedOn:true,expires:true,updatedAt:true} as const;
+export type Check={signedAt?:Date|null;id:string;key:string;scope:string;facilityId:string|null;facility:{facilityName:string}|null;completedOn:Date|null;expires:Date|null;updatedAt:Date};
 export function checkName(c:Check) {
   const base=catalog[categoryOf(c.key)]?.[c.key]??"Checklist item";
   return [base,c.facility?.facilityName,c.facilityId?c.scope.slice(c.facilityId.length+1):c.scope].filter(Boolean).join(" · ");

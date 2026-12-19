@@ -50,7 +50,7 @@ export function checklist<T extends Document>(n: Checklist & { credentials: T[];
     }
   }
   for (const check of n.agencyChecks??[]) {
-    const state=check.completedOn ? status(check.expires?daysLeft(check.expires,now):Infinity,"recorded","","verified") : {tone:"red" as const,label:"Missing"};
+    const state=check.completedOn ? status(check.expires?daysLeft(check.expires,now):Infinity,"recorded","","verified") : check.signedAt ? {tone:"red" as const,label:"Signed · awaiting review"} : {tone:"red" as const,label:"Missing"};
     rows.push({category:categoryOf(check.key),key:check.key,check,record:null,name:checkName(check),...state});
   }
   const totals = { red:0, yellow:0, green:0 };

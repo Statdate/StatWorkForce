@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { team, value, localDate } from "@/lib/agency";
 import { anniversary } from "@/lib/skills";
 import { choices, requiredFor } from "@/lib/credential-tracker";
-import { categoryOf, license } from "@/lib/check-catalog";
+import { categoryOf, isDeclination, license } from "@/lib/check-catalog";
 export async function applyCheck(admin:{id:string},form:FormData){
   const workerId=value(form,"worker"),demo=value(form,"mode")==="demo";
   const person=await prisma.user.findFirst({where:{...team(demo),id:workerId},select:{specialties:true,nurseType:true,credentialChecklist:true}});
@@ -69,10 +69,14 @@ export async function applyCheck(admin:{id:string},form:FormData){
     if(action==="complete" && (!z.iso.date().safeParse(date).success || date>localDate(new Date()) ||
       (renew&&(!z.iso.date().safeParse(renew).success||renew<date))))return "Check the completion and renewal dates.";
     if(!["complete","reset","remove"].includes(action))return "Choose an action.";
-    const existing=await prisma.agencyCheck.findFirst({where:{id:value(form,"id"),workerId},select:{key:true}});
+    const existing=await prisma.agencyCheck.findFirst({where:{id:value(form,"id"),workerId},select:{key:true,signedAt:true}});
+    if(!existing)return "Check unavailable.";
+    const declaration=isDeclination(existing.key);
+    if(declaration&&action==="complete"&&(!existing.signedAt||date<localDate(existing.signedAt)))
+      return "Review the employee signature and use a date on or after signing.";
     const annual=existing&&["KNOWLEDGE","MEDICATION","ANNUAL","MANDATORY"].includes(existing.key);
     const result=await prisma.agencyCheck.updateMany({where:{id:value(form,"id"),workerId,active:true,updatedAt:new Date(version)},
-      data:action==="remove"?{active:false,updatedBy}:{completedOn:action==="complete"?new Date(date):null,expires:action==="complete"?(renew?new Date(renew):annual?anniversary(date):null):null,updatedBy}});
+      data:declaration&&action!=="complete"?{active:action!=="remove",signedAt:null,revision:{increment:1},completedOn:null,expires:null,updatedBy}:action==="remove"?{active:false,updatedBy}:{completedOn:action==="complete"?new Date(date):null,expires:action==="complete"?(renew?new Date(renew):annual?anniversary(date):null):null,updatedBy}});
     if(!result.count)return "This record changed. Refresh before editing.";
   }
   return "Checklist updated.";

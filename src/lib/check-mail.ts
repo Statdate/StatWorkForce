@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import { team } from "./agency-scope";
 import { checklist, daysLeft, milestone } from "./credential-tracker";
-import { checkSelect, license } from "./check-catalog";
+import { checkSelect } from "./check-catalog";
 import { brandedEmail, reminderMessage } from "./email-layout";
 import { day, localDate } from "./shift-time";
 
@@ -18,28 +18,51 @@ export async function claim(key:Ticket,now:Date) {
 }
 
 export async function remindItem(workerId:string,item:string,send:Send,now=new Date()) {
+  return requestItems(workerId,[item],send,now);
+}
+
+export async function requestItems(workerId:string,items:string[],send:Send,now=new Date()) {
+  const ids=[...new Set(items)].sort();
+  if(!ids.length||ids.length>200)return "Choose 1–200 items.";
   const staff=await prisma.user.findFirst({where:{id:workerId,...team(false)},select:{
     email:true,credentialChecklist:true,nurseType:true,specialties:true,
     agencyChecks:{where:{active:true},select:checkSelect},
     credentials:{where:{deletedAt:null},select:{id:true,type:true,customName:true,reviewStatus:true,fileName:true,expirationDate:true}},
   }});
   if(!staff?.email || !/^[^@\s,;<>]+@[^@\s,;<>]+$/.test(staff.email)) return "An active staff email is required.";
-  const row=checklist(staff,now).rows.find(r=>(r.check?.id??r.record?.id??r.key)===item);
-  if(!row||row.tone!=="red") return "This item no longer needs a reminder.";
-  const key={workerId,item,window:"manual:"+localDate(now)};
-  if(!await claim(key,now)) return "Already sent or in progress today.";
-  const subject="A checklist item needs attention";
-  const action=row.check?"Open your private portal and look under “Requested by Stat Workforce.” Contact the agency for next steps.":
-    license(row.key)?"Please update your nursing license information in the portal. No upload is required.":
-    "Please update "+(row.key==="OTHER"?"the outstanding credential":row.name)+" in your private portal.";
-  const text=[action,"https://statworkforce.com/worker/credentials","Please don’t email documents, test results or identification numbers."].join("\n\n");
+  const rows=checklist(staff,now).rows;
+  const selected=ids.map(id=>rows.find(r=>(r.check?.id??r.record?.id??r.key)===id));
+  if(selected.some(r=>!r||r.tone==="green"||r.record?.reviewStatus==="pending"&&r.tone==="yellow"||r.check?.signedAt))
+    return "An item changed or is awaiting review. Refresh and select again.";
+  const window="manual:"+localDate(now);
+  // Claim the whole selection or roll it back, including overlapping individual sends.
+  const busy=new Error("Already sent");
+  try {
+    await prisma.$transaction(async tx=>{
+      for(const item of ids){
+        const ticket={workerId,item,window};
+        const created=await tx.checklistMail.createMany({data:[{...ticket,attempted:now}],skipDuplicates:true});
+        if(created.count)continue;
+        const retry=await tx.checklistMail.updateMany({where:{...ticket,accepted:null,attempts:{lt:3},attempted:{lt:new Date(+now-3600000)}},
+          data:{attempted:now,attempts:{increment:1}}});
+        if(!retry.count)throw busy;
+      }
+    });
+  }catch(error){
+    if(error===busy)return "One or more items already sent or in progress today. Refresh before retrying.";
+    throw error;
+  }
+  const where={workerId,window,item:{in:ids},attempted:now,accepted:null};
+  const subject=ids.length===1?"A checklist item needs attention":"Your Stat Workforce checklist";
+  const text=["Please review "+(ids.length===1?"one requested item":ids.length+" requested items")+" in My credentials. Sign in to see your private checklist, complete assigned forms or update credentials.",
+    "https://statworkforce.com/worker/credentials","Please don’t email documents, test results or identification numbers. For help, call (661) 235-3941."].join("\n\n");
   const result=await send(staff.email,subject,text,brandedEmail(subject,text)).catch(()=>"unsent");
   if(result!=="accepted"){
-    await prisma.checklistMail.deleteMany({where:{...key,accepted:null,attempted:now}});
+    await prisma.checklistMail.deleteMany({where});
     return "Email wasn’t accepted. Please try again.";
   }
-  await prisma.checklistMail.updateMany({where:{...key,attempted:now},data:{accepted:now}});
-  return "Reminder sent.";
+  await prisma.checklistMail.updateMany({where,data:{accepted:now}});
+  return ids.length===1?"Reminder sent.":"Checklist sent in one email.";
 }
 
 // Track renewals for agency checks without putting health or screening details in email.

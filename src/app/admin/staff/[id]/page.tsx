@@ -1,8 +1,8 @@
 import {CredentialBadges} from "@/app/credential-badges";
 import { SkillButton } from "../skill-button";
 import { specialties } from "@/lib/skills";
-import { categories,catalog,license } from "@/lib/check-catalog";
-import { CheckForm, Reminder } from "../check-controls";
+import { categories,catalog,license,isDeclination } from "@/lib/check-catalog";
+import { CheckForm, Reminder, RequestList } from "../check-controls";
 import { AvailabilityPlanner } from "../../../worker/availability/planner";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,6 +24,8 @@ export default async function Profile({params,searchParams}:PageProps & {params:
   }});
   if(!n) notFound();
   const {rows,totals}=checklist(n,now), required=requiredFor(n);
+  const requests=rows.filter(r=>r.tone!=="green"&&!(r.tone==="yellow"&&r.record?.reviewStatus==="pending")&&!r.check?.signedAt)
+    .map(r=>({id:r.check?.id??r.record?.id??r.key,name:r.name,category:categories[r.category]}));
   const facilities=await prisma.agencyHospital.findMany({where:{archivedAt:null,isDemo:demo},select:{id:true,facilityName:true,clearanceKeys:true},orderBy:{facilityName:"asc"}});
   const checksSent=demo?[]:await prisma.checklistMail.findMany({
     where:{workerId:id},select:{item:true,window:true,accepted:true,attempted:true,attempts:true},orderBy:{attempted:"desc"},take:20,
@@ -78,6 +80,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
         <p className={small}>Verify active California RN licenses at the primary source. License uploads are optional. Changes require a new review.</p>
 
         {!demo&&!n.email&&<p className="mt-2 text-sm text-amber-900">Use Switch badge login to email in Agency staff to enable reminders.</p>}
+        {n.email&&<RequestList worker={id} email={n.email} items={requests.filter(r=>!n.checklistMail.some(m=>m.item===r.id))}/>}
         {categories.map((title,index)=>{
           const list=rows.filter(r=>r.category===index);
           const count=list.filter(r=>r.tone!=="green").length;
@@ -89,24 +92,33 @@ export default async function Profile({params,searchParams}:PageProps & {params:
             </summary>
             {list.map(({name,record:c,tone,label,check,key})=>{
               const item=check?.id??c?.id??key;
-              return <article key={item} className="my-3 border-t border-slate-200 pt-3">
-                <div className={line}><strong className="text-sm">{name}</strong><CredentialBadges tone={tone} label={label} verified={c?.reviewStatus==="verified"}/></div>
-                {check?<><p className={small}>{check.completedOn?"Completed "+dateOnly(check.completedOn):"Agency review needed"}{check.expires&&" · Renew by "+dateOnly(check.expires)}</p>
-                  <details className="mt-2"><summary className={subtle}>{check.completedOn?"Update check":"Record completion"}</summary>
+              const waiting=isDeclination(key)&&!check?.signedAt;
+              return <article key={item} className="border-t border-slate-100 first-of-type:mt-3">
+                {check?<details name={"requirement-"+index} className="group py-1">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg px-1 hover:bg-slate-50">
+                    <strong className="text-sm">{name}</strong>
+                    <span className="flex shrink-0 items-center gap-1 text-xs"><span className={tones[tone]+" rounded-md px-2 py-1"}>{waiting?"To sign":check.signedAt&&!check.completedOn?"Signed":label}</span><span className="text-teal-800 group-open:rotate-90">›</span></span>
+                  </summary>
+                <p className={small}>{check.completedOn?"Completed "+dateOnly(check.completedOn):waiting?"Awaiting employee signature":"Agency review needed"}{check.expires&&" · Renew by "+dateOnly(check.expires)}</p>
+                  {isDeclination(key)&&<a className={subtle} href={"/declinations/"+check.id}>{check.signedAt?"Review signed form":"Preview form & history"}</a>}
+                  <div className="mb-3">
                     <CheckForm worker={id} demo={demo} key={check.updatedAt.toISOString()}>
                       <input type="hidden" name="id" value={check.id}/><input type="hidden" name="version" value={check.updatedAt.toISOString()}/>
                       {["KNOWLEDGE","MEDICATION","ANNUAL","MANDATORY"].includes(key)&&<p>Leave renewal blank to use one year from completion.</p>}
-                      <div className="flex flex-wrap gap-3">
-                        <label>Completed on<input type="date" className={input} name="date" required max={localDate(now)} defaultValue={check.completedOn?.toISOString().slice(0,10)??localDate(now)}/></label>
+                      <div hidden={waiting} className={waiting?"hidden":"flex flex-wrap gap-3"}>
+                        <label>Completed on<input type="date" className={input} name="date" required disabled={waiting} min={check.signedAt?localDate(check.signedAt):undefined} max={localDate(now)} defaultValue={check.completedOn?.toISOString().slice(0,10)??localDate(now)}/></label>
                         <label>Renew by (optional)<input type="date" className={input} name="renew" defaultValue={check.expires?.toISOString().slice(0,10)}/></label>
                       </div>
                       <div className={line}>
-                        <button className={button} name="action" value="complete">Verify completion</button>
-                        {check.completedOn&&<button formNoValidate className={subtle} name="action" value="reset">Mark missing</button>}
+                        {!waiting&&<button className={button} name="action" value="complete">{check.completedOn?"Save dates":"Verify completion"}</button>}
+                        {(check.completedOn||check.signedAt)&&<button formNoValidate className={subtle} name="action" value="reset">{check.signedAt?"Request new signature":"Mark missing"}</button>}
                         <button formNoValidate className="text-red-800" name="action" value="remove">Remove requirement</button>
                       </div>
                     </CheckForm>
-                  </details></>:c?<><div className={line+" mt-1 text-sm"}>Expiration · {dateOnly(c.expirationDate)}
+                    {requests.some(r=>r.id===item)&&n.email&&<Reminder worker={id} item={item} sent={n.checklistMail.some(m=>m.item===item)}/>}
+                  </div></details>:<>
+                <div className={line}><strong className="text-sm">{name}</strong><CredentialBadges tone={tone} label={label} verified={c?.reviewStatus==="verified"}/></div>
+                {c?<><div className={line+" mt-1 text-sm"}>Expiration · {dateOnly(c.expirationDate)}
                     {c.fileName&&<a target="_blank" rel="noreferrer" download={c.fileMimeType?.startsWith("image/hei")?c.fileName:undefined} href={"/api/credentials/"+c.id+"/file"} className={subtle}>{c.fileMimeType?.startsWith("image/hei")?"Download HEIC":"Open file"}</a>}</div>
                     <details className={small+" mt-2"}><summary className="cursor-pointer">{c.reviewStatus==="verified"?(license(key)?"Edit expiration & verify":"Review details"):"Review & verify"}</summary>
                       <p>{c.reviewedAt?"Last review · "+dateOnly(c.reviewedAt):"Awaiting verification"}</p>
@@ -125,7 +137,8 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                       <p>Issuer · {c.issuingBody||"Unlisted"}</p><p>Number · {c.credentialNumber||"Unlisted"}</p>
                       {c.issueDate&&<p>Issued · {dateOnly(c.issueDate)}</p>}{c.fileUploadedAt&&<p>Uploaded · {dateOnly(c.fileUploadedAt)}</p>}
                     </details></>:<p className={small}>Awaiting staff submission</p>}
-                {tone==="red"&&!demo&&n.email&&<Reminder worker={id} item={item} sent={n.checklistMail.some(m=>m.item===item)}/>}
+                {requests.some(r=>r.id===item)&&n.email&&<Reminder worker={id} item={item} sent={n.checklistMail.some(m=>m.item===item)}/>}
+                </>}
               </article>;
             })}
             {index===4&&<details className="mt-3 rounded-lg bg-teal-50 p-3 text-sm">
@@ -150,9 +163,10 @@ export default async function Profile({params,searchParams}:PageProps & {params:
               <summary className="cursor-pointer font-semibold text-teal-900">Assign checks</summary>
               <CheckForm worker={id} demo={demo}>
                 <input type="hidden" name="category" value={index}/>
-                <p className={small}>Choose applicable items. Record dates only. Keep supporting records in the appropriate secure system.</p>
+                <p className={small}>{index===1?"Assign a declination only if the employee declines a free vaccine offer. They must sign in My credentials. Check facility requirements before verifying.":"Choose applicable items. Keep supporting records in the appropriate secure system."}</p>
                 {index>0&&<label className="block">Hospital<select required={index===4} name="facility" className={input} defaultValue="">
                   <option value="">{index===4?"Choose a hospital":"Agency-wide"}</option>{facilities.map(f=><option key={f.id} value={f.id}>{f.facilityName}</option>)}</select></label>}
+                <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg bg-white p-2">
                 {Object.entries(catalog[index]).map(([key,label])=>{
                   const assigned=index===0&&list.some(r=>r.key===key);
                   return <div key={key}><label className="flex items-center gap-2">
@@ -162,6 +176,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                     {key==="UNIT"&&<input aria-label="Unit name" className={input} name="unit" placeholder="Unit name" maxLength={80}/>}
                   </div>;
                 })}
+                </div>
                 <button name="action" value="assign" className={button}>Add selected checks</button>
               </CheckForm>
             </details>

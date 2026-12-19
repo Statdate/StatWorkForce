@@ -1,5 +1,5 @@
 import { StaffingRefresh } from "@/app/staffing-refresh";
-import { checkSelect } from "@/lib/check-catalog";
+import { checkSelect, isDeclination } from "@/lib/check-catalog";
 import { daysLeft, checklist } from "@/lib/credential-tracker";
 import { AssignmentBoard, type Listing } from "./assignment-board";
 import { EmailAlerts } from "./email-alerts";
@@ -66,6 +66,7 @@ export async function Assignments({ query }: { query: Query }) {
         <AssignmentBoard listings={listings} />
       </div>
       <aside className="min-w-0 space-y-5">
+        {profile.agencyChecks.some(c=>isDeclination(c.key)&&!c.signedAt)&&<Link href="/worker/credentials" className="block rounded-xl bg-teal-900 p-4 font-semibold text-white">Occupational health · Review forms →</Link>}
         {profile.assessments.some(a=>!a.submittedAt||a.approvedAt&&a.expires&&daysLeft(a.expires,now)<=60)&&<Link href="/worker/skills" className="block rounded-xl bg-teal-100 p-4 text-sm font-semibold text-teal-950">Complete your skills checklist →</Link>}
         {(red+yellow)>0 && <Link href="/worker/credentials" className="block rounded-xl bg-amber-100 p-4 text-sm font-semibold text-amber-950">Review credentials →<br/>{red} need action · {yellow} due soon or pending</Link>}
         <EmailAlerts email={demo ? null : user.email} kinds={profile.jobSubscriptions.map(s => s.kind)} />
