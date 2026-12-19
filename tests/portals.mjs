@@ -311,6 +311,15 @@ test("private registry request, admin review, provisional match, release and can
   await role(nurse,"tab","Registry shifts").click();await see(nurse,"No registry shifts available");
   assert.equal(await button(nurse,"Volunteer for this shift").count(),0);
   await open(agency,"/admin");await see(agency,"18:30–07:00 (+1 day) PT");
+  const row=agency.getByRole("link",{name:/Example Recovery Center.*Phase I/});
+  assert.equal(await row.getAttribute("aria-expanded"),"false");
+  assert.equal(await button(agency,"Match").count(),0);
+  await agency.setViewportSize({width:375,height:820});await fits(agency);
+  await row.click();await button(agency,"Match").waitFor();await fits(agency);
+  await row.click();await button(agency,"Match").waitFor({state:"detached"});
+  await agency.getByRole("link",{name:/Staff available/}).click();await see(agency,"Nurse availability");
+  await agency.setViewportSize({width:1366,height:880});
+  await open(agency,"/admin");await row.click();
   await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
   await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Match").click();await see(agency,"Match saved.");
@@ -330,7 +339,7 @@ test("private registry request, admin review, provisional match, release and can
   await button(nurse,"Decline").click();await button(nurse,"Confirm decline").click();
   await see(nurse,"Offer declined.");await processShiftNotices(capture);
   assert.equal(deliveries.length,1);
-  await open(agency,"/admin");await see(agency,"Offer declined");
+  await open(agency,"/admin");await row.click();await see(agency,"Offer declined");
   await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Offer again").click();await see(agency,"Match saved.");
   await processShiftNotices(capture);assert.equal(deliveries.length,2);
@@ -347,7 +356,7 @@ test("private registry request, admin review, provisional match, release and can
   await open(signedOut,deliveries[3].text.match(/\/admin[?]view=offers/)[0]);
   await see(signedOut,"Agency admin");await signedOut.close();
   await open(p,"/hospital");await see(p,"1 of 1 accepted");
-  await open(agency,"/admin");await see(agency,"Offer accepted");
+  await open(agency,"/admin");await row.click();await see(agency,"Offer accepted");
   await field(agency,"I’ve coordinated this cancellation").check();
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
   await open(nurse,"/worker");await see(nurse,"No upcoming assignments yet.");
@@ -365,7 +374,7 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await open(nurse,"/worker");await role(nurse,"tab","Travel jobs").click();
   await see(nurse,"No travel jobs available");
   assert.equal(await button(nurse,"Submit interest").count(),0);
-  await open(agency,"/admin");await see(agency,"PACU travel");
+  await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*PACU travel/}).click();
   await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Match").click();await see(agency,"Match saved.");
   await open(nurse,"/worker");await see(nurse,"13 weeks · 36 h/week");
