@@ -114,7 +114,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         </Link>
         {!demo && !due && !n.email &&
           <details className="mt-3 rounded-xl bg-slate-50 p-3 text-sm"><summary className="font-semibold text-teal-900">Switch badge login to email</summary>
-            <p className={small}>They’ll keep their password, credentials and schedule. Badge access continues until they confirm the new address. Manage pending links under Applications & invitations.</p>
+            <p className={small}>They’ll keep their password, credentials and schedule. Badge access continues until they confirm the new address. A matching application will be linked and its old invitation replaced. Pending skills checklists will be emailed after activation.</p>
             <InviteForm label="Invite to switch">
               <input type="hidden" name="existing" value={n.id}/>
               <label>Employee email<input type="email" name="email" required maxLength={254} className={input}/></label>
