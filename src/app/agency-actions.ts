@@ -1,9 +1,6 @@
 "use server";
 
 import { choices } from "@/lib/credential-tracker";
-import { after } from "next/server";
-import { queueJobAlerts } from "@/lib/job-alerts";
-import { dispatchJobAlerts } from "@/lib/staff-mail";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -51,25 +48,23 @@ export async function submitRequest(form: FormData) {
   try {
     problem = await prisma.$transaction(async tx=>{
       const existing = await tx.agencyRequest.findFirst({where: {
-        clientId: client.id, ...slot, unit: { equals: unit, mode: "insensitive" }, specialty, nurseType,
+        agencyListing:false, clientId: client.id, ...slot, unit: { equals: unit, mode: "insensitive" }, specialty, nurseType,
         weeks: data.weeks, closedAt: null, id: { not: edit },
       }, select: {id:true}});
       if (existing) return "This shift is already listed. Change its headcount instead of submitting a duplicate.";
       if (edit) {
         const changed = await tx.agencyRequest.updateMany({
-          where: {id:edit, clientId: client.id, closedAt:null, startsAt:{gt:new Date()}, responses:{none:{}}},
+          where: {id:edit, agencyListing:false, clientId: client.id, closedAt:null, startsAt:{gt:new Date()}, responses:{none:{matchedAt:{not:null}}}},
           data: {...data, reviewedAt: null},
         });
         if (!changed.count) return "This request has changed or received a response. Refresh to see its status.";
       } else {
-        const request = await tx.agencyRequest.create({data});
-        if (!client.isDemo) await queueJobAlerts(tx, request);
+        await tx.agencyRequest.create({data:{...data,agencyListing:false}});
       }
       return null;
     }, { isolationLevel: "Serializable" });
   } catch { return { error: "Couldn’t confirm the request. Check your request list before retrying." }; }
   if (problem) return { error: problem };
-  if (!edit && !client.isDemo) after(dispatchJobAlerts);
   finish("/hospital", edit ? "Request updated and sent for review." : "Request sent to Stat Workforce. Track it below.");
 }
 
@@ -77,7 +72,7 @@ export async function cancelRequest(form: FormData) {
   const { client } = await clientUser();
   await save("/hospital", async tx => {
     const result = await tx.agencyRequest.updateMany({
-      where: { id: value(form,"id"), clientId: client.id, closedAt: null, startsAt: { gt: new Date() }, responses: { none: { matchedAt: { not: null } } } },
+      where: { id: value(form,"id"), agencyListing:false, clientId: client.id, closedAt: null, startsAt: { gt: new Date() }, responses: { none: { matchedAt: { not: null } } } },
       data: { closedAt: new Date() },
     });
     return result.count ? "Request cancelled." : "Contact Stat Workforce to change a matched or past request.";
@@ -119,7 +114,7 @@ export async function respond(form: FormData) {
   const requestId = value(form,"id"), workerId = user.id;
   await save("/worker?tab=activity", async tx => {
     const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
+      where: { id: requestId, agencyListing:true, client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
       include: { responses: true },
     });
     if (!request) return "That assignment is no longer open.";
@@ -157,11 +152,11 @@ export async function manageRequest(form: FormData) {
     if (action === "release" && response?.matchedAt) {
       if (response.interestedAt) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null } });
       else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });
-      return "Match removed. The opening is available again.";
+      return "Match removed. You can select another nurse.";
     }
     if (action !== "match" || response?.matchedAt || request.responses.filter(r => r.matchedAt).length >= request.quantity) return "Check remaining openings.";
     const worker = await tx.user.findFirst({ where: { id: workerId, ...team(demo) }, select: rosterSelect(reviewedAt) });
-    if (!worker || !fit(worker, request, !!response?.interestedAt)) return "Check availability, role, specialty and other matches.";
+    if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (request.agencyListing && !!response?.interestedAt))) return "Check availability, role, specialty and other matches.";
     await tx.agencyResponse.upsert({ where: { requestId_workerId: key }, create: { ...key, matchedAt: reviewedAt }, update: { matchedAt: reviewedAt } });
     await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
     return "Match saved. Confirm eligibility and final arrangements separately.";

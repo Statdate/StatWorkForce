@@ -623,6 +623,7 @@ model AgencyAvailability {
 }
 
 model AgencyRequest {
+  agencyListing Boolean @default(false)
   alerts       JobAlert[]
   id           String           @id @default(cuid())
   clientId     String

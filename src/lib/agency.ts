@@ -52,9 +52,9 @@ export const roster = (demo: boolean) => prisma.user.findMany({
   where: team(demo), select: rosterSelect(new Date()), orderBy: { lastName: "asc" },
 });
 export type Nurse = Awaited<ReturnType<typeof roster>>[number];
-export function fit(nurse: Nurse, request: Window & { id: string; nurseType: string; specialty: string; weeks: number | null }, volunteered: boolean) {
+export function fit(nurse: Nurse, request: Window & { id: string; nurseType: string; specialty: string; weeks: number | null }, confirmed: boolean) {
   if (nurse.nurseType !== request.nurseType || !nurse.specialties.includes(request.specialty)) return false;
   if (nurse.responses.some(({ request: other }) => other.id !== request.id && other.startsAt < request.endsAt && other.endsAt > request.startsAt)) return false;
-  return volunteered || (!request.weeks && nurse.availability.some(a => a.startsAt <= request.startsAt && a.endsAt >= request.endsAt));
+  return confirmed || (!request.weeks && nurse.availability.some(a => a.startsAt <= request.startsAt && a.endsAt >= request.endsAt));
 }
 export const clientSummary = { select: { facilityName: true, city: true, isDemo: true } } as const;

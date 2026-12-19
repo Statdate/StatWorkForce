@@ -23,7 +23,7 @@ export async function Assignments({ query }: { query: Query }) {
       agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" } },
     } }),
     prisma.agencyRequest.findMany({
-      where: { startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
+      where: { OR:[{agencyListing:true},{responses:{some:{workerId:user.id,matchedAt:{not:null}}}}], startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       select: { id: true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
         responses: { where: { workerId: user.id }, select: { matchedAt: true } },

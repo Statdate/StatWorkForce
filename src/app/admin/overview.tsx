@@ -22,15 +22,15 @@ export async function Overview({ query }: { query: Query }) {
   const suffix = demo ? "?mode=demo" : "";
   const pending = requests.filter(r => !r.reviewedAt).length;
   const open = requests.reduce((sum,r) => sum + r.quantity - r.responses.filter(a => a.matchedAt).length, 0);
-  const responses = (r:typeof requests[number])=>r.responses.filter(a=>a.interestedAt && !a.matchedAt).length;
+  const matched = (r:typeof requests[number])=>r.responses.filter(a=>a.matchedAt).length;
   const metrics = [
     {id:"new",count:pending,label:"New requests"},
     {id:"open",count:open,label:"Open positions"},
-    {id:"responses",count:requests.reduce((n,r)=>n+responses(r),0),label:"Staff responses"},
+    {id:"matched",count:requests.reduce((n,r)=>n+matched(r),0),label:"Matched staff"},
     {id:"available",count:available.length,label:"Staff available"},
   ];
   const tab=metrics.some(m=>m.id===query.tab && m.id!=="available") ? query.tab : undefined;
-  const visible=requests.filter(r=>tab==="new" ? !r.reviewedAt : tab==="open" ? r.quantity>r.responses.filter(a=>a.matchedAt).length : tab==="responses" ? responses(r)>0 : true);
+  const visible=requests.filter(r=>tab==="new" ? !r.reviewedAt : tab==="open" ? r.quantity>r.responses.filter(a=>a.matchedAt).length : tab==="matched" ? matched(r)>0 : true);
   const board=(filter?:string)=>{
     const params=new URLSearchParams();
     if(demo) params.set("mode","demo");
@@ -66,8 +66,8 @@ export async function Overview({ query }: { query: Query }) {
           const fields = <><input type="hidden" name="id" value={r.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
           const candidates = nurses.map(n => {
             const answer = r.responses.find(a => a.workerId === n.id);
-            return { n, answer, fits: fit(n,r,!!answer?.interestedAt) };
-          }).filter(c => c.answer || c.fits).sort((a,b) => Number(!!b.answer) - Number(!!a.answer));
+            return { n, answer, fits: fit(n,r,true), available:fit(n,r,r.agencyListing && !!answer?.interestedAt) };
+          }).filter(c => c.answer?.matchedAt || c.fits).sort((a,b) => Number(!!b.answer?.matchedAt) - Number(!!a.answer?.matchedAt) || Number(b.available)-Number(a.available));
           return <article key={r.id} className={card + " space-y-3 " + (!r.reviewedAt ? "border-l-4 border-l-[#8b1020]" : "")}>
             <div className={line}>
               <span className={pill}>{r.weeks ? "Travel" : "Registry"} · {matches} of {r.quantity} matched</span>
@@ -76,14 +76,15 @@ export async function Overview({ query }: { query: Query }) {
             <div><h2 className={heading}>{r.client.facilityName}</h2><ShiftInfo item={r} /></div>
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
             <div className="space-y-2 border-t border-slate-200 pt-3">
-              <h3 className="text-sm font-bold text-slate-600">{r.weeks ? "Travel inquiries" : "Volunteers & available staff"}</h3>
-              {!candidates.length && <p className={small}>{r.weeks ? "Waiting for a nurse to submit interest." : "No responses or availability covering this shift yet."}</p>}
-              {candidates.map(({ n, answer, fits }) => <div className={line} key={n.id}>
-                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.matchedAt ? "Matched" : answer?.interestedAt ? r.weeks ? "Interested" : "Volunteered" : "Available"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
+              <h3 className="text-sm font-bold text-slate-600">{r.agencyListing ? "Agency listing" : "Private request"} · Match staff</h3>
+              {!candidates.length && <p className={small}>No staff match this specialty and role without a scheduling conflict.</p>}
+              {candidates.map(({ n, answer, fits, available }) => <div className={line} key={n.id}>
+                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.matchedAt ? "Matched" : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
                   <Link className="text-xs font-semibold text-teal-900 underline" href={"/admin/staff/"+n.id+suffix}>{clearanceSummary(n,r,now)}</Link>
                   {n.agencyTasks.length>0&&<p className={small}>Open tasks · {n.agencyTasks.length}</p>}
                 </div>
-                {(answer?.matchedAt || (fits && matches < r.quantity)) && <form action={manageRequest}>{fields}<input type="hidden" name="worker" value={n.id} />
+                {(answer?.matchedAt || (fits && matches < r.quantity)) && <form className="flex flex-wrap items-center gap-3" action={manageRequest}>{fields}<input type="hidden" name="worker" value={n.id} />
+                  {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
                   <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : "Match"}</button>
                 </form>}
               </div>)}

@@ -15,15 +15,15 @@ export default async function HospitalPage({ searchParams }: PageProps) {
 
   const now = new Date();
   const requests = await prisma.agencyRequest.findMany({
-    where: { clientId: client.id }, orderBy: { createdAt: "desc" },
-    include: { responses: { take: 1, select: { requestId: true } }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
+    where: { clientId: client.id, agencyListing:false }, orderBy: { createdAt: "desc" },
+    include: { responses: { where:{matchedAt:{not:null}}, take: 1, select: { requestId: true } }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
   });
   const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r.responses.length);
   const travel = current ? !!current.weeks : tab === "travel";
   const active = (r:typeof requests[number])=>!r.closedAt && r.startsAt>now;
   const ordered=[...requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt), ...requests.filter(r=>!active(r))];
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
-    <Intro title={client.facilityName} subtitle="Request nursing coverage and track your facility’s requests." demo={client.isDemo} notice={notice} />
+    <Intro title={client.facilityName} subtitle="Your requests go directly to Stat Workforce for private matching." demo={client.isDemo} notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
       <section className={card}>
         <h2 className={heading}>{current ? "Edit request" : "Request staff"}</h2>
@@ -57,7 +57,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
             <ShiftInfo item={r} />
             {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
             {!r.closedAt && !r.responses.length && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
-            {!r.closedAt && !!r.responses.length && r.startsAt > now && <p className={small}>Staff have responded. Contact us to change the shift.</p>}
+            {!r.closedAt && !!r.responses.length && r.startsAt > now && <p className={small}>Stat Workforce has matched staff. Contact us to change the shift.</p>}
             {!r.closedAt && !count && r.startsAt > now && <details><summary className={subtle}>Cancel request</summary>
               <form action={cancelRequest} className="mt-3"><button className={button} name="id" value={r.id}>Confirm cancellation</button></form>
             </details>}

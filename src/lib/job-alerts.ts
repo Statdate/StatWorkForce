@@ -6,6 +6,7 @@ import { shift } from "./shift-time";
 const kindOf = (job: Pick<AgencyRequest, "weeks">) => job.weeks ? "TRAVEL" : "REGISTRY";
 
 export async function queueJobAlerts(tx: Prisma.TransactionClient, job: AgencyRequest) {
+  if (!job.agencyListing) return;
   const subscriptions = await tx.jobSubscription.findMany({
     where: {
       kind: kindOf(job),
@@ -42,7 +43,7 @@ async function sendOne(key: Key, deliver: Deliver) {
         } },
       } },
       request: { select: {
-        weeks: true, weeklyHours: true, quantity: true, specialty: true, nurseType: true,
+        agencyListing:true, weeks: true, weeklyHours: true, quantity: true, specialty: true, nurseType: true,
         startsAt: true, endsAt: true, closedAt: true,
         client: { select: { isDemo: true, archivedAt: true, city: true, status: true } },
         responses: { select: { workerId: true, matchedAt: true } },
@@ -52,7 +53,7 @@ async function sendOne(key: Key, deliver: Deliver) {
   if (!alert) return; // Unsubscribing also removes queued deliveries.
   const { request: job, subscription: { worker, email, kind }, attempts } = alert;
   const live = team(false);
-  if (worker.hospitalId !== live.hospitalId || worker.accountType !== live.accountType ||
+  if (!job.agencyListing || worker.hospitalId !== live.hospitalId || worker.accountType !== live.accountType ||
       !worker.isActive || worker.email !== email || worker.nurseType !== job.nurseType ||
       !worker.specialties.includes(job.specialty) || kindOf(job) !== kind ||
       job.client.isDemo || job.client.archivedAt || job.client.status === "INACTIVE" ||

@@ -1,0 +1,1 @@
+ALTER TABLE "AgencyRequest" ADD COLUMN "agencyListing" BOOLEAN NOT NULL DEFAULT FALSE;

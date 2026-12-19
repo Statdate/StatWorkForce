@@ -14,7 +14,7 @@ export default async function AvailabilityPage(){
     orderBy:{startsAt:"asc"},select:{id:true,startsAt:true,endsAt:true},
   });
   return <DashboardShell userName={user.firstName} roleLabel="Agency staff" nav={<StaffNav active="availability" />}>
-    <Intro title="My availability" subtitle="Share hours with Stat Workforce. You can still volunteer for individual shifts under Assignments." demo={user.hospitalId===demoId} />
+    <Intro title="My availability" subtitle="Share your hours so Stat Workforce can match you to shifts." demo={user.hospitalId===demoId} />
     <AvailabilityPlanner saved={saved} now={now}/>
   </DashboardShell>;
 }
