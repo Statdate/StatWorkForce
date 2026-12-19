@@ -154,6 +154,17 @@ async function setup(p,account,pass){
   await field(p,"Confirm new password").fill(pass);
   await button(p,"Activate & sign in").click();
 }
+test("activation checklist mapping, overlap and overrides",()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {activationSkills}=load("../src/lib/activation-skills.ts",import.meta.url);
+  const units=["PACU","PreOp","Perioperative","OR","ICU","Telemetry","Med-Surg","ED","Endoscopy / GI","Ambulatory surgery","Other"];
+  assert.deepEqual(activationSkills("RN",units,["AUTO"]),["RN","PACU","PREOP","ICU","TELE","MEDSURG","ED","OR","GI","ASC"]);
+  assert.deepEqual(activationSkills("RN",["Perioperative","OR"],["AUTO"]),["RN","PACU","PREOP","OR"]);
+  assert.deepEqual(activationSkills("CNA",units,["AUTO"]),[]);
+  assert.deepEqual(activationSkills("RN",units,[]),[]);
+  assert.deepEqual(activationSkills("RN",units,["ICU","ICU","invalid"]),["ICU"]);
+});
+
 test("require staff email, create a single-use invitation, activate and sign in by email",async()=>{
   await open(agency,"/admin/staff");
   await agency.getByText("Add employee",{exact:true}).click();
@@ -171,6 +182,8 @@ test("require staff email, create a single-use invitation, activate and sign in 
   await button(agency,"Create invitation").click();
   const activation=await activationLink(agency);
   await open(nurse,activation);await setup(nurse,badge,pass);await nurse.waitForURL("**/worker");
+  await open(nurse,"/worker/skills");
+  for(const label of ["General RN","PACU · Phase I & II","Preoperative nursing"])await see(nurse,label);
   await button(nurse,"Sign out").click();await nurse.waitForURL("**/login");
   await open(nurse,activation);await setup(nurse,badge,pass);await see(nurse,"This invitation is invalid");
   await open(agency,"/admin/staff");
@@ -371,7 +384,14 @@ test("public application, pending status, review, resend and email confirmation"
   await open(p,"/worker");assert.equal(new URL(p.url()).pathname,"/login");
   await open(agency,"/admin");await see(agency,"Review 1 staff application");
   await role(agency,"link","Review 1 staff application →").click();
-  await see(agency,"PACU / ICU RN");await see(agency,"Jordan Sample");await button(agency,"Approve & invite").click();
+  await see(agency,"PACU / ICU RN");await see(agency,"Jordan Sample");
+  await agency.getByText(/Activation checklists · Automatic · 3/).click();
+  const plan=agency.locator("form").filter({hasText:"Save checklist settings"});
+  await field(plan,"Choose checklists").check();
+  await field(plan,"ICU / Critical care").uncheck();
+  await button(plan,"Save checklist settings").click();
+  await see(agency,"Activation checklists · Custom · 2");
+  await button(agency,"Approve & invite").click();
   const old=await activationLink(agency);
   await open(agency,"/admin/staff");
   assert.equal(await button(agency,"Resend invitation").isVisible(),false);
@@ -385,6 +405,9 @@ test("public application, pending status, review, resend and email confirmation"
     if(path===old)await see(p,"This invitation is invalid");else await p.waitForURL("**/worker");
   }
   await see(p,"Available assignments");await see(p,"PACU · ICU");
+  await open(p,"/worker/skills");await see(p,"General RN");await see(p,"PACU · Phase I & II");
+  assert.equal(await p.getByText(/ICU \/ Critical care/).count(),0);
+  await open(p,"/worker");
   assert.equal(await role(p,"switch","Travel jobs").getAttribute("aria-checked"),"true");
   assert.equal(await role(p,"switch","Registry shifts").getAttribute("aria-checked"),"false");
   await open(agency,"/admin/staff");
@@ -791,8 +814,16 @@ test("assign, save, attest, review and generate a restricted hospital skills rep
   const path="/admin/staff/"+worker.id;
   await open(agency,path);
   await agency.getByText(/Skills & competencies/).first().click();
-  await button(agency,"Assign RN").click();await see(agency,"In progress");
+  await see(agency,"In progress");
+  assert.equal(await db.skillAssessment.count({where:{workerId:worker.id,closedAt:null}}),3);
+  await button(agency,"Assign ICU").click();
+  await agency.getByRole("link",{name:"In progress"}).nth(3).waitFor();
+  await open(agency,path+"/skills");
+  agency.once("dialog",d=>d.accept());
+  await button(agency.locator("#ICU"),"Withdraw assignment").click();
+  await agency.locator("#ICU").waitFor({state:"detached"});
   const assigned=await db.skillAssessment.findFirstOrThrow({where:{workerId:worker.id,specialty:"RN"}});
+  assert.equal(assigned.assignedBy,"activation");
   const sent=[],capture=async(...args)=>{sent.push(args);return "accepted";};
   await skillMail(capture,new Date(),assigned.id);await skillMail(capture,new Date(),assigned.id);
   assert.equal(sent.length,1);assert.equal(sent[0][0],worker.email);
@@ -823,7 +854,7 @@ test("assign, save, attest, review and generate a restricted hospital skills rep
   await skillMail(capture,later,assigned.id);await skillMail(capture,later,assigned.id);
   assert.equal(sent.length,3);assert.equal(sent[2][0],"anthony@statworkforce.com");
   agency.once("dialog",d=>d.accept());await button(agency,"Request reassessment").click();await see(agency,"History");
-  assert.equal(await db.skillAssessment.count({where:{workerId:worker.id,closedAt:null}}),1);
+  assert.equal(await db.skillAssessment.count({where:{workerId:worker.id,closedAt:null}}),3);
   await db.$disconnect();
 });
 

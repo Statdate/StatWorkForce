@@ -1,3 +1,6 @@
+import {PlanEditor,PlanOptions} from "./activation-plan";
+import {activationSkills} from "@/lib/activation-skills";
+import {specialties as skillLabels} from "@/lib/skills";
 import { RecoveryForm } from "../../login/recover-staff/forms";
 import { reminderMessage } from "@/lib/email-layout";
 import { MailCheck } from "./mail-check";
@@ -20,7 +23,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const now = new Date(), nurses = await roster(demo);
   const records=demo||due?[]:await prisma.staffEnrollment.findMany({
     orderBy:{createdAt:"desc"},
-    select:{allowRecovery:true,declinedAt:true,id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
+    select:{skillPlan:true,allowRecovery:true,declinedAt:true,id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
   });
   const waiting=records.filter(r=>!r.declinedAt), declined=records.filter(r=>r.declinedAt);
   const pending=waiting.filter(w=>w.preference && !w.expiresAt).length;
@@ -54,6 +57,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         <label className="grow">Staff email<input autoComplete="off" type="email" name="email" required maxLength={254} className={input}/></label>
         <RoleFields single={false} />
         <StaffSpecialties />
+        <PlanOptions labels={skillLabels}/>
       </InviteForm>
       <MailCheck />
     </details>}
@@ -77,6 +81,10 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         </div>
         <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {[w.specialty,...w.additionalSpecialties].join(" / ")} {w.nurseType} {w.preference && "· "+w.preference}</p>
         {w.workerId && w.expiresAt && w.expiresAt > now && <RecoveryForm id={w.id} email={w.email} allowed={w.allowRecovery} />}
+        <PlanEditor id={w.id} plan={w.skillPlan} labels={skillLabels} defaults={activationSkills(
+          nurses.find(n=>n.id===w.workerId)?.nurseType??w.nurseType,
+          nurses.find(n=>n.id===w.workerId)?.specialties??[w.specialty,...w.additionalSpecialties],["AUTO"]
+        )}/>
         {w.notes && <p className="mt-1 text-sm">{w.notes}</p>}
         <InviteForm id={w.id} label={w.expiresAt?"Resend invitation":w.preference?"Approve & invite":"Create new invitation"}/>
         <EnrollmentControls id={w.id} application={!!w.preference} invited={!!w.expiresAt} />

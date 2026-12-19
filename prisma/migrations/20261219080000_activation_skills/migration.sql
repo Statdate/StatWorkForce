@@ -1,0 +1,1 @@
+ALTER TABLE "StaffEnrollment" ADD COLUMN "skillPlan" TEXT[] NOT NULL DEFAULT ARRAY['AUTO']::TEXT[];

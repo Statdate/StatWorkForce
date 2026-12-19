@@ -59,7 +59,7 @@ export async function redeem(token:string,password:string){
         if(!(await tx.staffEnrollment.updateMany({where,data:{passwordHash:hash}})).count)return null;
         return {status:"pending",badge:null,id:null};
       }
-      if(!(await tx.staffEnrollment.deleteMany({where:{...where,expiresAt:{gt:new Date()}}})).count)return null;
+      if(!(await tx.staffEnrollment.deleteMany({where:{...where,skillPlan:{equals:invite.skillPlan},expiresAt:{gt:new Date()}}})).count)return null;
       const user=await activateRecord(tx,invite,hash,account?.passwordHash);
       return {status:"ready",badge:account?.badgeNumber,id:user.id};
     }
