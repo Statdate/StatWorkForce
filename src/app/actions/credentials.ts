@@ -1,4 +1,5 @@
 import "server-only";
+import { guardCredential } from "@/lib/data/credential-guard";
 import { z } from "zod";
 import { CredentialType } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
@@ -32,11 +33,22 @@ export async function changeCredentialForUser(user: CurrentUser, form: FormData)
   const conflict = "This record changed. Reload your credentials before trying again.";
   if (op !== "create" && (!id || !z.iso.datetime().safeParse(version).success)) return conflict;
   const where = { userId, id, updatedAt: new Date(version), deletedAt: null };
-  if (op === "delete" || op === "restore" || op === "detach") {
+  if (op === "restore") {
+    return prisma.$transaction(async tx=>{
+      const deleted={...where,deletedAt:{not:null}};
+      const row=await tx.credential.findFirst({where:deleted,select:{type:true,customName:true,fileData:true}});
+      if(!row)return conflict;
+      const error=await guardCredential(tx,userId,row,id,row.fileData);
+      if(error)return error;
+      const result=await tx.credential.updateMany({where:deleted,data:{...resetReview,deletedAt:null}});
+      return result.count?null:conflict;
+    });
+  }
+  if (op === "delete" || op === "detach") {
     const result = await prisma.credential.updateMany({
-      where: { ...where, deletedAt: op === "restore" ? { not: null } : null },
+      where,
       data: op === "detach" ? { ...resetReview, fileName: null, fileMimeType: null, fileData: null, fileUploadedAt: null }
-        : { ...resetReview, deletedAt: op === "delete" ? new Date() : null },
+        : { ...resetReview, deletedAt: new Date() },
     });
     return result.count ? null : conflict;
   }
@@ -46,7 +58,7 @@ export async function changeCredentialForUser(user: CurrentUser, form: FormData)
   const { type, customName, issuingBody, credentialNumber, expirationDate } = parsed.data;
   if (type === "OTHER" && !customName) return "Enter the name of this credential.";
   const file = form.get("file");
-  let attachment = {};
+  let attachment: {fileData?:Uint8Array<ArrayBuffer>,fileName?:string,fileUploadedAt?:Date,fileMimeType?:string} = {};
   if (file instanceof File && file.name) {
     if (!file.size || file.size > max) return "Choose a nonempty document up to 10 MB.";
     const fileData = new Uint8Array(await file.arrayBuffer());
@@ -56,19 +68,18 @@ export async function changeCredentialForUser(user: CurrentUser, form: FormData)
   }
   const data = { type, customName: type === "OTHER" ? customName : null, issuingBody: issuingBody || null,
     credentialNumber: credentialNumber || null, expirationDate: new Date(expirationDate), ...attachment };
-  if (op === "create") {
-    return prisma.$transaction(async tx => {
-      const duplicate = await tx.credential.findFirst({ where: { userId, deletedAt: null, type,
-        customName: data.customName, credentialNumber: data.credentialNumber, expirationDate: data.expirationDate }, select: { id: true } });
-      if (duplicate) return "This credential is already listed. Use Edit or Replace file on the existing entry.";
-      await tx.credential.create({ data: { ...data, userId }, select: { id: true } });
+  return prisma.$transaction(async tx => {
+    const error = await guardCredential(tx,userId,data,op==="edit"?id:undefined,attachment.fileData);
+    if(error)return error;
+    if(op==="create"){
+      await tx.credential.create({data:{...data,userId},select:{id:true}});
       return null;
-    }, { isolationLevel: "Serializable" });
-  }
-  const previous = await prisma.credential.findFirst({ where, select: { expirationDate: true, type: true } });
-  if (!previous) return conflict;
-  const renewed = previous.type !== type || previous.expirationDate.getTime() !== data.expirationDate.getTime();
-  const result = await prisma.credential.updateMany({ where, data: { ...data, ...resetReview,
-    ...(renewed ? { workerReminderSentAt: null, managerReminderSentAt: null } : {}) } });
-  return result.count ? null : conflict;
+    }
+    const previous=await tx.credential.findFirst({where,select:{expirationDate:true,type:true}});
+    if(!previous)return conflict;
+    const renewed=previous.type!==type || previous.expirationDate.getTime()!==data.expirationDate.getTime();
+    const result=await tx.credential.updateMany({where,data:{...data,...resetReview,
+      ...(renewed?{workerReminderSentAt:null,managerReminderSentAt:null}:{})}});
+    return result.count?null:conflict;
+  });
 }

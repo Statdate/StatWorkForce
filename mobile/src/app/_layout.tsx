@@ -17,7 +17,10 @@ function RootNavigator() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!!user && !isLocked}>
+      <Stack.Protected guard={user?.accountType==="ADMIN" && !isLocked}>
+        <Stack.Screen name="admin" />
+      </Stack.Protected>
+      <Stack.Protected guard={user?.accountType==="WORKER" && !isLocked}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
       <Stack.Protected guard={!!user && isLocked}>

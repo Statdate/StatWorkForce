@@ -1,3 +1,4 @@
+import { Availability } from "@/components/availability";
 import { useState } from 'react';
 import { Pressable,Text,View } from 'react-native';
 import { useEmployee,Loading,Screen,Heading,Card,Txt,Btn,Tag,Message,Empty,palette,s } from '@/components/employee-ui';
@@ -5,15 +6,18 @@ import { employeeAction,type EmployeeJob } from '@/lib/api';
 const day=(d:string)=>new Date(d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'America/Los_Angeles'});
 const time=(d:string)=>new Date(d).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles'});
 export default function Work(){
-  const {data,busy,error,load}=useEmployee();
+  const {data,busy,error,load}=useEmployee(true);
+  const [hours,setHours]=useState(false);
   const [tab,setTab]=useState('registry'),[message,setMessage]=useState(''),[saving,setSaving]=useState(false);
   if(!data)return <Loading error={error} load={load}/>;
+  if(hours)return <Availability back={()=>{setHours(false);void load();}}/>;
   const activity=(j:EmployeeJob)=>!!(j.response?.interestedAt||j.response?.matchedAt);
   const offers=data.jobs.filter(j=>j.response?.matchedAt&&!j.response?.acceptedAt);
   const visible=data.jobs.filter(j=>tab==='activity'?activity(j):!activity(j)&&(tab==='travel'?!!j.weeks:!j.weeks));
   async function act(body:object){setSaving(true);setMessage('');try{const r=await employeeAction(body);setMessage(r.message??'Saved.');await load();}catch(e){setMessage(e instanceof Error?e.message:'Try again.');}finally{setSaving(false);}}
   return <Screen refresh={load} busy={busy}>
     <Heading title={'Hi, '+data.profile.firstName} subtitle="Find your next assignment."/>
+    <Btn title="Add availability" onPress={()=>setHours(true)}/>
     {offers.length>0&&tab!=='activity'?<Card><Tag text="Response needed" tone="warn"/><Txt bold size={20}>{offers.length} new assignment {offers.length===1?'offer':'offers'}</Txt><Btn title="Review offers" onPress={()=>setTab('activity')}/></Card>:null}
     <View style={{flexDirection:'row',backgroundColor:'#e7ebef',borderRadius:13,padding:4,gap:3}}>
       {['registry','travel','activity'].map((t,i)=><Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:t===tab}} onPress={()=>setTab(t)} style={{flex:1,paddingVertical:12,borderRadius:10,backgroundColor:t===tab?'#fff':'transparent'}}><Text style={{textAlign:'center',fontSize:13,fontWeight:'700',color:t===tab?palette.red:palette.muted}}>{['Registry','Travel','My work'][i]}</Text></Pressable>)}

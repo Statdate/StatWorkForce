@@ -332,11 +332,36 @@ test("private registry request, admin review, provisional match, release and can
   await field(p,"Unit").fill("Phase I");
   await field(p,"Shift date").fill(day(12));await field(p,"Start").fill("19:00");await field(p,"End").fill("07:00");
   await button(p,"Submit staffing request").click();await see(p,"Request sent");
+  const endpoint=url+"/api/employee";
+  const headersFor=async(email,password)=>{
+    const login=await fetch(endpoint+"/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+    assert.equal(login.status,200);
+    return {Authorization:"Bearer "+(await login.json()).token,"Content-Type":"application/json"};
+  };
+  const ownerHeaders=await headersFor(email,password),staffHeaders=await headersFor(...staffAccess);
+  const board=async()=>await (await fetch(endpoint+"/admin",{headers:ownerHeaders})).json();
+  assert.equal((await fetch(endpoint+"/admin",{headers:staffHeaders})).status,401);
+  assert.equal((await fetch(endpoint+"/admin",{headers:staffHeaders,method:"POST",body:"{}"})).status,401);
+  assert.equal((await fetch(endpoint,{headers:ownerHeaders})).status,401);
+  assert.equal((await (await fetch(endpoint+"/identity",{headers:ownerHeaders})).json()).accountType,"ADMIN");
+  const beforeEdit=await board();
+  const original=beforeEdit.requests.find(r=>r.unit==="Phase I");
+  assert.ok(original && beforeEdit.alerts.some(a=>a.title==="New hospital request"));
+  const availability=async body=>await (await fetch(endpoint+"/availability",{headers:staffHeaders,method:"POST",body:JSON.stringify(body)})).json();
+  const hours={dates:[day(100),day(101),day(100)],start:"1900",end:"0700"};
+  const saved=await availability(hours);
+  assert.equal(saved.added.length,2);
+  assert.equal((await availability(hours)).skipped.length,2);
+  const jamie=(await board()).workers.find(w=>w.name==="Jamie Example");
+  assert.ok(jamie.hours.some(h=>h.includes("19:00–07:00 (+1 day) PT")));
+  for(const remove of saved.added)assert.equal((await availability({remove})).removed,1);
+  const action=async(r,body)=>fetch(endpoint+"/admin",{headers:ownerHeaders,method:"POST",body:JSON.stringify({id:r.id,version:r.version,...body})});
   await open(p,"/hospital");
   await role(p,"link","Edit request").click();await button(p,"Save changes").waitFor();
   assert.equal(await field(p,"Start").inputValue(),"19:00");
   await field(p,"Start").fill("1830");await button(p,"Save changes").click();await see(p,"Request updated");
   await see(p,"18:30–07:00 (+1 day) PT");
+  assert.equal((await action(original,{action:"review"})).status,409);
   await open(nurse,"/worker");
   assert.equal(await nurse.getByText("Phase I",{exact:false}).count(),0);
   await role(nurse,"tab","Registry shifts").click();await see(nurse,"No registry shifts available");
@@ -378,7 +403,12 @@ test("private registry request, admin review, provisional match, release and can
   await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
   await see(agency,"Offer declined");
-  await button(agency,"Offer again").click();await see(agency,"Match saved.");
+  await button(agency,"Offer again").waitFor();
+  const latest=(await board()).requests.find(r=>r.id===original.id);
+  assert.ok(latest.reviewed);
+  const offer=await action(latest,{action:"match",worker:jamie.id,confirmed:"yes"});
+  assert.match((await offer.json()).message,/Match saved/);
+  assert.equal((await action(latest,{action:"match",worker:jamie.id,confirmed:"yes"})).status,409);
   await processShiftNotices(capture);assert.equal(deliveries.length,2);
   await open(nurse,link);await button(nurse,"Accept offer").click();
   await see(nurse,"Offer accepted.");assert.equal(await button(nurse,"Accept offer").count(),0);
@@ -1133,6 +1163,36 @@ test("employee mobile API: private requests, profile, competencies and simulated
   const post=async(body)=>fetch(api,{method:"POST",headers,body:JSON.stringify(body)});
   assert.equal((await fetch(api)).status,401);
   const original=await get();
+  const prefix="Credential fixture "+randomUUID();
+  const upload=async(op,name,number,content,record)=>{
+    const form=new FormData();
+    for(const [key,value] of Object.entries({op,type:"OTHER",customName:name,issuingBody:"Fixture",credentialNumber:number,
+      expirationDate:number==="1"?"2030-05-18":"2031-06-24",id:record?.id??"",version:record?.updatedAt??""}))form.set(key,value);
+    if(content)form.set("file",new Blob(["%PDF-1.4\\n"+prefix+content],{type:"application/pdf"}),number+".pdf");
+    const res=await fetch(api,{method:"POST",headers:{Authorization:headers.Authorization},body:form});
+    return res.status;
+  };
+  const find=async name=>(await get()).credentials.find(c=>c.customName===name);
+  try{
+    const result=await Promise.all([upload("create",prefix,"1","a"),upload("create",prefix,"2","b")]);
+    assert.deepEqual(result.sort(),[200,400]);
+    const first=await find(prefix);
+    assert.equal(await upload("create",prefix.toLowerCase(),"3","c"),400);
+    assert.equal(await upload("edit",prefix,"4","renewed",first),200);
+    const renewed=await find(prefix);
+    assert.equal(renewed.id,first.id);
+    assert.equal(renewed.expirationDate.slice(0,10),"2031-06-24");
+    assert.equal(await upload("create",prefix+" second","5","renewed"),400);
+    assert.equal(await upload("create",prefix+" second","6","other"),200);
+    const other=await find(prefix+" second");
+    assert.equal(await upload("edit",prefix,"7","bad",other),400);
+    assert.equal(await upload("delete",prefix,"4",null,renewed),200);
+    const deleted=await db.credential.findUniqueOrThrow({where:{id:first.id}});
+    assert.equal(await upload("create",prefix,"8","new"),200);
+    assert.equal(await upload("restore",prefix,"4",null,{id:first.id,updatedAt:deleted.updatedAt.toISOString()}),400);
+  }finally{
+    await db.credential.deleteMany({where:{userId:staff.id,customName:{startsWith:prefix,mode:"insensitive"}}});
+  }
   assert.equal(original.profile.email,staffAccess[0]);assert.ok(original.skills.items.length);
   assert.equal((await post({action:"profile",firstName:staff.firstName,lastName:staff.lastName,phone:"555-0100",pushRegistry:true,pushTravel:false})).status,200);
   const facility=await db.agencyHospital.create({data:{facilityName:"Employee mobile integration fixture "+randomUUID(),status:"APPROVED",isDemo:false}});

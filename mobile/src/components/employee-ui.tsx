@@ -1,6 +1,7 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { AppState, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,type TextInputProps } from 'react-native';
 import { ApiError,getEmployeeData,type EmployeeData } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
@@ -22,18 +23,33 @@ export function Field({label,...props}:TextInputProps&{label:string}){
 }
 export function Tag({text,tone="neutral"}:{text:string;tone?:"neutral"|"good"|"warn"|"bad"}){
   const colors={neutral:['#eef2f7','#30475d'],good:['#e1f3ec','#086b64'],warn:['#fff2d6','#805200'],bad:['#fae6e9','#8b1020']};
-  return <View style={{alignSelf:'flex-start',paddingHorizontal:10,paddingVertical:5,borderRadius:9,backgroundColor:colors[tone][0]}}><Text style={{fontSize:12,fontWeight:'700',color:colors[tone][1]}}>{text}</Text></View>;
+  return <View style={{alignSelf:'flex-start',maxWidth:'100%',flexShrink:1,paddingHorizontal:10,paddingVertical:5,borderRadius:9,backgroundColor:colors[tone][0]}}><Text style={{fontSize:12,fontWeight:'700',color:colors[tone][1]}}>{text}</Text></View>;
 }
 export function Screen({children,refresh,busy=false}:{children:ReactNode;refresh?:()=>void;busy?:boolean}){
-  return <ScrollView style={{flex:1,backgroundColor:palette.light}} contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled" refreshControl={refresh?<RefreshControl refreshing={busy} onRefresh={refresh}/>:undefined}>{children}</ScrollView>;
+  const {width,height}=useWindowDimensions();
+  const insets=useSafeAreaInsets();
+  const wide=width>=740&&width>height;
+  const spacing=width<390?12:20;
+  return <ScrollView automaticallyAdjustKeyboardInsets style={{flex:1,backgroundColor:palette.light}}
+    contentContainerStyle={[s.screen,{maxWidth:wide?880:700,paddingLeft:spacing+(wide?0:insets.left),paddingRight:spacing+insets.right,paddingBottom:30+(wide?insets.bottom:0)}]} keyboardShouldPersistTaps="handled" refreshControl={refresh?<RefreshControl refreshing={busy} onRefresh={refresh}/>:undefined}>{children}</ScrollView>;
 }
 export function Message({text}:{text:string}){return <Text accessibilityRole="alert" style={s.message}>{text}</Text>;}
 export function Empty({title,detail}:{title:string;detail:string}){return <Card><Txt bold size={18}>{title}</Txt><Txt muted>{detail}</Txt></Card>;}
-export function useEmployee(){
+export function useSync(load:()=>Promise<void>,auto=true){
+  useFocusEffect(useCallback(()=>{
+    void load();
+    if(!auto)return;
+    const timer=setInterval(()=>{if(AppState.currentState==="active")void load();},30000);
+    const sub=AppState.addEventListener("change",state=>{if(state==="active")void load();});
+    return ()=>{clearInterval(timer);sub.remove();};
+  },[load,auto]));
+}
+export function useEmployee(auto=false){
+  const seq=useRef(0);
   const {signOut}=useAuth();const [data,setData]=useState<EmployeeData|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true);
-  const load=useCallback(async()=>{setBusy(true);try{setData(await getEmployeeData());setError('');}catch(e){if(e instanceof ApiError&&e.status===401){await signOut();return;}setError(e instanceof Error?e.message:'Could not load.');}finally{setBusy(false);}},[signOut]);
+  const load=useCallback(async()=>{const id=++seq.current;setBusy(true);try{const fresh=await getEmployeeData();if(id!==seq.current)return;setData(fresh);setError('');}catch(e){if(id!==seq.current)return;if(e instanceof ApiError&&e.status===401){await signOut();return;}setError(e instanceof Error?e.message:'Could not load.');}finally{if(id===seq.current)setBusy(false);}},[signOut]);
   // Focus refresh; callers can refresh again after each mutation.
-  useFocusEffect(useCallback(()=>{void load();},[load]));
+  useSync(load,auto);
   return {data,error,busy,load};
 }
 export function Loading({error,load}:{error:string;load:()=>void}){return <Screen>{error?<><Message text={error}/><Btn title="Try again" onPress={load}/></>:<ActivityIndicator color={palette.red} size="large"/>}</Screen>;}

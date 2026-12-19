@@ -8,16 +8,17 @@ export async function GET() {
   if (!user || !isAgencyAdmin(user)) return new Response(null, { status: 403 });
   const hospitalId=staffId;
   const now = new Date();
-  const [requests, availability, documents] = await Promise.all([
+  const [requests, availability, documents, staff] = await Promise.all([
     prisma.agencyRequest.findMany({
     where: { client: { archivedAt: null, isDemo:false, status:{ not:"INACTIVE" } }, startsAt: { gt: now }, closedAt: null },
-    select: { id: true, unit: true, startsAt: true, endsAt: true, reviewedAt: true, specialty: true, nurseType: true, quantity: true,
+    select: { id: true, unit: true, startsAt: true, endsAt: true, reviewedAt: true, notes:true,weeks:true,weeklyHours:true,specialty: true, nurseType: true, quantity: true,
       client: { select: { isDemo: true, facilityName: true } }, responses: { select: { workerId: true, matchedAt: true, acceptedAt:true, declinedAt:true, notices:{select:{sentAt:true,nextAttemptAt:true}}, interestedAt: true }, orderBy: { workerId: "asc" } } },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     }),
     prisma.agencyAvailability.findMany({
       where: { endsAt: { gt: now }, worker:{hospitalId} }, select: { id: true, startsAt: true, endsAt: true }, orderBy: { id: "asc" },
     }),
+    prisma.user.findMany({where:{hospitalId,accountType:"WORKER"},select:{id:true,firstName:true,lastName:true,phone:true,isActive:true,specialties:true,nurseType:true},orderBy:{id:"asc"}}),
     prisma.credential.aggregate({ where: { user: { hospitalId } }, _max: { updatedAt: true }, _count: true }),
   ]);
   function summary() {
@@ -29,6 +30,6 @@ export async function GET() {
   }
   return Response.json({
     live: summary(),
-    stamp: createHash("sha256").update(JSON.stringify([requests, availability, documents])).digest("hex"),
+    stamp: createHash("sha256").update(JSON.stringify([requests, availability, documents, staff])).digest("hex"),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

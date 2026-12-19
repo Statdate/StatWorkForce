@@ -1,4 +1,5 @@
 import "server-only";
+import { alertOwner } from "@/lib/mobile-owner";
 import type {CurrentUser} from "@/lib/dal";
 import {prisma} from "@/lib/prisma";
 import {demoId,fit,rosterSelect,team,value} from "@/lib/agency";
@@ -21,6 +22,7 @@ export async function respondForUser(user: CurrentUser, form: FormData) {
     if (!fit(worker, request, true)) return "Check your specialty, role and existing matches with Stat Workforce.";
     if (!mine) await tx.agencyResponse.create({ data: { requestId, workerId, interestedAt: new Date() } });
     else if (!mine.interestedAt) await tx.agencyResponse.update({where:{requestId_workerId:{requestId,workerId}},data:{interestedAt:new Date(),declinedAt:null}});
+    if(!mine?.interestedAt&&user.hospitalId!==demoId)await alertOwner(tx,"New staff interest",user.firstName+" "+user.lastName+" · "+request.unit,requestId);
     return request.weeks ? "Travel interest sent. Stat Workforce will review your inquiry." : "You volunteered for this shift. Await confirmation before reporting.";
   }, {isolationLevel:"Serializable"});
 }
@@ -43,6 +45,7 @@ export async function decideOfferForUser(user:CurrentUser,form:FormData){
     });
     if(!changed.count)return stale;
     await tx.shiftNotice.deleteMany({where:{...key,kind:"offer",sentAt:null}});
+    if(!demo)await alertOwner(tx,decision==="accept"?"Offer accepted":"Offer declined",user.firstName+" "+user.lastName,requestId);
     if(decision==="decline")return "Offer declined. Stat Workforce can now offer it to another nurse.";
     if(!demo)await tx.shiftNotice.createMany({data:["admin","hospital"].map(kind=>({...key,kind}))});
     return "Offer accepted. Wait for final confirmation before reporting.";

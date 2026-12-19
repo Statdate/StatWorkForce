@@ -1,3 +1,4 @@
+import { requestVersion } from "@/lib/data/manage-request";
 import Link from "next/link";
 import { clearanceSummary } from "@/lib/credential-tracker";
 import { shiftHours } from "@/lib/shift-time";
@@ -68,7 +69,7 @@ export async function Overview({ query }: { query: Query }) {
           const declined=remaining>0 && r.responses.some(a=>a.declinedAt);
           const status=failed?"Email failed":declined?"Declined · "+remaining+" open":remaining?remaining+" open":waiting?waiting+" pending":"Accepted";
           const tone=failed||declined?"bg-rose-100 text-rose-900":remaining?"bg-sky-50 text-sky-900":waiting?"bg-amber-50 text-amber-900":"bg-emerald-50 text-emerald-900";
-          const fields = <><input type="hidden" name="client" value={query.client??""}/><input type="hidden" name="id" value={r.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
+          const fields = <><input type="hidden" name="version" value={requestVersion(r)}/><input type="hidden" name="client" value={query.client??""}/><input type="hidden" name="id" value={r.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
           const candidates = !expanded ? [] : nurses.map(n => {
             const answer = r.responses.find(a => a.workerId === n.id);
             return { n, answer, fits: fit(n,r,true), available:fit(n,r,r.agencyListing && !!answer?.interestedAt) };
@@ -87,7 +88,7 @@ export async function Overview({ query }: { query: Query }) {
                 {(answer?.matchedAt || (fits && matches < r.quantity)) && <form className="flex flex-wrap items-center gap-3" action={manageRequest}>{fields}<input type="hidden" name="worker" value={n.id} />
                   <input type="hidden" name="offer" value={answer?.matchedAt?.toISOString()??""}/>
                   <input type="hidden" name="accepted" value={answer?.acceptedAt?.toISOString()??""}/>
-                  {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" required/>I’ve coordinated this cancellation</label>}
+                  {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="coordinated" value="yes" required/>I’ve coordinated this cancellation</label>}
                   {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
                   <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match"}</button>
                 </form>}

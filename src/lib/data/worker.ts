@@ -1,4 +1,5 @@
 import "server-only";
+import { guardCredential } from "./credential-guard";
 import { prisma } from "@/lib/prisma";
 import { isStaff } from "@/lib/agency";
 import { getCurrentUser, isAgencyAdmin, scopedUnitIds, type CurrentUser } from "@/lib/dal";
@@ -193,7 +194,10 @@ export async function addCredentialForUser(userId: string, input: NewCredentialI
 
   if (input.file) validateCredentialFile(input.file);
 
-  return prisma.credential.create({
+  return prisma.$transaction(async tx=>{
+    const error=await guardCredential(tx,userId,{type,customName},undefined,input.file?.data);
+    if(error)throw new Error(error);
+    return tx.credential.create({
     data: {
       userId,
       type,
@@ -211,6 +215,7 @@ export async function addCredentialForUser(userId: string, input: NewCredentialI
         : {}),
     },
     omit: { fileData: true, reviewedBy:true },
+    });
   });
 }
 
@@ -232,7 +237,10 @@ export async function saveCredentialFileForUser(
   // updateMany so the ownership check (userId in the where) and the write are
   // a single query — a worker can never attach a file to someone else's
   // credential, even with a guessed id.
-  const result = await prisma.credential.updateMany({
+  const result = await prisma.$transaction(async tx=>{
+    const error=await guardCredential(tx,userId,null,credentialId,file.data);
+    if(error)throw new Error(error);
+    return tx.credential.updateMany({
     where: { id: credentialId, userId, deletedAt: null },
     data: {
       reviewStatus:"pending",reviewedBy:null,reviewedAt:null,
@@ -241,6 +249,7 @@ export async function saveCredentialFileForUser(
       fileData: file.data,
       fileUploadedAt: new Date(),
     },
+    });
   });
   if (result.count === 0) {
     throw new Error("Credential not found");
