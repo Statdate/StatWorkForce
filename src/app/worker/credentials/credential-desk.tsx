@@ -60,7 +60,7 @@ function DocumentPicker({ previous, required }: { required?: boolean; previous?:
   </div>;
 }
 
-export function CredentialDesk({ records, today, demo, missing }: { missing:string[]; records: Entry[]; today: string; demo: boolean }) {
+export function CredentialDesk({ records, today, missing }: { missing:string[]; records: Entry[]; today: string }) {
   const router = useRouter();
   const modal = useRef<HTMLDialogElement>(null);
   const [selection, set] = useState<{ op: Op; row?: Entry; fileOnly?: boolean }>({ op: "create" });
@@ -109,7 +109,7 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
       <button className={primary} onClick={()=>open("create")}>+ Add credential</button>
     </div>
     {!!missing.length && <p className="rounded-xl bg-red-100 p-4 text-sm text-red-900"><b>Missing credentials</b> · {missing.join(" · ")}</p>}
-    {demo && <p className="rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950"><b>Demo only</b> · Use fictional documents.</p>}
+
     <div className="flex flex-wrap gap-2" aria-label="Filter credentials">
       {Object.entries(views).map(([name,items])=><button key={name} aria-pressed={filter===name} onClick={()=>filterBy(name)}
         className="min-h-10 cursor-pointer rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white">

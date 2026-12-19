@@ -17,8 +17,8 @@ import { button, card, input, line, small, subtle, type PageProps } from "../../
 
 export default async function Profile({params,searchParams}:PageProps & {params:Promise<{id:string}>}) {
   const user=await requireAgencyAdmin();
-  const {id}=await params, {mode,notice}=await searchParams;
-  const demo=mode==="demo", now=new Date(), base=rosterSelect(now);
+  const {id}=await params, {notice}=await searchParams;
+  const demo=false, now=new Date(), base=rosterSelect(now);
   const n=await prisma.user.findFirst({where:{...team(demo),id},select:{
     ...base,checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
   }});
@@ -32,10 +32,10 @@ export default async function Profile({params,searchParams}:PageProps & {params:
     where:{credential:{userId:id,deletedAt:null}},orderBy:{retryAt:"desc"},take:20,
     select:{id:true,credentialId:true,audience:true,acceptedAt:true,attempts:true,expires:true,retryAt:true},
   });
-  return <AgencyShell name={user.firstName} current="/admin/staff" demo={demo}>
-    <Link href={"/admin/staff"+(demo?"?mode=demo":"")} className="text-sm font-semibold text-teal-800">← Agency staff</Link>
+  return <AgencyShell name={user.firstName} current="/admin/staff">
+    <Link href={"/admin/staff"} className="text-sm font-semibold text-teal-800">← Agency staff</Link>
     <header className="my-5 rounded-2xl bg-[#12293e] p-6 text-white [overflow-wrap:anywhere]">
-      <p className="text-xs font-bold uppercase tracking-widest text-teal-200">{demo?"Demo · Emails disabled":"Staff record"} · {n.badgeNumber}</p>
+      <p className="text-xs font-bold uppercase tracking-widest text-teal-200">{"Staff record"} · {n.badgeNumber}</p>
       <h1 className="mt-2 text-2xl font-bold">{n.firstName} {n.lastName}, {n.nurseType}</h1>
       <p>{n.specialties.join(" / ")} · Units {n.serviceUnits.join(", ")||"unlisted"}</p>
       <p className="mt-3 text-sm text-slate-200">{n.email||"No email on file"} · {n.phone||"No phone on file"}</p>
@@ -44,8 +44,8 @@ export default async function Profile({params,searchParams}:PageProps & {params:
     <details className="mb-3 rounded-xl border border-slate-200 bg-white p-4">
       <summary className="cursor-pointer font-bold">Skills &amp; competencies · {n.assessments.length} assigned</summary>
       <div className={line+" my-3"}>
-        <p className={small}>{demo?"Demo · Emails disabled":n.email?"Assigning emails "+n.email:"Portal only · No email linked"}</p>
-        <Link className={subtle} href={"/admin/staff/"+id+"/skills"+(demo?"?mode=demo":"")}>Review assessments &amp; reports →</Link>
+        <p className={small}>{n.email?"Assigning emails "+n.email:"Portal only · No email linked"}</p>
+        <Link className={subtle} href={"/admin/staff/"+id+"/skills"}>Review assessments &amp; reports →</Link>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
       {Object.entries(specialties).map(([code,title])=>{
@@ -55,7 +55,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
           <div><strong>{title}</strong>
             {a&&!a.submittedAt&&!demo&&<p className="text-xs text-slate-600">{!n.email?"Portal only":mail?.accepted?"Email accepted · "+localDate(mail.accepted):mail?"Email unconfirmed":"No delivery recorded"}</p>}
           </div>
-          {a?<Link className={subtle} href={"/admin/staff/"+id+"/skills"+(demo?"?mode=demo":"")+"#"+code}>{a.approvedAt?"Approved":a.submittedAt?"Review":"In progress"}</Link>:
+          {a?<Link className={subtle} href={"/admin/staff/"+id+"/skills"+"#"+code}>{a.approvedAt?"Approved":a.submittedAt?"Review":"In progress"}</Link>:
             <SkillButton workerId={id} demo={demo} code={code} action="assign" label={"Assign "+code}/>}
         </div>;
       })}
@@ -180,7 +180,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
             const item=rows.find(r=>(r.record?.id??r.check?.id??r.key)===m.item);
             return <p className="mt-2 border-t pt-2" key={m.window+m.item}>{m.window.includes("admin:")?"Admin":m.window.startsWith("manual:")?"Manual · Staff":"Staff"} · {item?.name??(m.window.startsWith("skills:")?"Skills assessment":"Previous checklist item")}<br/>{m.accepted?"Accepted by Gmail":m.attempts>=3?"Delivery unconfirmed":"Pending"} · {localDate(m.accepted??m.attempted)}</p>;
           })}
-          {!history.length&&!checksSent.length&&<p>{demo?"Demo emails are disabled.":"No reminders recorded."}</p>}
+          {!history.length&&!checksSent.length&&<p>{"No reminders recorded."}</p>}
           {history.map(h=><p key={h.id} className="mt-2 border-t pt-2">{h.audience==="worker"?"Staff":"Admin"} · {rows.find(r=>r.record?.id===h.credentialId)?.name} · {dateOnly(h.expires)}<br/>{h.acceptedAt?"Accepted by Gmail · "+dateOnly(h.acceptedAt):h.attempts>=3&&h.retryAt<now?"Delivery failed":"Pending"}</p>)}
         </details>
       </aside>

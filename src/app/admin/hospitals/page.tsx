@@ -78,10 +78,9 @@ function HospitalFields({hospital,lead,intake}: {hospital?:Partial<AgencyHospita
 
 export default async function AgencyHospitalsPage({ searchParams }: { searchParams: Promise<{ result?: string; inquiry?:string; facility?:string; intake?:string;target?:string }> }) {
   const user = await requireAgencyAdmin();
-  const [{ result, inquiry, facility,intake,target }, hospitals, examples,intakes] = await Promise.all([
+  const [{ result, inquiry, facility,intake,target }, hospitals, intakes] = await Promise.all([
     searchParams,
     prisma.agencyHospital.findMany({ where: { archivedAt: null, isDemo: false }, include: { portalHospital: { select: { users: { where:{accountType:"MANAGER",isActive:true}, select: { id:true,email:true } } } }, requests: { orderBy: { createdAt: "desc" } } }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
-    prisma.agencyHospital.findMany({ where: { isDemo: true }, include: { _count: { select: { requests: true } } }, orderBy: { facilityName: "asc" } }),
     prisma.hospitalIntake.findMany({select:{id:true,source:true,recipient:true,sentAt:true,expiresAt:true,submittedAt:true,reviewedAt:true,facilityId:true},orderBy:{submittedAt:"desc"}})
   ]);
   const pending=intakes.filter(i=>i.submittedAt&&!i.reviewedAt);
@@ -188,20 +187,7 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
             </FacilityRow>
           ))}
         </section>
-        <details className="mt-4 rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <summary className="text-sm font-semibold text-slate-600">Demo hospitals ({examples.length}) · Examples only, no affiliation</summary>
-          <div className="my-4 space-y-2">
-            {examples.map(h => (
-              <FacilityRow key={h.id} id={h.id} name={h.facilityName}>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span>{h.city} · {h._count.requests} {h._count.requests === 1 ? "request" : "requests"}</span>
-                  <Link href={"/admin?mode=demo&client="+h.id} className="font-semibold text-teal-800 hover:underline">View demo requests →</Link>
-                </div>
-              </FacilityRow>
-            ))}
-          </div>
-          <Link href="/admin/demo" className="text-sm font-semibold underline">View demo logins</Link>
-        </details>
+
 
 
       </div>

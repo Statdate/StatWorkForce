@@ -12,18 +12,15 @@ const sections = [
   ["/admin/staff?tab=due", "Expiring & tasks", "M8 5H4v16h16V5h-4M8 3h8v4H8zM8 14l3 3 5-6"],
   ["/admin/inquiries", "Inquiries", "M3 5h18v14H3zM3 6l9 7 9-7"],
   ["/admin/action-center", "Follow-ups", "M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M7 15l3 3 6-6"],
-  ["/admin/demo", "Demo logins", "M3 4h18v13H3zM8 21h8M12 17v4M10 8l5 3-5 3z"],
 ];
 
-type Props = { current: string; demo?: boolean; name: string; children: ReactNode };
+type Props = { current: string; name: string; children: ReactNode };
 
-export function AgencyShell({ current, demo = false, name, children }: Props) {
+export function AgencyShell({ current, name, children }: Props) {
   const links = <nav aria-label="Admin navigation" className="grid grid-cols-2 gap-1 lg:grid-cols-1">
     {sections.map(([path,label,icon]) => {
-      const href = demo && (path === "/admin" || path.startsWith("/admin/staff"))
-        ? path + (path.includes("?") ? "&" : "?") + "mode=demo" : path;
-      return <Link key={path} href={href} aria-current={path === current ? "page" : undefined}
-        className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-slate-600 transition-colors hover:bg-slate-100 aria-[current=page]:bg-[#12293e] aria-[current=page]:text-white lg:gap-3 lg:px-3 lg:text-sm lg:last:mt-5">
+      return <Link key={path} href={path} aria-current={path === current ? "page" : undefined}
+        className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-slate-600 transition-colors hover:bg-slate-100 aria-[current=page]:bg-[#12293e] aria-[current=page]:text-white lg:gap-3 lg:px-3 lg:text-sm">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={icon}/></svg>
         {label}
       </Link>;
@@ -45,7 +42,7 @@ export function AgencyShell({ current, demo = false, name, children }: Props) {
       </div>
     </header>
     <main className="mx-auto w-full min-w-0 max-w-[1280px] px-4 py-5 [overflow-wrap:anywhere] sm:p-7 xl:p-10 [&_summary]:cursor-pointer [&_button:enabled]:cursor-pointer">
-      <div className="mb-4 grid empty:hidden"><Alerts demo={demo}/></div>
+      <div className="mb-4 grid empty:hidden"><Alerts/></div>
       {children}
     </main>
   </div>;

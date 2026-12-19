@@ -163,8 +163,10 @@ export async function decideOffer(form:FormData){
 export async function manageRequest(form: FormData) {
   await requireAgencyAdmin();
   const requestId = value(form,"id"), workerId = value(form,"worker"), action = value(form,"action");
-  const demo = value(form,"mode") === "demo";
-  await save(demo ? "/admin?mode=demo" : "/admin", async tx => {
+  const demo = false;
+  const client=value(form,"client");
+  const destination="/admin?"+new URLSearchParams({edit:requestId,...(client?{client}:{}),...(demo?{mode:"demo"}:{})});
+  await save(destination, async tx => {
     const request = await tx.agencyRequest.findFirst({
       where: { id: requestId, client: { isDemo: demo, archivedAt: null }, closedAt: null, startsAt: { gt: new Date() } },
       include: { responses: true },
@@ -199,7 +201,7 @@ export async function manageRequest(form: FormData) {
       update:{matchedAt:reviewedAt,acceptedAt:null,declinedAt:null} });
     if(!demo)await tx.shiftNotice.create({data:{...key,kind:"offer"}});
     await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
-    return demo?"Match saved. Demo only.":"Match saved. Offer queued for email. Awaiting the nurse’s response.";
+    return "Match saved. Offer queued for email. Awaiting the nurse’s response.";
   },!demo);
 }
 

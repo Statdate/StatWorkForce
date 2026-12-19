@@ -29,7 +29,7 @@ function Credentials({ action, portal, skills, credentials, job, changing, toggl
         <input value={identifier} onChange={e=>setIdentifier(e.target.value)} id="identifier" name="identifier" type={legacy ? "text" : "email"}
           required autoCapitalize="none" spellCheck={false} maxLength={254} autoComplete="username" className={inputClass} />
       </div>
-      {portal==="staff" && <button type="button" className="block text-xs font-semibold text-teal-800 underline" onClick={()=>{setLegacy(!legacy);setIdentifier("");}}>{legacy?"Sign in with email":"Use an existing or demo badge"}</button>}
+      {portal==="staff" && <button type="button" className="block text-xs font-semibold text-teal-800 underline" onClick={()=>{setLegacy(!legacy);setIdentifier("");}}>{legacy?"Sign in with email":"Use an existing badge"}</button>}
       <PasswordField name="password" label={changing ? "Current password" : "Password"} />
       {changing && <NewPasswordFields />}
       {state?.message && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{state.message}</p>}

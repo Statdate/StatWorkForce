@@ -18,8 +18,8 @@ import { work } from "../employee";
 
 export default async function AgencyStaff({ searchParams }: PageProps) {
   const user = await requireAgencyAdmin();
-  const { mode, tab, notice, q } = await searchParams;
-  const demo = mode === "demo", due = tab === "due";
+  const { tab, notice, q } = await searchParams;
+  const demo = false, due = tab === "due";
   const now = new Date(), nurses = await roster(demo);
   const records=demo||due?[]:await prisma.staffEnrollment.findMany({
     orderBy:{createdAt:"desc"},
@@ -39,13 +39,12 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const list = rosterRows.filter(row=>!filter || row.totals[filter]>0);
   function href(key?:string){
     const params=new URLSearchParams();
-    if (demo) params.set("mode","demo");
     if (q) params.set("q",q);
     if (key) params.set("tab",key);
     return "/admin/staff"+(params.size?"?"+params:"");
   }
-  return <AgencyShell name={user.firstName} current={due ? "/admin/staff?tab=due" : "/admin/staff"} demo={demo}>
-    <Intro title={due ? "Expiring & tasks" : "Agency staff"} path={due ? "/admin/staff?tab=due" : "/admin/staff"} demo={demo} notice={notice}
+  return <AgencyShell name={user.firstName} current={due ? "/admin/staff?tab=due" : "/admin/staff"}>
+    <Intro title={due ? "Expiring & tasks" : "Agency staff"} notice={notice}
       subtitle={due ? "Missing, expired, pending review or due within 60 days · Open tasks" : "Select a name for credentials, availability and tasks."} />
     <div className="mb-4 grid items-start gap-3 empty:hidden sm:grid-cols-2">
     {!demo && !due && <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm open:col-span-full"><summary className="cursor-pointer font-semibold">Add employee</summary>
@@ -64,7 +63,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
     {!demo && !due && <Subscribers />}
     <details className="col-span-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
       <summary className="cursor-pointer font-semibold">Expiration emails · Preview reminder</summary>
-      <p className="my-3">Active staff with email receive renewal dates for credentials and completed checks with a renewal date. A summary goes to anthony@statworkforce.com. The first check inside each window triggers a reminder at 60, 30, 14, 7 and 1 day, on the due date and once overdue. Demo staff are excluded.</p>
+      <p className="my-3">Active staff with email receive renewal dates for credentials and completed checks with a renewal date. A summary goes to anthony@statworkforce.com. The first check inside each window triggers a reminder at 60, 30, 14, 7 and 1 day, on the due date and once overdue.</p>
       {!mailReady() && <p>Email delivery is disabled until Gmail is connected.</p>}
       <p className={small}>Sample email · Buttons disabled</p>
       <iframe title="Sample credential reminder" sandbox="" className="h-[660px] w-full" srcDoc={reminderMessage([{label:"BLS",detail:"Due tomorrow",urgent:true},{label:"ACLS",detail:"Due in 30 days",urgent:false}]).html.replace("<head>","<head><style>a{pointer-events:none}</style>")}/>
@@ -105,17 +104,16 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
       </Link>)}
     </nav>}
     <form className="mb-5 flex flex-wrap items-center gap-3" action="/admin/staff">
-      {demo && <input type="hidden" name="mode" value="demo" />}
       {filter && <input type="hidden" name="tab" value={filter} />}
       {due && <input type="hidden" name="tab" value="due" />}
       <input type="search" name="q" aria-label="Find staff" placeholder="Name, email, badge, unit or specialty" defaultValue={q} className="min-h-11 min-w-0 grow rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm" />
       <button className="min-h-11 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">Search</button>
-      {search && <a href={"/admin/staff?"+(demo?"mode=demo&":"")+(due?"tab=due":"")} className="text-sm font-semibold text-teal-800 underline">Clear</a>}
+      {search && <a href={"/admin/staff?"+(due?"tab=due":"")} className="text-sm font-semibold text-teal-800 underline">Clear</a>}
     </form>
     <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
       {!list.length && <p className={card}>{filter ? "No staff match this credential filter." : search ? "No matching staff. Try another search." : due ? "No outstanding items." : "No staff in this view yet."}</p>}
       {list.map(({ n, reminders, totals, rows }) => <article key={n.id} className="px-4 py-3 hover:bg-slate-50 sm:px-5">
-        <Link className="flex flex-wrap items-center justify-between gap-3 rounded-lg py-1" aria-label={n.firstName+" "+n.lastName+", "+n.nurseType} href={"/admin/staff/"+n.id+(demo?"?mode=demo":"")}>
+        <Link className="flex flex-wrap items-center justify-between gap-3 rounded-lg py-1" aria-label={n.firstName+" "+n.lastName+", "+n.nurseType} href={"/admin/staff/"+n.id}>
           <div className="flex min-w-0 items-center gap-3">
             <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-100 font-semibold text-sky-900">{n.firstName[0]}{n.lastName[0]}</span>
             <div><strong className="text-teal-900">{n.firstName} {n.lastName}, {n.nurseType}</strong>

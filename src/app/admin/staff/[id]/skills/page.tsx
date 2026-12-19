@@ -12,8 +12,8 @@ import {card,button,input,line,subtle} from "../../../../portal-ui";
 
 export default async function Reviews({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{mode?:string;facility?:string;assessment?:string}>}){
   const owner=await requireAgencyAdmin();
-  const {id}=await params,{mode,facility,assessment}=await searchParams;
-  const demo=mode==="demo",now=new Date();
+  const {id}=await params,{facility,assessment}=await searchParams;
+  const demo=false,now=new Date();
   const n=await prisma.user.findFirst({where:{id,...team(demo)},select:{
     firstName:true,lastName:true,nurseType:true,
     assessments:{orderBy:{assignedAt:"desc"}},
@@ -21,7 +21,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
   }});
   if(!n)notFound();
   const hospitals=await prisma.agencyHospital.findMany({where:{archivedAt:null,isDemo:demo},select:{id:true,facilityName:true,clearanceKeys:true},orderBy:{facilityName:"asc"}});
-  const profile="/admin/staff/"+id, suffix=demo?"?mode=demo":"";
+  const profile="/admin/staff/"+id, suffix="";
   const ready=n.assessments.filter(a=>a.approvedAt&&!a.closedAt&&a.expires&&daysLeft(a.expires,now)>=0);
   const hospital=hospitals.find(h=>h.id===facility);
   const report=ready.find(a=>a.id===assessment);
@@ -33,7 +33,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     const completed=training.filter(c=>c.completedOn&&(!c.expires||daysLeft(c.expires,now)>=0));
     return <main className="mx-auto max-w-4xl space-y-4 bg-white p-5 text-sm text-slate-900 print:p-0">
       <div className={line+" print:hidden"}><Link className={subtle} href={profile+"/skills"+suffix}>← Reviews</Link><PrintReport/></div>
-      <p className="font-bold uppercase tracking-wider text-red-900">Stat Workforce · {demo?"DEMO · ":""}Competency report · {localDate(now)}</p>
+      <p className="font-bold uppercase tracking-wider text-red-900">Stat Workforce · Competency report · {localDate(now)}</p>
       <h1 className="text-2xl font-bold">{hospital.facilityName}</h1><h2 className="text-lg font-bold">{name} · {specialties[report.specialty]}</h2>
       <p>Self-assessment attested {localDate(report.submittedAt)} · Reviewed {localDate(report.approvedAt!)} · Renewal {dateOnly(report.expires)}</p>
       <p className="rounded-lg border border-slate-300 p-3">Ratings reflect the nurse’s own experience. Approval records agency review only. This report does not establish clinical validation or clearance for placement.</p>
@@ -48,12 +48,11 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
       </tbody></table>
     </main>;
   }
-  return <AgencyShell name={owner.firstName} demo={demo} current="/admin/staff">
+  return <AgencyShell name={owner.firstName} current="/admin/staff">
     <Link className={subtle} href={profile+suffix}>← Staff profile</Link>
     <h1 className="my-4 text-2xl font-bold">{name} · Skills review</h1>
     <p className="mb-4 text-sm">Approval acknowledges a self-assessment. Record observed skills and exam results separately in Competency and training.</p>
     {!!ready.length&&!!hospitals.length&&<form className={card+" mb-4 flex flex-wrap items-end gap-3 text-sm"}>
-      {demo&&<input type="hidden" name="mode" value="demo"/>}
       <label className="min-w-0">Hospital<select name="facility" className={input} defaultValue="" required><option value="">Choose hospital</option>{hospitals.map(h=><option value={h.id} key={h.id}>{h.facilityName}</option>)}</select></label>
       <label className="min-w-0">Approved checklist<select className={input} name="assessment">{ready.map(a=><option key={a.id} value={a.id}>{specialties[a.specialty]}</option>)}</select></label>
       <button className={button}>Generate report</button>

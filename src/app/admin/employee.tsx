@@ -46,11 +46,11 @@ export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
     ...n.availability.slice(0,2).map(shift), ...(n.availability.length>2?[String(n.availability.length-2)+" more saved"]:[]), ...(!n.availability.length ? ["No saved availability"] : [])].join("\n");
   return <ProfileDialog name={name} hint={summary}>
     <div className="space-y-5 text-sm font-normal">
-      <p className={small + " whitespace-pre-line break-words"}>{demo && "Demo · "}{n.email || n.badgeNumber}{"\n"}{summary}</p>
+      <p className={small + " whitespace-pre-line break-words"}>{n.email || n.badgeNumber}{"\n"}{summary}</p>
       {n.availability.length>2 && <details><summary className={subtle}>All saved hours ({n.availability.length})</summary>
         <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-xl bg-slate-50 p-3 tabular-nums">{n.availability.map(a=><p key={a.id}>{shift(a)}</p>)}</div>
       </details>}
-      <Link className={button+" inline-block"} href={"/admin/staff/"+n.id+(demo?"?mode=demo":"")}>Open full profile →</Link>
+      <Link className={button+" inline-block"} href={"/admin/staff/"+n.id}>Open full profile →</Link>
       <section><h3 className="mb-2 font-bold">Credentials</h3>
         {checklist(n,new Date()).rows.filter(r=>!r.check).map(({record:c, name, tone,label}) =>
           <div key={c?.id ?? name} className={line+" border-t border-slate-100 py-2"}>

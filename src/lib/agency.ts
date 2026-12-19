@@ -29,7 +29,7 @@ export async function clientUser() {
     where: { portalHospitalId: user.hospitalId },
     select: { id: true, facilityName: true, isDemo: true, archivedAt: true, status: true },
   });
-  if (!client || client.archivedAt || client.status === "INACTIVE") redirect("/unauthorized");
+  if (!client || client.isDemo || client.archivedAt || client.status === "INACTIVE") redirect("/unauthorized");
   return { user, client };
 }
 

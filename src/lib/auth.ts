@@ -66,7 +66,8 @@ export async function authenticateUser(identifier: string, password: string, por
     : await prisma.user.findMany({
         where: {
           isActive: true,
-          hospitalId: { not: agencyHospitalId },
+          hospitalId: { notIn: [agencyHospitalId,"sw-demo-staff"] },
+          hospital:{NOT:{agencyClient:{is:{isDemo:true}}}},
           badgeNumber: normalizedIdentifier,
           ...(portal==="staff" ? { OR:[{email:null},{hospitalId:{not:"sw-agency-staff"}}] } : {}),
           ...(portal === "staff" ? { accountType: "WORKER" as const } : {}),
@@ -122,5 +123,5 @@ export function dashboardPathFor(accountType: "ADMIN" | "MANAGER" | "WORKER") {
 export function hospitalLoginFilter(key:string):import("@/generated/prisma/client").Prisma.UserWhereInput {
   return {email:{equals:key,mode:"insensitive"},isActive:true,hospitalId:{not:agencyHospitalId},
           accountType:{in:["ADMIN","MANAGER"]},
-          hospital:{OR:[{agencyClient:null},{agencyClient:{is:{archivedAt:null,status:{not:"INACTIVE"}}}}]}};
+          hospital:{OR:[{agencyClient:null},{agencyClient:{is:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}}}]}};
 }
