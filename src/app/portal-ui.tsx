@@ -34,6 +34,17 @@ export function Times({ slot }: { slot?: { startsAt: Date; endsAt: Date } }) {
     <ShiftHours start={slot && clock(slot.startsAt)} end={slot && clock(slot.endsAt)} />
   </>;
 }
+export function StaffSpecialties({ selected=[] }: { selected?: string[] }) {
+  return <fieldset className="col-span-full w-full min-w-0">
+    <legend className="mb-2 font-semibold">Specialties <span className="font-normal text-slate-600">· Select all that apply</span></legend>
+    <div className="flex flex-wrap gap-2">
+      {services.map(s=><label key={s} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium hover:border-teal-600 has-checked:border-teal-600 has-checked:bg-teal-50 has-checked:text-teal-950 focus-within:ring-2 focus-within:ring-teal-700">
+        <input className="size-4 accent-teal-800" name="specialty" type="checkbox" value={s} defaultChecked={selected.includes(s)} />{s}
+      </label>)}
+    </div>
+  </fieldset>;
+}
+
 export function RoleFields({ role = "RN", specialty, single = true }: { role?: string; specialty?: string; single?: boolean }) {
   return <>
     <label>Staff type<select className={input} name="nurseType" defaultValue={role}>{nurseTypes.map(s => <option key={s}>{s}</option>)}</select></label>

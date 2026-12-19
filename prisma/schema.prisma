@@ -659,6 +659,7 @@ model AgencyTask {
 }
 
 model StaffEnrollment {
+  additionalSpecialties String[] @default([])
   travelAlerts   Boolean @default(false)
   registryAlerts Boolean @default(false)
   workerId     String? @unique

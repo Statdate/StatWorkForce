@@ -18,7 +18,10 @@ const person=z.object({
   email:z.string().trim().toLowerCase().max(254).pipe(z.email()),
   firstName:z.string().trim().min(1).max(60),
   lastName:z.string().trim().min(1).max(60),
-  nurseType:z.enum(nurseTypes),specialty:z.enum(services),
+  nurseType:z.enum(nurseTypes),specialty:z.array(z.enum(services)).min(1).max(services.length),
+}).transform(({specialty,...rest})=>{
+  const [primary,...additionalSpecialties]=Array.from(new Set(specialty));
+  return {...rest,specialty:primary,additionalSpecialties};
 });
 const digest=(token:string)=>createHash("sha256").update(token).digest("hex");
 const unavailable=async(email:string)=>email===ownerEmail() || !!await prisma.user.findFirst({
@@ -29,7 +32,8 @@ const received="Thank you. New applications go to Stat Workforce for review. If 
 
 export async function applyForWork(_:Outcome,form:FormData):Promise<Outcome>{
   if(form.get("website")) return {message:received};
-  const parsed=person.safeParse(Object.fromEntries(form));
+  const parsed=person.safeParse({...Object.fromEntries(form),specialty:form.getAll("specialty")});
+  if(!form.has("specialty")) return {error:"Select at least one specialty."};
   const preference=value(form,"preference"),notes=value(form,"notes");
   if(!parsed.success || !["Registry","Travel","Both"].includes(preference) || notes.length>600)
     return {error:"Check your name, email, specialty and work preference."};
@@ -60,7 +64,8 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
   const token=randomBytes(32).toString("base64url");
   const tokenHash=digest(token);
   const invitation={tokenHash,expiresAt:new Date(Date.now()+48*3600000),sentAt:null};
-  const parsed=person.safeParse(Object.fromEntries(form));
+  const parsed=person.safeParse({...Object.fromEntries(form),specialty:form.getAll("specialty")});
+  if(!workerId && !id && !form.has("specialty")) return {error:"Select at least one specialty."};
   if(!workerId && !id && !parsed.success) return {error:"Enter a first name, last name, valid email, staff type and specialty."};
   try {
     const record=id?await prisma.staffEnrollment.findUnique({where:{id}}):null;
@@ -81,7 +86,7 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
       if(!result.count)return {error:"Someone already updated this invitation. Please refresh."};
     }else if(worker && workerId){
       const {firstName,lastName,nurseType,specialties}=worker;
-      await prisma.staffEnrollment.create({data:{workerId,firstName,lastName,nurseType,specialty:specialties[0]??"Other",email,...invitation}});
+      await prisma.staffEnrollment.create({data:{workerId,firstName,lastName,nurseType,specialty:specialties[0]??"Other",additionalSpecialties:specialties.slice(1),email,...invitation}});
     }else{
       await prisma.staffEnrollment.create({data:{...parsed.data!,...invitation}});
     }
@@ -147,17 +152,18 @@ export async function activateStaff(_:Outcome,form:FormData):Promise<Outcome>{
         where:{id:record.workerId,accountType:"WORKER",hospitalId:staffId,isActive:true,AND:[{email:null}],passwordHash:hash},
         data:{email,passwordChangedAt:new Date()},select:{id:true,passwordChangedAt:true}
       });
-      const {firstName,lastName,nurseType,specialty}=record;
+      const {firstName,lastName,nurseType,specialty,additionalSpecialties}=record;
+      const specialties=[specialty,...additionalSpecialties];
       if(record.preference) await tx.staffingInquiry.create({data:{
         type:"NURSE",name:firstName+" "+lastName,email,
-        details:[nurseType,specialty,record.preference].join(" · "),message:"Staff account activated. "+(record.notes??"")
+        details:[nurseType,specialties.join(" / "),record.preference].join(" · "),message:"Staff account activated. "+(record.notes??"")
       }});
       const subscriptions = (["TRAVEL","REGISTRY"] as const)
         .filter(kind => kind === "TRAVEL" ? record.travelAlerts : record.registryAlerts)
         .map(kind => ({ kind, email }));
       return tx.user.create({data:{
         jobSubscriptions: { create: subscriptions },
-        email,firstName,lastName,nurseType,specialties:[specialty],passwordHash:hash,passwordChangedAt:new Date(),
+        email,firstName,lastName,nurseType,specialties,passwordHash:hash,passwordChangedAt:new Date(),
         badgeNumber:"SW-S-"+randomBytes(8).toString("hex").toUpperCase(),accountType:"WORKER",
         hospital:{connectOrCreate:{where:{id:staffId},create:{id:staffId,name:"Stat Workforce staff"}}},
       },select:{id:true,passwordChangedAt:true}});
