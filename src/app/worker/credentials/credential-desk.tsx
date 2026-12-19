@@ -1,7 +1,8 @@
 "use client";
 
 import { license } from "@/lib/check-catalog";
-import {status,tones} from "@/lib/credential-tracker";
+import {CredentialBadges} from "@/app/credential-badges";
+import {status} from "@/lib/credential-tracker";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CREDENTIAL_TYPE_OPTIONS, credentialDisplayName } from "@/lib/credential-types";
@@ -127,8 +128,8 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
               {(c.issuingBody || c.credentialNumber) && <p className="text-sm text-slate-500">{[c.issuingBody,c.credentialNumber].filter(Boolean).join(" · ")}</p>}
               <p className="text-sm">{left<0?"Expired":"Expires"} {fmt(c.expirationDate)}</p>
             </div>
-            <span className={"rounded-full px-3 py-1 text-xs font-semibold "+(c.deletedAt?"bg-slate-100":tones[status(left,c.fileName,c.type,c.reviewStatus).tone])}>
-              {c.deletedAt ? "Deleted" : status(left,c.fileName,c.type,c.reviewStatus).label}</span>
+            {c.deletedAt?<span className="rounded-full bg-slate-100 px-3 py-1 text-xs">Deleted</span>:
+              <CredentialBadges {...status(left,c.fileName,c.type,c.reviewStatus)} verified={c.reviewStatus==="verified"}/>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-y border-slate-100 bg-slate-50/80 px-5 py-3 text-sm">
             <p className="min-w-0 break-all text-slate-600">{c.fileName || (license(c.type)?"No upload required":"No file attached")}</p>

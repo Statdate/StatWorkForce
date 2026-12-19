@@ -469,7 +469,7 @@ test("staff self-service, pending review, badge activation, active login and rep
     return "/login/recover-staff#"+token;
   }
   async function save(path,pass,message){
-    await open(p,path);
+    await p.goto(url+path); // A change of fragment alone has no HTTP response.
     await field(p,"New password").fill(pass);
     await field(p,"Confirm new password").fill(pass);
     await button(p,"Save staff password").click();
@@ -668,7 +668,7 @@ test("license without upload, owner verification, HEIC round trip and access res
     await nurse.getByRole("combobox").selectOption(type);
     await field(nurse,"Expiration date").fill(day(180));
   };
-  await add("RN_LICENSE");await field(nurse,"License number").fill("FICTIONAL-01");
+  await add("RN_LICENSE");await field(nurse,"Expiration date").fill(day(14));await field(nurse,"License number").fill("FICTIONAL-01");
   assert.equal(await nurse.locator("input[type=file]").count(),0);
   await button(nurse,"Save credential").click();await see(nurse,"No upload required");
   await open(agency,"/admin/staff");await role(agency,"link","Jamie Example, RN").click();
@@ -676,10 +676,10 @@ test("license without upload, owner verification, HEIC round trip and access res
   await license.getByText("Review & verify").click();
   await button(license,"Mark verified").click();await see(license,"Confirm the license number");
   await license.getByRole("checkbox").check();
-  await button(license,"Mark verified").click();await license.getByText("Verified",{exact:true}).waitFor();
+  await button(license,"Mark verified").click();await license.getByText("Verified",{exact:true}).waitFor();await see(license,"Expires in");
   await open(nurse,"/worker/credentials");
   const rn=nurse.locator("article").filter({hasText:"RN License (Nursing)"});
-  await see(rn,"Verified");
+  await see(rn,"Verified");await see(rn,"Expires in");
   await button(rn,"Edit or renew").click();await field(nurse,"Expiration date").fill(day(210));
   await button(nurse,"Save changes").click();await see(rn,"Pending verification");
   await add("CPAN");

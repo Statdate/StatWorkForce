@@ -26,7 +26,12 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const pending=waiting.filter(w=>w.preference && !w.expiresAt).length;
   const search = q?.trim().toLowerCase() ?? "";
   const colors: [Tone,string][] = [["red","Needs action"],["yellow","Due or pending"],["green","Verified"]];
-  const rosterRows = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => ({ n, reminders: work(n,now), ...checklist(n,now) })).filter(item => !due || item.reminders.length);
+  const rosterRows = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => {
+    const {rows,totals}=checklist(n,now);
+    // Verified items approaching expiry belong in both filters.
+    totals.green+=rows.filter(r=>r.tone==="yellow"&&r.record?.reviewStatus==="verified").length;
+    return {n,reminders:work(n,now),rows,totals};
+  }).filter(item => !due || item.reminders.length);
   const filter = (tab==="red" || tab==="yellow" || tab==="green") ? tab : undefined;
   const list = rosterRows.filter(row=>!filter || row.totals[filter]>0);
   function href(key?:string){
@@ -110,7 +115,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-            {colors.map(([key])=>totals[key]>0 && <span className={tones[key]+" rounded-full px-2.5 py-1.5"} key={key}>{totals[key]} {key==="red"?"to fix":key==="yellow"?"to review":"verified"}</span>)}
+            {colors.map(([key])=>totals[key]>0 && <span className={tones[key]+" rounded-full px-2.5 py-1.5"} key={key}>{totals[key]} {key==="red"?"to fix":key==="yellow"?"due or pending":"verified"}</span>)}
             {!rows.length && <span>No items</span>}<span className="pl-1 text-lg text-slate-500">→</span>
           </div>
         </Link>

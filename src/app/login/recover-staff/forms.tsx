@@ -1,5 +1,5 @@
 "use client";
-import {useActionState} from "react";
+import {useActionState,useSyncExternalStore} from "react";
 import Link from "next/link";
 import {issue,reset,requestReset,authorizeRecovery} from "./actions";
 import {NewPasswordFields,inputClass,submitClass} from "../fields";
@@ -22,7 +22,15 @@ export function RecoveryForm({id,email,allowed}:{id:string;email:string;allowed:
   </details>;
 }
 
+function subscribe(update:()=>void){
+  window.addEventListener("hashchange",update);
+  return ()=>window.removeEventListener("hashchange",update);
+}
 export function ResetForm(){
+  const hash=useSyncExternalStore(subscribe,()=>window.location.hash,()=>"");
+  return <PasswordReset key={hash} token={hash.slice(1)}/>;
+}
+function PasswordReset({token}:{token:string}){
   const [message,action,busy]=useActionState(reset,"");
   if(message==="ready"||message==="pending")return <div className="space-y-5">
     <p role="status">{message==="ready"?"Password saved. Your staff login is ready. No activation link needed.":"Password saved. Your application is still awaiting review."}</p>
@@ -30,7 +38,7 @@ export function ResetForm(){
   </div>;
   if(message==="saved")return <p role="status">Password saved. Open your most recent staff activation email and enter the new password to finish switching to email.</p>;
   return <form className="space-y-4" action={data=>{
-    data.set("token",window.location.hash.slice(1));
+    data.set("token",token);
     action(data);
   }}>
     <NewPasswordFields/>
