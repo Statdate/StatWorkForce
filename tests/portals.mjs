@@ -56,6 +56,37 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();assert.deepEqual(exceptions,[]);});
 
+test("public searches only show travel contracts, including old per diem searches and fallback results",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const p=await page(375);
+  const client=await db.agencyHospital.create({data:{facilityName:"Public search fixture "+randomUUID(),status:"APPROVED",isDemo:false}});
+  try {
+    const startsAt=new Date(day(65)+"T14:00:00Z");
+    const data={clientId:client.id,specialty:"PACU",nurseType:"RN",unit:"Fixture",quantity:1,agencyListing:true,startsAt,endsAt:new Date(+startsAt+36000000)};
+    const shift=await db.agencyRequest.create({data});
+    const travel=await db.agencyRequest.create({data:{...data,weeks:13,weeklyHours:36}});
+    await open(p,"/");
+    assert.equal(await p.locator('select[name=kind],a[href="/per-diem"]').count(),0);
+    for(const path of ["/jobs","/jobs?kind=per-diem","/jobs?specialty=ICU&state=NY","/travel-nursing"]){
+      const res=await p.goto(url+path);
+      assert.equal(res.status(),200);
+      const html=await res.text();
+      assert(!html.includes(shift.id));
+      assert(html.includes(travel.id));
+      assert.equal(await p.locator('select[name=kind]').count(),0);
+      await fits(p);
+    }
+    await open(p,"/per-diem");
+    assert.equal(new URL(p.url()).pathname,"/nurses");
+  }finally{
+    await p.close();
+    await db.agencyRequest.deleteMany({where:{clientId:client.id}});
+    await db.agencyHospital.delete({where:{id:client.id}});
+    await db.$disconnect();
+  }
+});
+
 test("public routes, inquiry forms, mobile fit and private dashboard redirect",async()=>{
   const p=await page(360);
   for(const path of ["/","/privacy","/about","/login","/owner/login","/nurses","/hospitals","/contact"]){
