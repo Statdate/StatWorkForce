@@ -20,13 +20,18 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const now = new Date(), nurses = await roster(demo);
   const records=demo||due?[]:await prisma.staffEnrollment.findMany({
     orderBy:{createdAt:"desc"},
-    select:{declinedAt:true,id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
+    select:{allowRecovery:true,declinedAt:true,id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
   });
   const waiting=records.filter(r=>!r.declinedAt), declined=records.filter(r=>r.declinedAt);
   const pending=waiting.filter(w=>w.preference && !w.expiresAt).length;
   const search = q?.trim().toLowerCase() ?? "";
   const colors: [Tone,string][] = [["red","Needs action"],["yellow","Due or pending"],["green","Verified"]];
-  const rosterRows = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => ({ n, reminders: work(n,now), ...checklist(n,now) })).filter(item => !due || item.reminders.length);
+  const rosterRows = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => {
+    const {rows,totals}=checklist(n,now);
+    // Verified items approaching expiry belong in both filters.
+    totals.green+=rows.filter(r=>r.tone==="yellow"&&r.record?.reviewStatus==="verified").length;
+    return {n,reminders:work(n,now),rows,totals};
+  }).filter(item => !due || item.reminders.length);
   const filter = (tab==="red" || tab==="yellow" || tab==="green") ? tab : undefined;
   const list = rosterRows.filter(row=>!filter || row.totals[filter]>0);
   function href(key?:string){
@@ -71,7 +76,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
           <span className={pill}>{!w.expiresAt?w.preference?"Awaiting review":"Invitation revoked":w.expiresAt<now?"Expired":w.sentAt?"Sent via Gmail":"Email unconfirmed"}</span>
         </div>
         <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {[w.specialty,...w.additionalSpecialties].join(" / ")} {w.nurseType} {w.preference && "· "+w.preference}</p>
-        {w.workerId && w.expiresAt && w.expiresAt > now && <RecoveryForm id={w.id} />}
+        {w.workerId && w.expiresAt && w.expiresAt > now && <RecoveryForm id={w.id} email={w.email} allowed={w.allowRecovery} />}
         {w.notes && <p className="mt-1 text-sm">{w.notes}</p>}
         <InviteForm id={w.id} label={w.expiresAt?"Resend invitation":w.preference?"Approve & invite":"Create new invitation"}/>
         <EnrollmentControls id={w.id} application={!!w.preference} invited={!!w.expiresAt} />
@@ -110,7 +115,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-            {colors.map(([key])=>totals[key]>0 && <span className={tones[key]+" rounded-full px-2.5 py-1.5"} key={key}>{totals[key]} {key==="red"?"to fix":key==="yellow"?"to review":"verified"}</span>)}
+            {colors.map(([key])=>totals[key]>0 && <span className={tones[key]+" rounded-full px-2.5 py-1.5"} key={key}>{totals[key]} {key==="red"?"to fix":key==="yellow"?"due or pending":"verified"}</span>)}
             {!rows.length && <span>No items</span>}<span className="pl-1 text-lg text-slate-500">→</span>
           </div>
         </Link>

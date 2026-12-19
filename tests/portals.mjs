@@ -454,6 +454,67 @@ test("switch an existing badge to verified email and preserve tasks and files",a
 });
 
 
+test("staff self-service, pending review, badge activation, active login and replay",async()=>{
+  const {Client}=createRequire(import.meta.url)("pg");
+  const db=new Client({connectionString:process.env.DATABASE_URL});
+  await db.connect();
+  const p=await page(375);
+  const [address]=staffAccess;
+  const sha=s=>createHash("sha256").update(s).digest("hex");
+  const other="pending-recovery@example.invalid";
+  async function grant(email,version){
+    const token="self."+randomBytes(32).toString("base64url");
+    await db.query(`INSERT INTO "StaffReset" (email,digest,version) VALUES ($1,$2,$3)
+      ON CONFLICT (email) DO UPDATE SET digest=excluded.digest,version=excluded.version,"issuedAt"=now()`,[email,sha(token),sha(JSON.stringify(version))]);
+    return "/login/recover-staff#"+token;
+  }
+  async function save(path,pass,message){
+    await p.goto(url+path); // A change of fragment alone has no HTTP response.
+    await field(p,"New password").fill(pass);
+    await field(p,"Confirm new password").fill(pass);
+    await button(p,"Save staff password").click();
+    await see(p,message);
+  }
+  try{
+    await open(p,"/login/staff");
+    await p.getByText("Forgot your password?",{exact:true}).click();
+    await field(p,"Email for password reset").fill("unknown@example.invalid");
+    await button(p,"Email me a reset link").click();
+    await see(p,"If this email is eligible");await fits(p);
+    const pending=randomUUID();
+    await db.query(`INSERT INTO "StaffEnrollment" (id,email,"firstName","lastName","nurseType",specialty,preference,"passwordHash")
+      VALUES ($1,$2,'Pending','Example','RN','PACU','Both','old')`,[pending,other]);
+    await save(await grant(other,[pending,null,"old",null,null]),randomUUID(),"still awaiting review");
+    assert.equal((await db.query('SELECT id FROM "User" WHERE email=$1',[other])).rowCount,0);
+    const u=(await db.query('SELECT id,"passwordHash" FROM "User" WHERE email=$1',[address])).rows[0];
+    const path=await grant(address,[u.id,u.passwordHash]);
+    staffAccess[1]=randomUUID();
+    await save(path,staffAccess[1],"Your staff login is ready");
+    await open(p,"/login");
+    await save(path,randomUUID(),"invalid or expired");
+    await login(p,"Staff",...staffAccess);
+    await button(p,"Sign out").click();await p.waitForURL("**/login");
+    const badge=(await db.query('UPDATE "User" SET email=NULL WHERE id=$1 RETURNING "passwordHash"',[u.id])).rows[0];
+    const invite=randomUUID();
+    await db.query(`INSERT INTO "StaffEnrollment" (id,email,"firstName","lastName","nurseType",specialty,"workerId","tokenHash","expiresAt")
+      VALUES ($1,$2,'Jamie','Example','RN','PACU',$3,'switch',now()+interval '10 minutes')`,[invite,address,u.id]);
+    const version=[invite,"switch",null,u.id,badge.passwordHash];
+    await save(await grant(address,version),randomUUID(),"invalid or expired");
+    await open(agency,"/admin/staff?tab=applications");
+    await agency.getByText("Forgot badge password?",{exact:true}).click();
+    await button(agency,"Enable self-service for "+address).click();
+    await see(agency,"Email recovery enabled.");
+    staffAccess[1]=randomUUID();
+    await save(await grant(address,version),staffAccess[1],"Your staff login is ready");
+    await login(p,"Staff",...staffAccess);
+    await see(p,"Add BLS document");
+    assert.equal((await db.query('SELECT id FROM "User" WHERE email=$1',[address])).rows[0].id,u.id);
+  }finally{
+    await db.query('DELETE FROM "StaffEnrollment" WHERE email=$1',[other]);
+    await db.end();await p.close();
+  }
+});
+
 test("assignment tabs, scroll buttons, search, keyboard and phone layout",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
@@ -607,7 +668,7 @@ test("license without upload, owner verification, HEIC round trip and access res
     await nurse.getByRole("combobox").selectOption(type);
     await field(nurse,"Expiration date").fill(day(180));
   };
-  await add("RN_LICENSE");await field(nurse,"License number").fill("FICTIONAL-01");
+  await add("RN_LICENSE");await field(nurse,"Expiration date").fill(day(14));await field(nurse,"License number").fill("FICTIONAL-01");
   assert.equal(await nurse.locator("input[type=file]").count(),0);
   await button(nurse,"Save credential").click();await see(nurse,"No upload required");
   await open(agency,"/admin/staff");await role(agency,"link","Jamie Example, RN").click();
@@ -615,10 +676,10 @@ test("license without upload, owner verification, HEIC round trip and access res
   await license.getByText("Review & verify").click();
   await button(license,"Mark verified").click();await see(license,"Confirm the license number");
   await license.getByRole("checkbox").check();
-  await button(license,"Mark verified").click();await license.getByText("Verified",{exact:true}).waitFor();
+  await button(license,"Mark verified").click();await license.getByText("Verified",{exact:true}).waitFor();await see(license,"Expires in");
   await open(nurse,"/worker/credentials");
   const rn=nurse.locator("article").filter({hasText:"RN License (Nursing)"});
-  await see(rn,"Verified");
+  await see(rn,"Verified");await see(rn,"Expires in");
   await button(rn,"Edit or renew").click();await field(nurse,"Expiration date").fill(day(210));
   await button(nurse,"Save changes").click();await see(rn,"Pending verification");
   await add("CPAN");

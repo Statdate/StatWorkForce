@@ -1,0 +1,5 @@
+ALTER TABLE "StaffEnrollment" ADD COLUMN "allowRecovery" BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE "StaffReset" (
+  "email" TEXT PRIMARY KEY, "digest" TEXT NOT NULL UNIQUE, "version" TEXT NOT NULL,
+  "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

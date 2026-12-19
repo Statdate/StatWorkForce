@@ -1,5 +1,6 @@
 "use client";
 
+import {ForgotStaff} from "./recover-staff/forms";
 import Link from "next/link";
 import { useState } from "react";
 import { login } from "@/app/actions/auth";
@@ -24,15 +25,17 @@ export function PublicSignIn({initial="hospital", job, credentials,skills}:{skil
         {portal === "hospital" ? "Request staff and track coverage for your hospital." : "Find registry shifts, explore travel contracts and share availability."}
       </p>
       <SignInForm skills={skills} credentials={credentials} key={portal} portal={portal} action={login} job={job} />
-      {portal==="staff" && <Link href="/nurses#signup" className="mt-5 block rounded-xl bg-teal-50 p-3 text-center text-sm font-semibold text-teal-900">New here? Sign up for work opportunities →</Link>}
+      {portal==="staff"?<ForgotStaff/>:
       <details className="mt-5 text-sm leading-6 text-slate-600">
         <summary className="w-fit cursor-pointer font-medium underline underline-offset-4">Forgot your password?</summary>
         <p className="mt-2">
-          {portal === "hospital" ? "Contact your hospital’s account administrator or " : "Ask your manager for a reset or "}
+          Contact your hospital’s account administrator or{" "}
           <a className="font-semibold text-[#8b1020] underline" href="mailto:support@statworkforce.com?subject=Portal%20access">email Stat Workforce support</a>.
           {" "}Include your name and facility. Never email a password.
         </p>
-      </details>
+      </details>}
+      {portal==="staff" && <Link href="/nurses#signup" className="mt-5 block rounded-xl bg-teal-50 p-3 text-center text-sm font-semibold text-teal-900">New here? Sign up for work opportunities →</Link>}
+
     </>
   );
 }

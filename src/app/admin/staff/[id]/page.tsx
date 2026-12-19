@@ -1,3 +1,4 @@
+import {CredentialBadges} from "@/app/credential-badges";
 import { SkillButton } from "../skill-button";
 import { specialties } from "@/lib/skills";
 import { categories,catalog,license } from "@/lib/check-catalog";
@@ -72,7 +73,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
         <div className="my-3 flex flex-wrap gap-2 text-xs font-semibold">
           <span className={tones.red+" rounded-lg p-2"}>{totals.red} need action</span>
           <span className={tones.yellow+" rounded-lg p-2"}>{totals.yellow} due soon or pending</span>
-          <span className={tones.green+" rounded-lg p-2"}>{totals.green} verified</span>
+          <span className={tones.green+" rounded-lg p-2"}>{rows.filter(r=>r.tone==="green"||r.tone==="yellow"&&r.record?.reviewStatus==="verified").length} verified</span>
         </div>
         <p className={small}>Verify active California RN licenses at the primary source. License uploads are optional. Changes require a new review.</p>
 
@@ -83,13 +84,13 @@ export default async function Profile({params,searchParams}:PageProps & {params:
           return <details key={title} open={index===0} className="mt-3 rounded-xl border border-slate-200 px-4 py-3">
             <summary className="cursor-pointer font-semibold marker:text-teal-700">{title}
               <span className={"ml-2 inline-block rounded-full px-2 py-1 text-xs "+(!list.length?"bg-slate-100":list.some(r=>r.tone==="red")?tones.red:count?tones.yellow:tones.green)}>
-                {!list.length?"Not assigned":count?count+" to review":list.length+" current"}
+                {!list.length?"Not assigned":count?count+" due or pending":list.length+" current"}
               </span>
             </summary>
             {list.map(({name,record:c,tone,label,check,key})=>{
               const item=check?.id??c?.id??key;
               return <article key={item} className="my-3 border-t border-slate-200 pt-3">
-                <div className={line}><strong className="text-sm">{name}</strong><span className={tones[tone]+" rounded-lg px-3 py-1 text-xs font-bold"}>{label}</span></div>
+                <div className={line}><strong className="text-sm">{name}</strong><CredentialBadges tone={tone} label={label} verified={c?.reviewStatus==="verified"}/></div>
                 {check?<><p className={small}>{check.completedOn?"Completed "+dateOnly(check.completedOn):"Agency review needed"}{check.expires&&" · Renew by "+dateOnly(check.expires)}</p>
                   <details className="mt-2"><summary className={subtle}>{check.completedOn?"Update check":"Record completion"}</summary>
                     <CheckForm worker={id} demo={demo} key={check.updatedAt.toISOString()}>
@@ -107,7 +108,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                     </CheckForm>
                   </details></>:c?<><div className={line+" mt-1 text-sm"}>Expiration · {dateOnly(c.expirationDate)}
                     {c.fileName&&<a target="_blank" rel="noreferrer" download={c.fileMimeType?.startsWith("image/hei")?c.fileName:undefined} href={"/api/credentials/"+c.id+"/file"} className={subtle}>{c.fileMimeType?.startsWith("image/hei")?"Download HEIC":"Open file"}</a>}</div>
-                    <details className={small+" mt-2"}><summary className="cursor-pointer">Review &amp; verify</summary>
+                    <details className={small+" mt-2"}><summary className="cursor-pointer">{c.reviewStatus==="verified"?"Review details":"Review & verify"}</summary>
                       <p>{c.reviewedAt?"Last review · "+dateOnly(c.reviewedAt):"Awaiting verification"}</p>
                       <CheckForm worker={id} demo={demo} key={c.updatedAt.toISOString()}>
                         <input type="hidden" name="id" value={c.id}/><input type="hidden" name="version" value={c.updatedAt.toISOString()}/>

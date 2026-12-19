@@ -669,6 +669,7 @@ model AgencyTask {
 }
 
 model StaffEnrollment {
+  allowRecovery Boolean @default(false)
   resetDigest String? @unique
   resetUntil DateTime?
   resetVersion DateTime?
@@ -773,4 +774,11 @@ model SkillAssessment {
   closedAt DateTime?
   updatedAt DateTime @updatedAt
   @@index([workerId,assignedAt])
+}
+
+model StaffReset {
+  email String @id
+  digest String @unique
+  version String
+  issuedAt DateTime @default(now())
 }

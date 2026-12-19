@@ -1,6 +1,7 @@
+import {CredentialBadges} from "@/app/credential-badges";
 import { dateOnly, shift, type Nurse } from "@/lib/agency";
 import { specialties } from "@/lib/skills";
-import { daysLeft, checklist, tones } from "@/lib/credential-tracker";
+import { daysLeft, checklist } from "@/lib/credential-tracker";
 import Link from "next/link";
 import { staffUpdate } from "../agency-actions";
 import { button, input, line, RoleFields, StaffSpecialties, small, subtle } from "../portal-ui";
@@ -54,7 +55,7 @@ export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
         {checklist(n,new Date()).rows.filter(r=>!r.check).map(({record:c, name, tone,label}) =>
           <div key={c?.id ?? name} className={line+" border-t border-slate-100 py-2"}>
             <span>{name} {c && "· "+dateOnly(c.expirationDate)}</span>
-            <span className={"rounded-lg px-2 py-1 text-xs font-semibold "+tones[tone]}>{label}</span>
+            <CredentialBadges tone={tone} label={label} verified={c?.reviewStatus==="verified"}/>
             {c?.fileName && <a className={subtle} target="_blank" rel="noreferrer" href={"/api/credentials/"+c.id+"/file"}>Open file</a>}
           </div>)}
       </section>

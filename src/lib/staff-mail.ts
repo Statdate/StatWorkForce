@@ -113,3 +113,12 @@ export async function sendBadgeRecovery(email:string,token:string){
     "If you did not request this, contact support@statworkforce.com. Never forward this link."
   ].join("\n\n"))==="accepted";
 }
+
+export async function sendStaffReset(email:string,token:string,activate:boolean){
+  return await deliver(email,"Reset your Stat Workforce staff password",[
+    "Choose a new password using the private link below. It works once for 30 minutes.",
+    "https://statworkforce.com/login/recover-staff#"+token,
+    activate?"Saving your password also activates this staff email. You can skip your earlier invitation.":"Use your staff email and new password to sign in.",
+    "If you didn’t request this, ignore this message. Never forward the link."
+  ].join("\n\n"))==="accepted";
+}
