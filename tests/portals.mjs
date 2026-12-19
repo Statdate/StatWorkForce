@@ -95,6 +95,12 @@ test("owner setup, sign out, private sign-in, dashboard, leads and action center
   await see(p,"Review the website inquiry");
   assert.equal(await field(p,"Contact email").inputValue(),"contact@example.invalid");
   await open(p,"/admin/action-center");await fits(p);
+  await p.setViewportSize({width:375,height:820});
+  await p.locator('summary[aria-label="Menu"]').click();
+  await role(p,"link","Agency staff").click();
+  await p.waitForURL("**/admin/staff");await fits(p);
+  await open(p,"/admin");await fits(p);
+  await p.setViewportSize({width:1366,height:880});
 });
 
 test("CRM creation, editing, follow-up and linked facility login",async()=>{
@@ -107,10 +113,13 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await button(p,"Save hospital").click();
   await see(p,"Hospital record added.");
   const record=p.locator("article").filter({hasText:"Example Recovery Center"});
+  const contacts=record.getByText("Contacts, access & settings");
+  await contacts.click();
   await record.getByText("Edit hospital details & contacts").click();
   await field(record,"Staffing contact").fill("Test coordinator");
   await button(record,"Save changes").click();
   await see(p,"Hospital record updated.");
+  if(!await record.getByText("Edit hospital details & contacts").isVisible()) await contacts.click();
   await see(p,"Test coordinator");
   const [badge,pass]=await issue(p,"Create hospital login");
   await login(client,"Hospitals",badge,pass);

@@ -1,5 +1,4 @@
 import { MailCheck } from "./mail-check";
-import { DashboardShell } from "@/components/dashboard-shell";
 import { roster, shift, team } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { card, input, Intro, line, type PageProps, pill, RoleFields, small } from "../../portal-ui";
@@ -7,7 +6,7 @@ import { InviteForm } from "../invite-form";
 import { cancelInvitation } from "../../enrollment";
 import { mailReady } from "@/lib/staff-mail";
 import { prisma } from "@/lib/prisma";
-import { AdminNav } from "../admin-nav";
+import { AgencyShell } from "../agency-shell";
 import { Employee, work } from "../employee";
 
 export default async function AgencyStaff({ searchParams }: PageProps) {
@@ -21,10 +20,11 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   });
   const search = q?.trim().toLowerCase() ?? "";
   const list = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => ({ n, reminders: work(n,now) })).filter(item => !due || item.reminders.length);
-  return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current={due ? "/admin/staff?tab=due" : "/admin/staff"} hasAgencyAccess demo={demo} />}>
+  return <AgencyShell name={user.firstName} current={due ? "/admin/staff?tab=due" : "/admin/staff"} demo={demo}>
     <Intro title={due ? "Expiring & tasks" : "Agency staff"} path={due ? "/admin/staff?tab=due" : "/admin/staff"} demo={demo} notice={notice}
-      subtitle={due ? "Expired, due in 60 days, missing licenses or files, and open work. Select a name to review." : "Select an employee to review documents, update specialties or assign a task."} />
-    {!demo && !due && <details className={card + " mb-5"}><summary className="cursor-pointer font-semibold">Add employee</summary>
+      subtitle={due ? "Missing, expired or due within 60 days · Open tasks" : "Select a name for credentials, availability and tasks."} />
+    <div className="mb-4 grid items-start gap-3 empty:hidden sm:grid-cols-2">
+    {!demo && !due && <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm open:col-span-full"><summary className="cursor-pointer font-semibold">Add employee</summary>
       <p className={small+" mt-2"}>The employee will use their email to sign in and create their own password. The invitation expires after 48 hours.</p>
       {!mailReady() && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Gmail setup is pending. You can create a private link now and resend by email once connected.</p>}
       <InviteForm label={mailReady()?"Add staff & send invitation":"Create invitation"}>
@@ -36,6 +36,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
       <MailCheck />
     </details>}
     {!demo && !due && <Subscribers />}
+    </div>
     {waiting.length>0 && <section className={card+" mb-5 scroll-mt-4"} id="applications">
       <h2 className="text-lg font-bold">Applications & invitations ({waiting.length})</h2>
       <p className={small}>Check each applicant’s identity and role before granting access. Active employees appear below after activation.</p>
@@ -56,11 +57,11 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
       <button className="min-h-11 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">Search</button>
       {search && <a href={"/admin/staff?"+(demo?"mode=demo&":"")+(due?"tab=due":"")} className="text-sm font-semibold text-teal-800 underline">Clear</a>}
     </form>
-    <div className="space-y-4">
+    <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
       {!list.length && <p className={card}>{search ? "No matching staff. Try another search." : due ? "No outstanding items." : "No staff in this view yet."}</p>}
-      {list.map(({ n, reminders }) => <article key={n.id} className={card}>
+      {list.map(({ n, reminders }) => <article key={n.id} className="px-4 py-3 sm:px-5">
         <div className={line}><Employee n={n} demo={demo} /><span className={pill}>{n.credentials.length} {n.credentials.length===1?"credential":"credentials"} · {n.agencyTasks.length} open {n.agencyTasks.length===1?"task":"tasks"}</span></div>
-        <p className={small + " mt-2"}>{n.specialties.join(" / ")} · {n.email && n.email+" · "} {n.phone || "No phone"} · {n.availability[0] ? shift(n.availability[0]) : "No availability posted"}</p>
+        <p className={small + " mt-2"}>{n.specialties.join(" / ")} · {n.availability[0] ? shift(n.availability[0]) : "No availability posted"}</p>
         {!demo && !due && !n.email &&
           <details className="mt-3 rounded-xl bg-slate-50 p-3 text-sm"><summary className="font-semibold text-teal-900">Switch badge login to email</summary>
             <p className={small}>They’ll keep their password, credentials and schedule. Badge access continues until they confirm the new address. Manage pending links under Applications & invitations.</p>
@@ -69,10 +70,10 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
               <label>Employee email<input type="email" name="email" required maxLength={254} className={input}/></label>
             </InviteForm>
           </details>}
-        {reminders.length > 0 && <ul className="mt-3 space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{reminders.map((r,i) => <li key={i}>{r}</li>)}</ul>}
+        {reminders.length > 0 && <details open={due || !!notice} className="mt-2"><summary className="text-sm font-semibold text-amber-900">{reminders.length} to review · {reminders[0]}</summary><ul className="mt-3 space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{reminders.map((r,i) => <li key={i}>{r}</li>)}</ul></details>}
       </article>)}
     </div>
-  </DashboardShell>;
+  </AgencyShell>;
 }
 
 async function Subscribers() {
@@ -88,7 +89,7 @@ async function Subscribers() {
   const failed = await prisma.jobAlert.count({
     where: { nextAttemptAt: null, acceptedAt: null, request: { closedAt: null, startsAt: { gt: new Date() } } },
   });
-  return <details className={card + " mb-5"} id="subscribers">
+  return <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm open:col-span-full" id="subscribers">
     <summary className="font-semibold">Job alert subscribers ({list.length}){failed > 0 &&
       <span className="ml-2 text-sm text-red-900">{failed} undelivered</span>}</summary>
     <div className="mt-3 flex flex-wrap gap-2">
