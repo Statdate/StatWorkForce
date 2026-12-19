@@ -52,6 +52,10 @@ export async function signIn(portal: Exclude<Portal, "mobile">, form: FormData):
 
   await createSession(user.id, user.accountType, changedAt);
   if (user.accountType === "MANAGER" && await prisma.agencyHospital.findUnique({ where: { portalHospitalId: user.hospitalId }, select: { id: true } })) redirect("/hospital");
+  if(form.get("view")==="credentials") {
+    if(agency) redirect("/admin/staff?tab=due");
+    if(portal==="staff" && user.accountType==="WORKER") redirect("/worker/credentials");
+  }
   const job = form.get("job");
   if (portal === "staff" && user.accountType === "WORKER" && typeof job === "string" && /^[a-z0-9]{12,40}$/.test(job)) {
     redirect("/worker?job=" + job);

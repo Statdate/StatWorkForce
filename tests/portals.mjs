@@ -70,6 +70,10 @@ test("public routes, inquiry forms, mobile fit and private dashboard redirect",a
       await p.waitForURL("**/contact/thanks");
     }
   }
+  const logo=await p.request.get(url+"/stat-email-logo.png");
+  assert.equal(logo.headers()["content-type"],"image/png");
+  await open(p,"/worker/credentials");assert.equal(new URL(p.url()).pathname,"/login/staff");
+  await open(p,"/admin/staff?tab=due");assert.equal(new URL(p.url()).pathname,"/owner/login");
   await open(p,"/admin");assert.equal(new URL(p.url()).pathname,"/login");
   await p.close();
 });
