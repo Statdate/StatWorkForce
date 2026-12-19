@@ -25,7 +25,7 @@ export function IntakeForm(){
       <div className="grid gap-4 sm:grid-cols-2">
         {fields.map(([name,label,max,type])=>{
           const props={name,required:required.has(name),maxLength:max,className:"mt-1.5 block w-full rounded-lg border border-slate-300 p-3 text-base font-normal focus:outline-teal-700"};
-          return <label key={name} className={"min-w-0 text-sm font-semibold "+(type==="textarea"?"sm:col-span-2":"")}>{label}{props.required?" *":""}
+          return <label key={name} className={"min-w-0 text-sm font-semibold "+(type==="textarea"?"sm:col-span-2":"")}><span className={props.required?"after:text-red-800 after:content-['*']":""}>{label}</span>
             {type==="textarea"?<textarea {...props} rows={3}/>:<input {...props} type={type??"text"} placeholder={type==="url"?"https://":name==="state"?"CA":undefined}/>}
           </label>;
         })}
