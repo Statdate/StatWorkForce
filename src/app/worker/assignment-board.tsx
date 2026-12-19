@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { RefreshBoard } from "@/components/refresh-board";
-import { respond } from "../agency-actions";
+import { decideOffer, respond } from "../agency-actions";
 
 export type Listing = {
   id: string; role: string; unit: string; travel: boolean; facility: string; city: string;
   date: string; hours: string; duration: string; status: string; reason: string;
-  activity: boolean; matched: boolean; available: boolean;
+  offer:string|null; activity: boolean; matched: boolean; available: boolean;
 };
 
 const tabs = [
@@ -150,6 +150,11 @@ function JobCard({ job, featured }: { job: Listing; featured: boolean }) {
         {job.duration && <p className="mt-1 font-semibold text-teal-800">{job.duration}</p>}
         {job.available && <p className="mt-1 font-semibold text-teal-800">Fits your availability</p>}
       </div>
+      {job.offer && <form action={decideOffer} className="w-full border-t border-slate-200 pt-3">
+        <input type="hidden" name="id" value={job.id}/>
+        <input type="hidden" name="offer" value={job.offer}/>
+        <OfferButtons/>
+      </form>}
       {!job.matched && (job.activity || !job.reason ? <form action={respond} className="max-sm:w-full">
         <input type="hidden" name="id" value={job.id}/>
         {job.activity && <input type="hidden" name="withdraw" value="yes"/>}
@@ -165,4 +170,16 @@ function RespondButton({ activity, travel }: { activity: boolean; travel: boolea
     (activity ? "border border-slate-300 text-slate-700 hover:bg-slate-50" : "bg-[#8b1020] text-white hover:bg-red-900")}>
     {pending ? "Saving…" : activity ? "Withdraw response" : travel ? "Submit interest" : "Volunteer for this shift"}
   </button>;
+}
+
+function OfferButtons(){
+  const {pending}=useFormStatus();
+  const [declining,setDeclining]=useState(false);
+  return <fieldset disabled={pending} className="grid grid-cols-2 gap-2 text-sm font-semibold disabled:opacity-60">
+    {declining && <p className="col-span-2">Declining releases this offer to another nurse.</p>}
+    {declining ? <button type="button" onClick={()=>setDeclining(false)} className="min-h-11 rounded-xl border">Go back</button> :
+      <button name="decision" value="accept" className="min-h-11 rounded-xl bg-teal-800 text-white">Accept offer</button>}
+    {declining ? <button key="confirm" name="decision" value="decline" className="min-h-11 rounded-xl bg-red-900 text-white">Confirm decline</button> :
+      <button key="decline" type="button" onClick={()=>setDeclining(true)} className="min-h-11 rounded-xl border border-slate-300">Decline</button>}
+  </fieldset>;
 }

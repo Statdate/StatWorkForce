@@ -26,7 +26,7 @@ export async function Assignments({ query }: { query: Query }) {
       where: { OR:[{agencyListing:true},{responses:{some:{workerId:user.id,matchedAt:{not:null}}}}], startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       select: { id: true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
-        responses: { where: { workerId: user.id }, select: { matchedAt: true } },
+        responses: { where: { workerId: user.id }, select: { matchedAt: true, acceptedAt:true } },
         _count: { select: { responses: { where: { matchedAt: { not: null } } } } },
       },
     }),
@@ -46,7 +46,8 @@ export async function Assignments({ query }: { query: Query }) {
       facility: r.client.facilityName, city: r.client.city || "",
       date: dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
-      status: mine?.matchedAt ? "Matched · pending confirmation" : mine && !open ? "Fully matched" :
+      offer:mine?.matchedAt && !mine.acceptedAt ? mine.matchedAt.toISOString() : null,
+      status: mine?.acceptedAt ? "Accepted · awaiting final confirmation" : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
         mine ? travel ? "Interest sent" : "Volunteered" : open + " open",
       activity: !!mine, matched: !!mine?.matchedAt,
       reason: !eligible ? "Contact Stat Workforce to update your role or specialty." : overlap ? "Overlaps one of your matches." : "",

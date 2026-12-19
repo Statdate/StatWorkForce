@@ -1,0 +1,61 @@
+import {prisma} from "./prisma";
+import {shift} from "./shift-time";
+import {team} from "./agency-scope";
+
+type Deliver=(email:string,subject:string,text:string)=>Promise<string>;
+const site="https://statworkforce.com";
+
+async function sendOne(id:string,deliver:Deliver){
+  const now=new Date();
+  const claimed=await prisma.shiftNotice.updateMany({
+    where:{id,sentAt:null,nextAttemptAt:{lte:now}},
+    data:{attempts:{increment:1},nextAttemptAt:new Date(+now+300000)}
+  });
+  if(!claimed.count)return;
+  const row=await prisma.shiftNotice.findUnique({where:{id},include:{response:{include:{
+    worker:{select:{firstName:true,lastName:true,email:true,isActive:true,hospitalId:true,accountType:true}},
+    request:{include:{client:{select:{isDemo:true,archivedAt:true,status:true,facilityName:true,city:true,staffingContactEmail:true,
+      portalHospital:{select:{users:{where:{accountType:"MANAGER",isActive:true,email:{not:null}},select:{email:true},take:2}}}
+    }}}}
+  }}}});
+  if(!row)return;
+  const {response,kind,attempts}=row;
+  const {worker,request:r}=response;
+  const c=r.client;
+  const offer=kind==="offer";
+  const live=team(false);
+  if(c.isDemo||c.archivedAt||c.status==="INACTIVE"||r.closedAt||r.startsAt<=new Date()||
+    !response.matchedAt||response.declinedAt||offer===!!response.acceptedAt||
+    !worker.isActive||worker.hospitalId!==live.hospitalId||worker.accountType!==live.accountType){
+    await prisma.shiftNotice.deleteMany({where:{id}});
+    return;
+  }
+  const users=c.portalHospital?.users;
+  const hospitalEmail=c.staffingContactEmail?.trim()||(users?.length===1?users[0].email:null);
+  const email=offer?worker.email:kind==="admin"?(process.env.AGENCY_ADMIN_EMAIL?.trim()||"anthony@statworkforce.com"):hospitalEmail;
+  const label=r.weeks?"travel assignment":"shift";
+  const subject=offer?"New "+r.specialty+" "+label+" offer | Stat Workforce":"Nurse accepted your "+label+" | Stat Workforce";
+  const text=[
+    offer?"Hi "+worker.firstName+", please review this "+label+" and accept or decline in your staff portal.":
+      worker.firstName+" "+worker.lastName+" accepted the following "+label+".",
+    [c.facilityName,c.city].filter(Boolean).join(" · "),
+    r.specialty+" "+r.nurseType+" · "+r.unit,
+    (r.weeks?"First shift · ":"")+shift(r),
+    r.weeks?r.weeks+" weeks · "+r.weeklyHours+" hours per week":"",
+    offer?"Sign in with your staff email. Only you can respond to this offer.":
+      "Stat Workforce will confirm final clearance and reporting instructions separately.",
+    site+(offer?"/worker?job="+encodeURIComponent(r.id):kind==="admin"?"/admin?view=offers":"/hospital"),
+    offer?"Wait for final confirmation from Stat Workforce before reporting.":""
+  ].filter(Boolean).join("\n\n");
+  const sent=email && await deliver(email,subject,text).catch(()=>"failed")==="accepted";
+  await prisma.shiftNotice.updateMany({where:{id,attempts},data:{
+    sentAt:sent?new Date():null,
+    nextAttemptAt:sent||attempts>=4?null:new Date(Date.now()+[1,5,15][attempts-1]*60000)
+  }});
+}
+
+export async function processShiftNotices(deliver:Deliver){
+  const due=await prisma.shiftNotice.findMany({where:{nextAttemptAt:{lte:new Date()},sentAt:null},
+    select:{id:true},orderBy:{nextAttemptAt:"asc"},take:10});
+  await Promise.all(due.map(row=>sendOne(row.id,deliver)));
+}

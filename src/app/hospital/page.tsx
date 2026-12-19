@@ -16,7 +16,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   const now = new Date();
   const requests = await prisma.agencyRequest.findMany({
     where: { clientId: client.id, agencyListing:false }, orderBy: { createdAt: "desc" },
-    include: { responses: { where:{matchedAt:{not:null}}, take: 1, select: { requestId: true } }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
+    include: { responses: { where:{matchedAt:{not:null}}, select: { acceptedAt: true } }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
   });
   const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r.responses.length);
   const travel = current ? !!current.weeks : tab === "travel";
@@ -51,7 +51,8 @@ export default async function HospitalPage({ searchParams }: PageProps) {
         {!requests.length && <div className={card}><b>No requests yet</b><p className={small}>Your first submission will appear here with a status and staffing count.</p></div>}
         {ordered.map(r => {
           const count = r._count.responses;
-          const status = r.closedAt ? "Cancelled" : r.startsAt <= now ? "Past start" : count ? count + " of " + r.quantity + " matched" : r.reviewedAt ? "Under review" : "Submitted";
+          const accepted=r.responses.filter(a=>a.acceptedAt).length;
+          const status = r.closedAt ? "Cancelled" : r.startsAt <= now ? "Past start" : count ? accepted+" of "+r.quantity+" accepted"+(count>accepted?" · "+(count-accepted)+" pending":"") : r.reviewedAt ? "Under review" : "Submitted";
           return <article key={r.id} className={card + " space-y-3"}>
             <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={active(r)?pill:"rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"}>{status}</span></div>
             <ShiftInfo item={r} />

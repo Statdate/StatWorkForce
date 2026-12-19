@@ -646,7 +646,24 @@ model AgencyRequest {
   @@index([closedAt, startsAt])
 }
 
+model ShiftNotice {
+  id String @id @default(cuid())
+  requestId String
+  workerId String
+  response AgencyResponse @relation(fields:[requestId,workerId],references:[requestId,workerId],onDelete:Cascade)
+  kind String
+  attempts Int @default(0)
+  nextAttemptAt DateTime? @default(now())
+  sentAt DateTime?
+
+  @@unique([requestId,workerId,kind])
+  @@index([nextAttemptAt])
+}
+
 model AgencyResponse {
+  acceptedAt DateTime?
+  declinedAt DateTime?
+  notices ShiftNotice[]
   requestId    String
   request      AgencyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   workerId     String

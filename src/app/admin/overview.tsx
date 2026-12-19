@@ -14,7 +14,7 @@ export async function Overview({ query }: { query: Query }) {
   const [requests, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
       where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
-      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: true }, orderBy: { startsAt: "asc" },
+      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true}} }, orderBy: { startsAt: "asc" },
     }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null,declinedAt:null}}),
   ]);
   const available = nurses.filter(n => n.availability.length);
@@ -67,10 +67,10 @@ export async function Overview({ query }: { query: Query }) {
           const candidates = nurses.map(n => {
             const answer = r.responses.find(a => a.workerId === n.id);
             return { n, answer, fits: fit(n,r,true), available:fit(n,r,r.agencyListing && !!answer?.interestedAt) };
-          }).filter(c => c.answer?.matchedAt || c.fits).sort((a,b) => Number(!!b.answer?.matchedAt) - Number(!!a.answer?.matchedAt) || Number(b.available)-Number(a.available));
+          }).filter(c => c.answer?.matchedAt || c.answer?.declinedAt || c.fits).sort((a,b) => Number(!!b.answer?.matchedAt) - Number(!!a.answer?.matchedAt) || Number(b.available)-Number(a.available));
           return <article key={r.id} className={card + " space-y-3 " + (!r.reviewedAt ? "border-l-4 border-l-[#8b1020]" : "")}>
             <div className={line}>
-              <span className={pill}>{r.weeks ? "Travel" : "Registry"} · {matches} of {r.quantity} matched</span>
+              <span className={pill}>{r.weeks ? "Travel" : "Registry"} · {r.responses.filter(a=>a.acceptedAt).length} accepted · {matches-r.responses.filter(a=>a.acceptedAt).length} pending · {r.quantity-matches} open</span>
               {!r.reviewedAt && <form action={manageRequest}>{fields}<button className={subtle} name="action" value="review">New · Mark reviewed</button></form>}
             </div>
             <div><h2 className={heading}>{r.client.facilityName}</h2><ShiftInfo item={r} /></div>
@@ -79,19 +79,28 @@ export async function Overview({ query }: { query: Query }) {
               <h3 className="text-sm font-bold text-slate-600">{r.agencyListing ? "Agency listing" : "Private request"} · Match staff</h3>
               {!candidates.length && <p className={small}>No staff match this specialty and role without a scheduling conflict.</p>}
               {candidates.map(({ n, answer, fits, available }) => <div className={line} key={n.id}>
-                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.matchedAt ? "Matched" : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
+                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? "Offer accepted" : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
+                  {answer?.matchedAt && answer.notices.map(mail=><p key={mail.id} className={"text-xs font-semibold "+(mail.sentAt?"text-teal-800":mail.nextAttemptAt?"text-amber-800":"text-red-800")}>
+                    {mail.kind==="offer"?"Nurse":mail.kind==="admin"?"Admin":"Hospital"} email · {mail.sentAt?"Sent":mail.nextAttemptAt?"Queued":"Failed · check address"}
+                  </p>)}
+                  {answer?.matchedAt && answer.notices.some(m=>!m.sentAt&&!m.nextAttemptAt) && <form action={manageRequest}>{fields}
+                    <input type="hidden" name="worker" value={n.id}/><button name="action" value="retry" className={subtle}>Retry failed email</button>
+                  </form>}
                   <Link className="text-xs font-semibold text-teal-900 underline" href={"/admin/staff/"+n.id+suffix}>{clearanceSummary(n,r,now)}</Link>
                   {n.agencyTasks.length>0&&<p className={small}>Open tasks · {n.agencyTasks.length}</p>}
                 </div>
                 {(answer?.matchedAt || (fits && matches < r.quantity)) && <form className="flex flex-wrap items-center gap-3" action={manageRequest}>{fields}<input type="hidden" name="worker" value={n.id} />
+                  <input type="hidden" name="offer" value={answer?.matchedAt?.toISOString()??""}/>
+                  <input type="hidden" name="accepted" value={answer?.acceptedAt?.toISOString()??""}/>
+                  {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" required/>I’ve coordinated this cancellation</label>}
                   {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
-                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : "Match"}</button>
+                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match"}</button>
                 </form>}
               </div>)}
             </div>
           </article>;
         })}
-        {!!visible.length && <p className="text-xs leading-5 text-slate-600">Matches are preliminary. Confirm credentials, schedules, facility requirements and acceptance.</p>}
+        {!!visible.length && <p className="text-xs leading-5 text-slate-600">Matching sends a private offer to the nurse. Acceptance emails you and the hospital. Confirm clearance and reporting instructions separately.</p>}
       </section>
       <aside id="available" className={card + " scroll-mt-4 space-y-4"}>
         <h2 className={heading}>Nurse availability</h2>
