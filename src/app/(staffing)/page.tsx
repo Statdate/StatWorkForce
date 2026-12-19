@@ -54,8 +54,8 @@ export default function Home() {
         </div>
       </div>
     </section>
-    <section id="opportunities" className={styles.shell+" "+styles.careerSearch} aria-label="Find nursing opportunities">
-      <h2>Find your next opportunity</h2>
+    <section id="opportunities" className={styles.shell+" "+styles.careerSearch} aria-label="Search travel contracts">
+      <h2>Find a travel contract</h2>
       <JobSearchForm />
       <small>Preparing to launch in Southern California. Opportunities are subject to availability and eligibility.</small>
     </section>
@@ -63,7 +63,7 @@ export default function Home() {
       <h2>Work your way.</h2><p className={styles.centerIntro}>Find a career path that fits your goals.</p>
       <div className={styles.careerPathGrid}>
         <article className={styles.careerPath}><div className={styles.pathImage}>{/* Photo by Andrew A on Unsplash: https://unsplash.com/photos/coastal-road-overlooking-a-vast-blue-ocean-and-green-cliffs-x4_41y-OasQ */}<Image src="https://images.unsplash.com/photo-1779254129527-1b2bcead5f5f?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=3000" alt="Scenic Pacific Coast Highway overlooking the ocean and green cliffs" fill unoptimized sizes="(max-width: 560px) 100vw, 608px" referrerPolicy="no-referrer" /></div><div className={styles.pathContent}><h3>Travel nursing</h3><p>Explore contract-based opportunities and choose where your next chapter takes you.</p><Link href="/travel-nursing">Explore travel nursing →</Link></div></article>
-        <article className={styles.careerPath}><div className={styles.pathImage}><CoastPhoto scene="malibu" /></div><div className={styles.pathContent}><h3>Per diem nursing</h3><p>Express interest in local shifts that fit your experience and schedule.</p><Link href="/per-diem">Explore per diem →</Link></div></article>
+        <article className={styles.careerPath}><div className={styles.pathImage}><CoastPhoto scene="malibu" /></div><div className={styles.pathContent}><h3>Per diem nursing</h3><p>Apply to join our registry. Available shifts are shared privately with employees.</p><Link href="/nurses#signup">Apply for per diem work →</Link></div></article>
       </div>
     </section>
     <section className={styles.careerSteps}><div className={styles.shell}><h2>Getting started is simple.</h2><div className={styles.stepsGrid}>{steps.map(([n,t,b])=><article key={n}><span>{n}</span><h3>{t}</h3><p>{b}</p></article>)}</div><Link className={styles.primary} href="/nurses#signup">Join Stat Workforce</Link></div></section>

@@ -10,7 +10,6 @@ export function jobFilters(query: JobSearchParams) {
   return {
     specialty: services.find(service => service.toLowerCase() === specialty.toLowerCase()) ?? "",
     state: normalizeState(query.state),
-    kind: query.kind === "travel" || query.kind === "per-diem" ? query.kind : "",
   } as const;
 }
 
@@ -18,7 +17,7 @@ export async function getPublicJobs() {
   const now = new Date();
   const rows = await prisma.agencyRequest.findMany({
     where: {
-      agencyListing: true, closedAt: null,
+      agencyListing: true, closedAt: null, weeks: { gt: 0 },
       startsAt: { gt: now },
       endsAt: { gt: now },
       client: {
@@ -52,9 +51,8 @@ export async function getPublicJobs() {
 
 export function matchesJobFilters(
   job: Awaited<ReturnType<typeof getPublicJobs>>[number],
-  { specialty, state, kind }: ReturnType<typeof jobFilters>,
+  { specialty, state }: ReturnType<typeof jobFilters>,
 ) {
   return (!specialty || job.specialty === specialty)
-    && (!state || job.state === state)
-    && (!kind || (kind === "travel" ? (job.weeks ?? 0) > 0 : job.weeks === null));
+    && (!state || job.state === state);
 }

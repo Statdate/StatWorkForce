@@ -15,7 +15,7 @@ export async function JobListings({ title, description, filters }: {
   filters: ReturnType<typeof jobFilters>;
 }) {
   const jobs = await getPublicJobs();
-  const filtered = Boolean(filters.specialty || filters.state || filters.kind);
+  const filtered = Boolean(filters.specialty || filters.state);
   const matches = filtered ? jobs.filter(job => matchesJobFilters(job, filters)) : jobs;
   const noMatches = filtered && matches.length === 0;
   const listings = noMatches ? jobs : matches;
@@ -30,21 +30,21 @@ export async function JobListings({ title, description, filters }: {
       </div>
       {noMatches && (
         <div className={styles.jobNotice} role="status">
-          <strong>No jobs match your filters.</strong>
-          {jobs.length > 0 && <p>Browse all available jobs below or adjust your search.</p>}
+          <strong>No travel contracts match your filters.</strong>
+          {jobs.length > 0 && <p>Browse all available travel contracts below or adjust your search.</p>}
         </div>
       )}
       <section className={styles.careerResults} aria-labelledby="jobs-heading">
-        <h2 id="jobs-heading">{filtered && !noMatches ? "Matching jobs" : "All available jobs"}</h2>
+        <h2 id="jobs-heading">{filtered && !noMatches ? "Matching travel contracts" : "All available travel contracts"}</h2>
         {listings.length === 0 && (
           <div className={styles.emptyJobs}>
-            <p>There are no open jobs right now. Sign up to hear about future opportunities.</p>
+            <p>There are no open travel contracts right now. Sign up to hear about future opportunities.</p>
             <Link className={styles.primary} href={signup}>Sign up</Link>
           </div>
         )}
         {listings.map(job => {
           const location = [job.city, job.state].filter(Boolean).join(", ");
-          const assignment = job.weeks ? "Travel nursing" : "Per diem";
+          const assignment = "Travel nursing";
           const duration = job.weeks ? job.weeks + (job.weeks === 1 ? " week" : " weeks") : "";
           const hours = job.weeks && job.weeklyHours ? job.weeklyHours + " hours/week" : "";
           return (
