@@ -1,3 +1,4 @@
+import { staffId } from "@/lib/agency-scope";
 import { getApiUser } from "@/lib/dal";
 import { getCredentialsForUser, addCredentialForUser } from "@/lib/data/worker";
 import { corsJson, corsOptionsResponse } from "@/lib/cors";
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
     return corsJson({ error: "Not authenticated" }, { status: 401 });
   }
 
+  if(user.hospitalId===staffId)return corsJson({error:"Use the employee credential uploader."},{status:403});
   let formData: FormData;
   try {
     formData = await request.formData();

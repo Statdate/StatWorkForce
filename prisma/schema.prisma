@@ -665,6 +665,7 @@ model ShiftNotice {
 }
 
 model AgencyResponse {
+  punches AgencyPunch[]
   acceptedAt DateTime?
   declinedAt DateTime?
   notices ShiftNotice[]
@@ -834,4 +835,16 @@ model EmployeePush {
   acceptedAt DateTime?
   @@unique([workerId,requestId,event])
   @@index([nextAttemptAt])
+}
+
+model AgencyPunch {
+  id String @id @default(cuid())
+  workerId String
+  requestId String
+  assignment AgencyResponse @relation(fields:[requestId,workerId],references:[requestId,workerId],onDelete:Restrict,onUpdate:Restrict)
+  kind String
+  sequence Int
+  recordedAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  @@unique([requestId,workerId,sequence])
+  @@index([workerId,recordedAt])
 }

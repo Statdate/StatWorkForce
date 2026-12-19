@@ -33,5 +33,5 @@ export async function employeeSkills(id:string){
 }
 export async function employeeChecklist(id:string){
   const p=await prisma.user.findUniqueOrThrow({where:{id},select:{nurseType:true,specialties:true,credentialChecklist:true,agencyChecks:{where:{active:true},select:checkSelect},credentials:{where:{deletedAt:null},select:{id:true,type:true,customName:true,reviewStatus:true,fileName:true,expirationDate:true}}}});
-  return checklist(p,new Date()).rows.map(r=>({name:r.name,label:r.label,tone:r.tone}));
+  return checklist(p,new Date()).rows.map(r=>({name:r.name,label:r.label,tone:r.tone,agency:!!r.check,category:r.category,completed:r.check?.completedOn??null,expires:r.check?.expires??null}));
 }
