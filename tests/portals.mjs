@@ -1093,7 +1093,6 @@ test("employee mobile API: private requests, profile, competencies and simulated
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
   const {queueEmployeeOpening,processEmployeePushes}=load("../src/lib/employee-push.ts",import.meta.url);
   const staff=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
-  const facility=await db.agencyHospital.findFirstOrThrow({where:{isDemo:false,archivedAt:null,status:{in:["APPROVED","ACTIVE_CLIENT"]}}});
   const api=url+"/api/employee";
   const login=await fetch(api+"/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:staffAccess[0],password:staffAccess[1]})});
   assert.equal(login.status,200);
@@ -1105,6 +1104,7 @@ test("employee mobile API: private requests, profile, competencies and simulated
   const original=await get();
   assert.equal(original.profile.email,staffAccess[0]);assert.ok(original.skills.items.length);
   assert.equal((await post({action:"profile",firstName:staff.firstName,lastName:staff.lastName,phone:"555-0100",pushRegistry:true,pushTravel:false})).status,200);
+  const facility=await db.agencyHospital.create({data:{facilityName:"Employee mobile integration fixture "+randomUUID(),status:"APPROVED",isDemo:false}});
   const base={clientId:facility.id,unit:"Mobile fixture",specialty:staff.specialties[0],nurseType:staff.nurseType,quantity:1,startsAt:new Date(Date.now()+90*86400000),endsAt:new Date(Date.now()+90*86400000+36000000)};
   const privateJob=await db.agencyRequest.create({data:base});
   const publicJob=await db.agencyRequest.create({data:{...base,unit:"Mobile listing",agencyListing:true}});
@@ -1139,6 +1139,7 @@ test("employee mobile API: private requests, profile, competencies and simulated
     }
   }finally{
     await db.agencyRequest.deleteMany({where:{id:{in:[privateJob.id,publicJob.id]}}});
+    await db.agencyHospital.delete({where:{id:facility.id}});
     await db.user.update({where:{id:staff.id},data:{phone:staff.phone,pushRegistry:staff.pushRegistry,pushTravel:staff.pushTravel,expoPushToken:null}});
     await db.$disconnect();
   }
