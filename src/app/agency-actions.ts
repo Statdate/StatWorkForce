@@ -1,5 +1,6 @@
 "use server";
 
+import { choices } from "@/lib/credential-tracker";
 import { after } from "next/server";
 import { queueJobAlerts } from "@/lib/job-alerts";
 import { dispatchJobAlerts } from "@/lib/staff-mail";
@@ -170,11 +171,16 @@ export async function manageRequest(form: FormData) {
 export async function staffUpdate(form: FormData) {
   await requireAgencyAdmin();
   const workerId = value(form,"worker"), demo = value(form,"mode") === "demo";
-  const path = demo ? "/admin/staff?mode=demo" : "/admin/staff";
+  const path = "/admin/staff" + (value(form,"profile")==="1" ? "/"+encodeURIComponent(workerId) : "") + (demo?"?mode=demo":"");
   const where = { id: workerId, ...team(demo) };
   if (!await prisma.user.findFirst({ where, select: { id: true } })) redirect("/unauthorized");
   const action = value(form,"action");
-  if (action === "done") {
+  if (action === "requirements" || action === "defaults") {
+    const selected = choices.filter(([key]) => form.getAll("required").includes(key)).map(([key])=>key);
+    await prisma.user.update({where, data:{credentialChecklist:action==="defaults"?["AUTO"]:selected}});
+    revalidatePath("/worker/credentials");
+    finish(path,"Credential checklist updated.");
+  } else if (action === "done") {
     await prisma.agencyTask.updateMany({ where: { id: value(form,"task"), workerId, doneAt: null }, data: { doneAt: new Date() } });
   } else if (action === "add") {
     const title = value(form,"title"), due = value(form,"due");

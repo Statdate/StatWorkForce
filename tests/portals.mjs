@@ -165,7 +165,13 @@ test("require staff email, create a single-use invitation, activate and sign in 
   await button(nurse,"Sign out").click();await nurse.waitForURL("**/login");
   await open(nurse,activation);await setup(nurse,badge,pass);await see(nurse,"This invitation is invalid");
   await open(agency,"/admin/staff");
-  await button(agency,"Jamie Example, RN").click();
+  await role(agency,"link","Jamie Example, RN").click();
+  await see(agency,"Credential checklist");
+  await agency.getByText(/Edit requirements/).first().click();
+  await field(agency,"PALS").check();
+  await button(agency,"Save requirements").click();
+  await see(agency,"Credential checklist updated.");
+  await fits(agency);
   await field(agency,"Task for employee").fill("Add BLS document");
   await field(agency,"Due").fill(day(6));
   await button(agency,"Add task").click();
@@ -242,7 +248,7 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await agency.waitForURL("**/admin?tab=responses");
   await open(agency,"/admin/staff");await field(agency,"Find staff").fill("Jamie");
   await button(agency,"Search").click();await agency.waitForURL("**/admin/staff?q=Jamie");
-  await button(agency,"Jamie Example, RN").waitFor();
+  await role(agency,"link","Jamie Example, RN").waitFor();
   await open(agency,"/admin/staff?tab=due");await see(agency,"Add BLS document");
   await open(agency,"/admin/demo");await button(agency,"Show demo logins").click();await see(agency,"DEMO-RN-01");
   const alertResponse=agency.waitForResponse(r=>r.url()===url+"/api/agency/alerts?mode=demo");
@@ -364,7 +370,7 @@ test("public application, pending status, review, resend and email confirmation"
   assert.equal(await role(p,"switch","Travel jobs").getAttribute("aria-checked"),"true");
   assert.equal(await role(p,"switch","Registry shifts").getAttribute("aria-checked"),"false");
   await open(agency,"/admin/staff");
-  await button(agency,"Jordan Sample, RN").waitFor();await p.close();
+  await role(agency,"link","Jordan Sample, RN").waitFor();await p.close();
   await open(agency,"/admin/staff");await agency.getByText("Add employee",{exact:true}).click();
   await field(agency,"First name").fill("Jordan");await field(agency,"Last name").fill("Sample");
   await field(agency,"Staff email").fill(account.toUpperCase());await button(agency,"Create invitation").click();
@@ -514,6 +520,37 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     await registry.click();await see(nurse,"Registry shift alerts are off.");
     await post("No consent",false,52);await processJobAlerts(capture);assert.equal(sent.length,2);
   }finally{await p.close();await db.$disconnect();}
+});
+
+test("credential reminders are private, deduplicated and retry independently",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {processCredentialReminders:run}=load("../src/lib/credential-reminders.ts",import.meta.url);
+  const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const demo=await db.user.findFirstOrThrow({where:{hospitalId:"sw-demo-staff",accountType:"WORKER"}});
+  const ids=[],sent=[],now=new Date("2020-01-01T19:00Z");
+  try {
+    for(const userId of [worker.id,demo.id]){
+      ids.push((await db.credential.create({data:{userId,type:"OTHER",credentialNumber:"sensitive",customName:"private",expirationDate:new Date("2020-01-08")}})).id);
+    }
+    const capture=async(to,subject,text,html)=>{
+      sent.push({to,subject,text,html});
+      return sent.length===1?"unsent":"accepted";
+    };
+    await run(capture,now);await run(capture,now);
+    assert.deepEqual(sent.map(m=>m.to),[staffAccess[0],"anthony@statworkforce.com"]);
+    assert.match(sent[1].html,/1 credential ·|1 credential<\/strong>/);
+    for(const msg of sent) {
+      assert.doesNotMatch(msg.text+msg.html,/sensitive|Jamie|private ·/);
+      assert.match(msg.html,/stat-email-logo.png/);
+    }
+    await run(capture,new Date(+now+3600001));
+    assert.equal(sent.length,3);assert.equal(sent[2].to,staffAccess[0]);
+    await db.credential.update({where:{id:ids[0]},data:{expirationDate:new Date("2020-01-07")}});
+    await run(capture,new Date(+now+7200000));assert.equal(sent.length,5);
+    await db.credential.update({where:{id:ids[0]},data:{deletedAt:now}});
+    await run(capture,new Date("2020-01-08T19:00Z"));assert.equal(sent.length,5);
+  } finally {await db.credential.deleteMany({where:{id:{in:ids}}});await db.$disconnect();}
 });
 
 test("owner email recovery, private response, expiry, password change and replay rejection",async()=>{

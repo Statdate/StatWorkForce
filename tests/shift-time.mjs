@@ -28,3 +28,23 @@ test("deduplicates dates, skips overlaps and past starts, permits adjacent windo
   assert.deepEqual(batch.skipped.map(s=>s.reason),["Already started","Overlaps saved hours"]);
   assert.equal(checkDates(["2027-01-04"],"0630","1430",existing,now).ready.length,0);
 });
+
+import * as tracker from "../src/lib/credential-tracker.ts";
+import * as layouts from "../src/lib/email-layout.ts";
+test("credential windows use Pacific dates, file presence and custom requirements",()=>{
+  const {daysLeft,status,milestone,checklist}=tracker.default??tracker;
+  const now=new Date("2026-12-20T05:00Z");
+  assert.equal(daysLeft(new Date("2026-12-19"),now),0);
+  assert.deepEqual([61,60,31,30,14,7,1,0,-5].map(milestone),[undefined,60,60,30,14,7,1,0,-1]);
+  assert.deepEqual([61,60,0,-1].map(n=>status(n,"x").tone),["green","yellow","yellow","red"]);
+  assert.equal(status(61,null).tone,"red");
+  assert.equal(checklist({credentials:[],credentialChecklist:["PALS"]},now).rows[0].name,"PALS");
+});
+test("branded HTML escapes input, keeps private links intact and has a text alternative",()=>{
+  const {brandedEmail,reminderMessage}=layouts.default??layouts;
+  const link="https://statworkforce.com/owner/reset#test.token";
+  const html=brandedEmail("<script>","<img src=x>\n\n"+link);
+  assert.ok(!html.includes("<script>")&&!html.includes("<img src=x>")&&html.includes('href="'+link+'"'));
+  const msg=reminderMessage([{label:"BLS",detail:"Due today",urgent:true}]);
+  for(const format of [msg.text,msg.html]) assert.match(format,/Due today.*worker\/credentials/s);
+});

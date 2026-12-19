@@ -19,7 +19,7 @@ export function Alerts({ demo }: { demo: boolean }) {
         if (stopped) return;
         setStale(false);
         show({ live: data.live, demo: data.demo });
-        if (last !== undefined && last !== data.stamp && (path === "/admin" || path === "/admin/staff")) router.refresh();
+        if (last !== undefined && last !== data.stamp && (path === "/admin" || path === "/admin/staff" || path.startsWith("/admin/staff/"))) router.refresh();
         last = data.stamp;
       } catch { if (!stopped) setStale(true); }
     }

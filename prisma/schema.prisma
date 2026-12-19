@@ -159,6 +159,7 @@ model JobType {
 // ---------------------------------------------------------------------------
 
 model User {
+  credentialChecklist String[] @default(["AUTO"])
   jobSubscriptions JobSubscription[]
   phone          String?
   nurseType      String               @default("RN")
@@ -410,7 +411,21 @@ model TimeEntry {
 // Credentials
 // ---------------------------------------------------------------------------
 
+model CredentialReminder {
+  id String @id @default(cuid())
+  credentialId String
+  credential Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  expires DateTime
+  stage Int
+  audience String
+  attempts Int @default(0)
+  retryAt DateTime @default(now())
+  acceptedAt DateTime?
+  @@unique([credentialId, expires, stage, audience])
+}
+
 model Credential {
+  reminders CredentialReminder[]
   deletedAt             DateTime?
   id                    String         @id @default(cuid())
   userId                String

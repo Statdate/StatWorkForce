@@ -1,37 +1,19 @@
-import { dateOnly, day, localDate, services, shift, type Nurse } from "@/lib/agency";
-import { credentialDisplayName } from "@/lib/credential-types";
+import { dateOnly, services, shift, type Nurse } from "@/lib/agency";
+import { checklist, tones } from "@/lib/credential-tracker";
+import Link from "next/link";
 import { staffUpdate } from "../agency-actions";
 import { button, input, line, RoleFields, small, subtle } from "../portal-ui";
 import { ProfileDialog } from "./profile-dialog";
 
 export function work(n: Nurse, now: Date) {
-  const by = localDate(new Date(now.getTime() + 60 * day));
-  const today = localDate(now);
-  const list = n.credentials.filter(c => c.expirationDate.toISOString().slice(0,10) <= by).map(c =>
-    credentialDisplayName(c) + (c.expirationDate.toISOString().slice(0,10) < today ? " expired " : " due ") + dateOnly(c.expirationDate));
-  if (n.nurseType === "RN" && !n.credentials.some(c => c.type === "RN_LICENSE")) list.unshift("RN license missing");
-  for (const c of n.credentials) if (!c.fileName) list.push(credentialDisplayName(c) + " · Document missing");
-  return [...list, ...n.agencyTasks.map(t => t.title + " · " + dateOnly(t.dueAt))];
+  const items = checklist(n, now).rows.filter(r=>r.tone!=="green");
+  return [...items.map(r=>r.name+" · "+r.label+(r.record?" · "+dateOnly(r.record.expirationDate):"")),
+    ...n.agencyTasks.map(t => t.title + " · " + dateOnly(t.dueAt))];
 }
 
-export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
-  const name = n.firstName + " " + n.lastName + ", " + n.nurseType;
-  const summary = [n.specialties.join(" / "), "Units · " + (n.serviceUnits.join(", ") || "Unlisted"), n.phone || "No phone on file",
-    ...n.availability.slice(0,2).map(shift), ...(n.availability.length>2?[String(n.availability.length-2)+" more saved"]:[]), ...(!n.availability.length ? ["No saved availability"] : [])].join("\n");
-  const fields = <><input type="hidden" name="worker" value={n.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
-  return <ProfileDialog name={name} hint={summary}>
-    <div className="space-y-5 text-sm font-normal">
-      <p className={small + " whitespace-pre-line break-words"}>{demo && "Demo · "}{n.email || n.badgeNumber}{"\n"}{summary}</p>
-      {n.availability.length>2 && <details><summary className={subtle}>All saved hours ({n.availability.length})</summary>
-        <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-xl bg-slate-50 p-3 tabular-nums">{n.availability.map(a=><p key={a.id}>{shift(a)}</p>)}</div>
-      </details>}
-      <section><h3 className="mb-2 font-bold">Credentials</h3>
-        {!n.credentials.length && <p>Waiting for staff uploads.</p>}
-        {n.credentials.map(c => <div key={c.id} className={line + " border-t border-slate-100 py-2"}>
-          <div className="min-w-0 break-words"><b>{credentialDisplayName(c)}</b> · Expires {dateOnly(c.expirationDate)}<p className={small}>{[c.issuingBody,c.credentialNumber].filter(Boolean).join(" · ")}</p></div>
-          {c.fileName ? <a className={subtle} target="_blank" rel="noreferrer" href={"/api/credentials/"+c.id+"/file"}>Open file</a> : <span className={small}>No file</span>}
-        </div>)}
-      </section>
+export function StaffTools({n,demo,profile=false}:{n:Nurse;demo:boolean;profile?:boolean}) {
+  const fields = <>{profile && <input type="hidden" name="profile" value="1"/>}<input type="hidden" name="worker" value={n.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
+  return <div className="space-y-5 text-sm">
       <section><h3 className="font-bold">Open tasks</h3>
         {n.agencyTasks.map(t => <form key={t.id} action={staffUpdate} className={line + " my-2"}>{fields}
           <input type="hidden" name="task" value={t.id} /><p>{t.title} · {dateOnly(t.dueAt)}</p>
@@ -54,6 +36,29 @@ export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
           <button name="action" value="profile" className={button}>Save profile</button>
         </form>
       </details>
+  </div>;
+}
+
+export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
+  const name = n.firstName + " " + n.lastName + ", " + n.nurseType;
+  const summary = [n.specialties.join(" / "), "Units · " + (n.serviceUnits.join(", ") || "Unlisted"), n.phone || "No phone on file",
+    ...n.availability.slice(0,2).map(shift), ...(n.availability.length>2?[String(n.availability.length-2)+" more saved"]:[]), ...(!n.availability.length ? ["No saved availability"] : [])].join("\n");
+  return <ProfileDialog name={name} hint={summary}>
+    <div className="space-y-5 text-sm font-normal">
+      <p className={small + " whitespace-pre-line break-words"}>{demo && "Demo · "}{n.email || n.badgeNumber}{"\n"}{summary}</p>
+      {n.availability.length>2 && <details><summary className={subtle}>All saved hours ({n.availability.length})</summary>
+        <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-xl bg-slate-50 p-3 tabular-nums">{n.availability.map(a=><p key={a.id}>{shift(a)}</p>)}</div>
+      </details>}
+      <Link className={button+" inline-block"} href={"/admin/staff/"+n.id+(demo?"?mode=demo":"")}>Open full profile →</Link>
+      <section><h3 className="mb-2 font-bold">Credentials</h3>
+        {checklist(n,new Date()).rows.map(({record:c, name, tone,label}) =>
+          <div key={c?.id ?? name} className={line+" border-t border-slate-100 py-2"}>
+            <span>{name} {c && "· "+dateOnly(c.expirationDate)}</span>
+            <span className={"rounded-lg px-2 py-1 text-xs font-semibold "+tones[tone]}>{label}</span>
+            {c?.fileName && <a className={subtle} target="_blank" rel="noreferrer" href={"/api/credentials/"+c.id+"/file"}>Open file</a>}
+          </div>)}
+      </section>
+      <StaffTools n={n} demo={demo}/>
     </div>
   </ProfileDialog>;
 }
