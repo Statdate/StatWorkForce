@@ -669,6 +669,9 @@ model AgencyTask {
 }
 
 model StaffEnrollment {
+  resetDigest String? @unique
+  resetUntil DateTime?
+  resetVersion DateTime?
   declinedAt DateTime?
   additionalSpecialties String[] @default([])
   travelAlerts   Boolean @default(false)

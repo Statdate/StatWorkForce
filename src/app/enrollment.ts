@@ -63,7 +63,7 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
   const workerId=value(form,"existing");
   const token=randomBytes(32).toString("base64url");
   const tokenHash=digest(token);
-  const invitation={tokenHash,expiresAt:new Date(Date.now()+48*3600000),sentAt:null};
+  const invitation={resetDigest:null,resetUntil:null,resetVersion:null,tokenHash,expiresAt:new Date(Date.now()+48*3600000),sentAt:null};
   const parsed=person.safeParse({...Object.fromEntries(form),specialty:form.getAll("specialty")});
   if(!workerId && !id && !form.has("specialty")) return {error:"Select at least one specialty."};
   if(!workerId && !id && !parsed.success) return {error:"Enter a first name, last name, valid email, staff type and specialty."};
@@ -117,7 +117,7 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
 export async function manageEnrollment(id:string,action:string) {
   await requireAgencyAdmin();
   if(typeof id!=="string" || !id) return false;
-  const clear={tokenHash:null,expiresAt:null,sentAt:null};
+  const clear={resetDigest:null,resetUntil:null,resetVersion:null,tokenHash:null,expiresAt:null,sentAt:null};
   const result=action==="decline"
     ? await prisma.staffEnrollment.updateMany({where:{id,preference:{not:null},declinedAt:null},data:{...clear,workerId:null,declinedAt:new Date()}})
     : action==="restore"

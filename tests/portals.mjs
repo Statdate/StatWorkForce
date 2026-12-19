@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { emailGrant, signGrant } from "../src/lib/owner-grant.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright-core");
 const url = "http://127.0.0.1:3271";
@@ -424,6 +424,24 @@ test("switch an existing badge to verified email and preserve tasks and files",a
     await field(p,"Staff badge number").fill(badgeNumber);await field(p,"Password").fill(staffAccess[1]);
     await button(p,"Sign in").click();await p.waitForURL("**/worker");
     await button(p,"Sign out").click();await p.waitForURL("**/login");
+    // Synthetic recovery grant bound to this invitation and password version.
+    const token=randomBytes(32).toString("base64url");
+    const recovery="/login/recover-staff#"+token;
+    await db.query(`UPDATE "StaffEnrollment" SET "resetDigest"=$1,"resetUntil"=now()+interval '20 minutes',
+      "resetVersion"=(SELECT "passwordChangedAt" FROM "User" WHERE id=$2) WHERE "workerId"=$2`,
+      [createHash("sha256").update(token).digest("hex"),id]);
+    async function recover(password){
+      await open(p,recovery);
+      await field(p,"New password").fill(password);
+      await field(p,"Confirm new password").fill(password);
+      await button(p,"Save staff password").click();
+    }
+    staffAccess[1]=randomUUID();
+    await recover(staffAccess[1]);
+    await see(p,"Password saved.");
+    await open(p,"/login");
+    await recover(randomUUID());
+    await see(p,"This reset link is invalid or expired.");
     await open(p,path);await field(p,"Staff email").fill(staffAccess[0]);await field(p,"Password").fill(staffAccess[1]);
     await button(p,"Activate & sign in").click();await p.waitForURL("**/worker");
     await see(p,"Add BLS document");
