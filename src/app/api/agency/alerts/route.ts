@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     prisma.agencyRequest.findMany({
     where: { client: { archivedAt: null, isDemo:demo, status:{ not:"INACTIVE" } }, startsAt: { gt: now }, closedAt: null },
     select: { id: true, unit: true, startsAt: true, endsAt: true, reviewedAt: true, specialty: true, nurseType: true, quantity: true,
-      client: { select: { isDemo: true, facilityName: true } }, responses: { select: { workerId: true, matchedAt: true, interestedAt: true }, orderBy: { workerId: "asc" } } },
+      client: { select: { isDemo: true, facilityName: true } }, responses: { select: { workerId: true, matchedAt: true, acceptedAt:true, declinedAt:true, notices:{select:{sentAt:true,nextAttemptAt:true}}, interestedAt: true }, orderBy: { workerId: "asc" } } },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     }),
     prisma.agencyAvailability.findMany({

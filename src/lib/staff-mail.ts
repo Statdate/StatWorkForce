@@ -3,6 +3,7 @@ import { skillMail } from "./skill-mail";
 import { remindItem } from "./check-mail";
 import { brandedEmail } from "./email-layout";
 import { processCredentialReminders } from "./credential-reminders";
+import { processShiftNotices } from "./shift-notices";
 import { processJobAlerts } from "./job-alerts";
 import { createTransport } from "nodemailer";
 
@@ -70,7 +71,14 @@ export function testStaffMail(reference:string){
     "Your Stat Workforce website sent this delivery check using the staff invitation service. No employee was added and no access was granted.\n\nReference "+reference);
 }
 
+export async function dispatchShiftNotices(){
+  if(!mailReady())return;
+  try{await processShiftNotices(deliver);}
+  catch{console.error("Shift notification processing failed. Pending notices will retry.");}
+}
+
 export async function dispatchJobAlerts() {
+  await dispatchShiftNotices();
   if (!mailReady()) return;
   try {
     await processJobAlerts(deliver);
