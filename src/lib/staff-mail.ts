@@ -73,3 +73,12 @@ export async function dispatchJobAlerts() {
     console.error("Could not finish processing job alerts. Pending alerts will retry.");
   }
 }
+
+export async function sendOwnerReset(email: string, grant: string) {
+  return deliver(email, "Reset your Stat Workforce admin password", [
+    "A password reset was requested for your Stat Workforce agency admin account.",
+    "Open this private link within 30 minutes to choose a new password.",
+    "https://statworkforce.com/owner/reset#" + grant,
+    "If you didn’t request this, ignore this email. Your password will stay the same. Never forward this link.",
+  ].join("\n\n"));
+}

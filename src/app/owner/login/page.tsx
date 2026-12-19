@@ -12,7 +12,7 @@ export default function OwnerLoginPage() {
       <p className="mt-2 text-sm leading-6 text-slate-600">Sign in to manage the hospital CRM and inquiries.</p>
       <SignInForm action={ownerLogin} />
       <Link href="/owner/setup" prefetch={false} className="mt-5 block text-sm font-semibold text-[#8b1020] underline underline-offset-4">
-        First sign-in or forgot your password?
+        Forgot your password?
       </Link>
     </PortalFrame>
   );

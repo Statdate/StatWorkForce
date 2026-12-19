@@ -2,8 +2,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const grantLifetimeMs = 30 * 60 * 1000;
 
-// This purpose-specific MAC is never a session token. Issuance is available
-// only from an operator's interactive shell, never through a web endpoint.
+// Shell grants support first setup. Email grants only reset an existing owner.
+export function emailGrant(email, issuedAt) {
+  return "mail." + signGrant("mail:" + email, issuedAt);
+}
 export function signGrant(email, issuedAt) {
   const secret = process.env.SESSION_SECRET;
   if (!secret || !email) throw new Error("Owner access is not configured.");
