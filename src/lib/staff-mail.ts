@@ -1,11 +1,13 @@
 import "server-only";
+import { brandedEmail } from "./email-layout";
+import { processCredentialReminders } from "./credential-reminders";
 import { processJobAlerts } from "./job-alerts";
 import { createTransport } from "nodemailer";
 
 const user="support@statworkforce.com";
 export function mailReady(){ return !!process.env.GMAIL_APP_PASSWORD?.trim(); }
 
-async function deliver(email:string, subject:string, text:string) {
+async function deliver(email:string, subject:string, text:string, html=brandedEmail(subject,text)) {
   const pass=process.env.GMAIL_APP_PASSWORD?.replace(/\s/g,"");
   if(!pass) return "unconfigured";
   const transport=createTransport({
@@ -16,7 +18,7 @@ async function deliver(email:string, subject:string, text:string) {
   try{
     const result=await transport.sendMail({
       from:{name:"Stat Workforce",address:user}, to:{address:email,name:""},
-      subject, text
+      subject, text, html
     });
     return result.accepted.length===1 ? "accepted" : "unsent";
   } catch(error) {
@@ -37,7 +39,8 @@ export async function sendApplicationEmails(email: string) {
     ].join("\n\n")),
     deliver(user, "New Stat Workforce nursing application", [
       "A new nursing application is ready for review.",
-      "Sign in to the Stat Workforce staff administration page to review it: https://statworkforce.com/admin/staff",
+      "Sign in to the Stat Workforce staff administration page to review it.",
+      "https://statworkforce.com/admin/staff",
     ].join("\n\n")),
   ]);
   if (receipt !== "accepted" || notification !== "accepted") {
@@ -81,4 +84,10 @@ export async function sendOwnerReset(email: string, grant: string) {
     "https://statworkforce.com/owner/reset#" + grant,
     "If you didn’t request this, ignore this email. Your password will stay the same. Never forward this link.",
   ].join("\n\n"));
+}
+
+export async function dispatchCredentialReminders() {
+  if (!mailReady()) return;
+  try { await processCredentialReminders(deliver); }
+  catch { console.error("Credential reminder sweep failed"); }
 }

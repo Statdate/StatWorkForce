@@ -1,5 +1,6 @@
 "use client";
 
+import {status,tones} from "@/lib/credential-tracker";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CREDENTIAL_TYPE_OPTIONS, credentialDisplayName } from "@/lib/credential-types";
@@ -57,7 +58,7 @@ function DocumentPicker({ previous, required }: { required?: boolean; previous?:
   </div>;
 }
 
-export function CredentialDesk({ records, today, demo }: { records: Entry[]; today: string; demo: boolean }) {
+export function CredentialDesk({ records, today, demo, missing }: { missing:string[]; records: Entry[]; today: string; demo: boolean }) {
   const router = useRouter();
   const modal = useRef<HTMLDialogElement>(null);
   const [selection, set] = useState<{ op: Op; row?: Entry; fileOnly?: boolean }>({ op: "create" });
@@ -105,6 +106,7 @@ export function CredentialDesk({ records, today, demo }: { records: Entry[]; tod
         <p className="mt-1 text-sm text-slate-600">Manage your licenses and certifications. Due soon covers the next 60 days.</p></div>
       <button className={primary} onClick={()=>open("create")}>+ Add credential</button>
     </div>
+    {!!missing.length && <p className="rounded-xl bg-red-100 p-4 text-sm text-red-900"><b>Required uploads</b> · {missing.join(" · ")}</p>}
     {demo && <p className="rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950"><b>Demo only</b> · Use fictional documents.</p>}
     <div className="flex flex-wrap gap-2" aria-label="Filter credentials">
       {Object.entries(views).map(([name,items])=><button key={name} aria-pressed={filter===name} onClick={()=>filterBy(name)}
@@ -124,8 +126,8 @@ export function CredentialDesk({ records, today, demo }: { records: Entry[]; tod
               {(c.issuingBody || c.credentialNumber) && <p className="text-sm text-slate-500">{[c.issuingBody,c.credentialNumber].filter(Boolean).join(" · ")}</p>}
               <p className="text-sm">{left<0?"Expired":"Expires"} {fmt(c.expirationDate)}</p>
             </div>
-            <span className={"rounded-full px-3 py-1 text-xs font-semibold "+(c.deletedAt?"bg-slate-100":left<0?"bg-red-50 text-red-800":left<=60?"bg-amber-100 text-amber-900":"bg-teal-50 text-teal-900")}>
-              {c.deletedAt ? "Deleted" : left<0?"Expired":left===0?"Due today":left<=60?"Due in "+left+(left===1?" day":" days"):"Current"}</span>
+            <span className={"rounded-full px-3 py-1 text-xs font-semibold "+(c.deletedAt?"bg-slate-100":tones[status(left,c.fileName).tone])}>
+              {c.deletedAt ? "Deleted" : status(left,c.fileName).label}</span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-y border-slate-100 bg-slate-50/80 px-5 py-3 text-sm">
             <p className="min-w-0 break-all text-slate-600">{c.fileName || "No file attached"}</p>

@@ -3,7 +3,13 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     if (!process.env.GMAIL_APP_PASSWORD?.trim()) return;
-    const { dispatchJobAlerts } = await import("./lib/staff-mail");
+    const { dispatchJobAlerts, dispatchCredentialReminders } = await import("./lib/staff-mail");
+    async function credentials() {
+      const hour=Number(new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hourCycle:"h23",hour:"2-digit"}).format(new Date()));
+      try { if(hour>=8 && hour<18) await dispatchCredentialReminders(); }
+      finally { setTimeout(credentials,3600_000).unref(); }
+    }
+    setTimeout(credentials,90_000).unref();
     async function check() {
       try { await dispatchJobAlerts(); }
       finally { setTimeout(check, 60_000).unref(); }
