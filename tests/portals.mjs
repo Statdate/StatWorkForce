@@ -206,7 +206,9 @@ test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async(
   assert.deepEqual(file,[200,1500009]);
   await button(p,"Edit or renew").click();await field(p,"Expiration date").fill(day(120));
   await button(p,"Save changes").click();await see(p,"Current");
-  await button(p,"Replace file").click();await upload("new.pdf",1200);
+  await button(p,"Replace file").click();
+  await role(p,"dialog","Replace file").waitFor();
+  await upload("new.pdf",1200);await see(p,"new.pdf");
   await button(p,"Save file").click();await p.locator("article").getByText("new.pdf").waitFor();
   await button(p,"Remove file").click();await button(p.getByRole("dialog"),"Remove file").click();
   await see(p,"No file attached");
@@ -386,6 +388,7 @@ test("public application, pending status, review, resend and email confirmation"
   await role(agency,"link","Jordan Sample, RN").waitFor();await p.close();
   await open(agency,"/admin/staff");await agency.getByText("Add employee",{exact:true}).click();
   await field(agency,"First name").fill("Jordan");await field(agency,"Last name").fill("Sample");
+  await field(agency,"PACU").check();
   await field(agency,"Staff email").fill(account.toUpperCase());await button(agency,"Create invitation").click();
   await see(agency,"This email belongs to an existing account");
 });
