@@ -23,7 +23,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   const active = (r:typeof requests[number])=>!r.closedAt && r.startsAt>now;
   const ordered=[...requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt), ...requests.filter(r=>!active(r))];
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
-    <Intro title={client.facilityName} subtitle="Your requests go directly to Stat Workforce for private matching." demo={client.isDemo} notice={notice} />
+    <Intro title={client.facilityName} subtitle="Your requests go directly to Stat Workforce for private matching." notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
       <section className={card}>
         <h2 className={heading}>{current ? "Edit request" : "Request staff"}</h2>

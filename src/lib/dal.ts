@@ -57,7 +57,7 @@ export const getCurrentUser = cache(async () => {
   const session = await verifySession();
 
   const user = await prisma.user.findUnique({
-    where: { id: session.userId },
+    where: { id: session.userId, hospitalId:{not:"sw-demo-staff"}, hospital:{NOT:{agencyClient:{is:{isDemo:true}}}} },
     select: CURRENT_USER_SELECT,
   });
 
@@ -105,7 +105,7 @@ export const getApiUser = cache(async () => {
   if (!session?.userId) return null;
 
   const user = await prisma.user.findUnique({
-    where: { id: session.userId },
+    where: { id: session.userId, hospitalId:{not:"sw-demo-staff"}, hospital:{NOT:{agencyClient:{is:{isDemo:true}}}} },
     select: CURRENT_USER_SELECT,
   });
 

@@ -4,8 +4,8 @@ import { useState, useTransition } from "react";
 import { setJobAlert } from "./alert-actions";
 import type { AssignmentKind } from "@/generated/prisma/client";
 
-export function EmailAlerts({ email, demo, kinds }: {
-  email: string | null; demo: boolean; kinds: AssignmentKind[];
+export function EmailAlerts({ email, kinds }: {
+  email: string | null; kinds: AssignmentKind[];
 }) {
   const [message, setMessage] = useState("");
   const [pending, run] = useTransition();
@@ -16,7 +16,7 @@ export function EmailAlerts({ email, demo, kinds }: {
       </svg>
       Email alerts
     </h2>
-    <p className="mt-1 text-sm leading-5 [overflow-wrap:anywhere]">{demo ? "Email alerts are disabled for demo accounts." :
+    <p className="mt-1 text-sm leading-5 [overflow-wrap:anywhere]">{
       email ? "Get new openings that match your role and specialty at " + email + "." :
       "Ask Stat Workforce to switch your badge login to email to receive alerts."}</p>
     <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">

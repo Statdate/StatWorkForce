@@ -55,7 +55,7 @@ export async function Assignments({ query }: { query: Query }) {
     };
   });
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
-    <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} demo={demo} />
+    <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} />
     <div className="mb-3 -mt-3 lg:hidden">
       <a href="#email-alerts" className={subtle}>Manage email alerts</a>
     </div>
@@ -66,7 +66,7 @@ export async function Assignments({ query }: { query: Query }) {
       <aside className="min-w-0 space-y-5">
         {profile.assessments.some(a=>!a.submittedAt||a.approvedAt&&a.expires&&daysLeft(a.expires,now)<=60)&&<Link href="/worker/skills" className="block rounded-xl bg-teal-100 p-4 text-sm font-semibold text-teal-950">Complete your skills checklist →</Link>}
         {(red+yellow)>0 && <Link href="/worker/credentials" className="block rounded-xl bg-amber-100 p-4 text-sm font-semibold text-amber-950">Review credentials →<br/>{red} need action · {yellow} due soon or pending</Link>}
-        <EmailAlerts email={demo ? null : user.email} demo={demo} kinds={profile.jobSubscriptions.map(s => s.kind)} />
+        <EmailAlerts email={demo ? null : user.email} kinds={profile.jobSubscriptions.map(s => s.kind)} />
         <section id="availability" className={card + " space-y-4"}>
           <h2 className={heading}>My availability</h2>
           <p className={small}>Choose multiple dates or repeat your hours by weekday.</p>

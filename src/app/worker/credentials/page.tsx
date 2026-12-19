@@ -2,7 +2,7 @@ import { categories, checkSelect } from "@/lib/check-catalog";
 import { checklist, tones } from "@/lib/credential-tracker";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
-import { dateOnly, demoId, isStaff, localDate } from "@/lib/agency";
+import { dateOnly, isStaff, localDate } from "@/lib/agency";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { WorkerNav } from "@/components/worker-nav";
 import { StaffNav } from "../../portal-ui";
@@ -28,7 +28,7 @@ export default async function CredentialsPage() {
       <b>Requested by Stat Workforce</b>
       {requested.map(r=><p className="mt-1" key={r.record?.id??r.check?.id??r.key}>{r.name} · {r.check?"Contact the agency for next steps":r.label}</p>)}
     </section>}
-    <CredentialDesk missing={missing} demo={user.hospitalId === demoId} today={localDate(new Date())} records={records.map(c => ({
+    <CredentialDesk missing={missing} today={localDate(new Date())} records={records.map(c => ({
       ...c,reviewStatus:agency?c.reviewStatus:undefined, updatedAt: c.updatedAt.toISOString(), expirationDate: c.expirationDate.toISOString().slice(0,10), deletedAt: c.deletedAt?.toISOString() ?? null,
     }))} />
     {profile && <section className="mx-auto max-w-4xl space-y-3 pb-8">

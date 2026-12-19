@@ -12,7 +12,7 @@ import { Employee, work } from "./employee";
 
 export async function Overview({ query }: { query: Query }) {
   const user = await requireAgencyAdmin();
-  const demo = query.mode === "demo", now = new Date();
+  const demo = false, now = new Date();
   const [requests, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
       where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
@@ -21,7 +21,7 @@ export async function Overview({ query }: { query: Query }) {
   ]);
   const available = nurses.filter(n => n.availability.length);
   const needs = nurses.filter(n => work(n,now).length > 0).length;
-  const suffix = demo ? "?mode=demo" : "";
+  const suffix = "";
   const pending = requests.filter(r => !r.reviewedAt).length;
   const open = requests.reduce((sum,r) => sum + r.quantity - r.responses.filter(a => a.matchedAt).length, 0);
   const matched = (r:typeof requests[number])=>r.responses.filter(a=>a.matchedAt).length;
@@ -36,15 +36,14 @@ export async function Overview({ query }: { query: Query }) {
   const visible=requests.filter(r=>tab==="new" ? !r.reviewedAt : tab==="open" ? r.quantity>matched(r) : tab==="matched" ? matched(r)>0 : true);
   const board=(filter?:string,requestId?:string)=>{
     const params=new URLSearchParams();
-    if(demo) params.set("mode","demo");
     if(query.client) params.set("client",query.client);
     if(filter) params.set("tab",filter);
     if(requestId) params.set("edit",requestId);
     return "/admin"+(params.size?"?"+params:"");
   };
   const date=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",weekday:"short",month:"short",day:"numeric",year:"numeric"});
-  return <AgencyShell name={user.firstName} current="/admin" demo={demo}>
-    <Intro title="Hospital requests" subtitle="Upcoming shifts and contracts · Pacific time" path="/admin" notice={query.notice} demo={demo} />
+  return <AgencyShell name={user.firstName} current="/admin">
+    <Intro title="Hospital requests" subtitle="Upcoming shifts and contracts · Pacific time" notice={query.notice} />
     <nav aria-label="Request filters" className="mb-4 flex flex-wrap items-center gap-1">
       {metrics.map(({id,count,label})=>
         <Link key={id} href={board(id)} scroll={false} aria-current={tab===id?"page":undefined}
@@ -57,7 +56,7 @@ export async function Overview({ query }: { query: Query }) {
         {!requests.length && <div className={card + " space-y-3"}>
           <h2 className={heading}>No upcoming requests</h2>
           <p className={small}>New hospital requests appear here automatically.</p>
-          <div className={line}><Link className={button} href="/admin/hospitals">Open Hospital CRM</Link><Link className={subtle} href="/admin/demo">Demo logins</Link></div>
+          <div className={line}><Link className={button} href="/admin/hospitals">Open Hospital CRM</Link></div>
         </div>}
         {tab && !visible.length && !!requests.length && <p className={card}>No requests match this filter.</p>}
         {visible.map(r => {
@@ -141,7 +140,7 @@ export async function Overview({ query }: { query: Query }) {
       </aside>}
     {(applicants>0||needs>0) && <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
       {applicants>0 && <Link className="text-teal-800 hover:underline" href="/admin/staff?tab=applications#applications">Review {applicants} staff {applicants===1?"application":"applications"} →</Link>}
-      {needs>0 && <Link href={"/admin/staff?tab=due"+(demo?"&mode=demo":"")} className="text-amber-900 hover:underline">{needs} staff {needs===1?"member needs":"members need"} follow-up →</Link>}
+      {needs>0 && <Link href={"/admin/staff?tab=due"} className="text-amber-900 hover:underline">{needs} staff {needs===1?"member needs":"members need"} follow-up →</Link>}
     </div>}
   </AgencyShell>;
 }

@@ -371,7 +371,7 @@ test("private registry request, admin review, provisional match, release and can
   await button(p,"Confirm cancellation").click();await see(p,"Request cancelled.");
 });
 
-test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
+test("travel inquiry, role boundaries, due tasks and retired demo access",async()=>{
   const p=client;
   await open(p,"/hospital?tab=travel");
   await field(p,"Unit").fill("PACU travel");
@@ -390,20 +390,11 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await button(agency,"Search").click();await agency.waitForURL("**/admin/staff?q=Jamie");
   await role(agency,"link","Jamie Example, RN").waitFor();
   await open(agency,"/admin/staff?tab=due");await see(agency,"Add BLS document");
-  await open(agency,"/admin/demo");await button(agency,"Show demo logins").click();await see(agency,"DEMO-RN-01");
-  const demoAccounts=await agency.getByRole("status").locator("code").allTextContents();
-  assert.equal(demoAccounts.filter(v=>v.endsWith("@example.invalid")).length,3);
-  const first=demoAccounts.findIndex(v=>v.endsWith("@example.invalid"));
-  const demoPortal=await page(375);
-  await login(demoPortal,"Hospitals",demoAccounts[first],demoAccounts[first+1]);
-  await demoPortal.waitForURL("**/hospital");await demoPortal.close();
-  const alertResponse=agency.waitForResponse(r=>r.url()===url+"/api/agency/alerts?mode=demo");
-  await open(agency,"/admin?mode=demo");
-  await see(agency,"Demo only");
-  const alerts=await alertResponse;
-  assert.equal(alerts.status(),200);
-  assert.equal((await alerts.json()).live,"");
-  assert.equal(await agency.getByText("Example Recovery Center").count(),0);
+  for(const path of ["/admin?mode=demo","/admin/hospitals","/admin/staff?mode=demo"]){
+    await open(agency,path);
+    assert.doesNotMatch(await agency.locator("body").innerText(),/\bdemo\b/i);
+  }
+  assert.equal((await agency.goto(url+"/admin/demo")).status(),404);
   await open(nurse,"/admin");assert.equal(new URL(nurse.url()).pathname,"/unauthorized");
   await role(nurse,"link","Back to my dashboard").click();await nurse.waitForURL("**/worker");
   await open(p,"/worker/credentials");assert.equal(new URL(p.url()).pathname,"/unauthorized");
@@ -433,7 +424,7 @@ test("24-hour calendar, overnight batches, review, overlap, undo, editing and mu
     return range.getClientRects().length===1;
   });
   assert.ok(oneLine,"Mobile Edit label wraps");
-  await open(agency,"/admin");await see(agency,"19:00–07:00 (+1 day) PT");
+  await open(agency,"/admin");await agency.getByRole("link",{name:/Staff available/}).click();await see(agency,"19:00–07:00 (+1 day) PT");
   await button(p,"Fri").click();await button(p,"Add matching dates (12)").click();
   await see(p,"8 will be skipped");await button(p,"Save 4 dates").click();
   await see(p,"Saved 4 dates. Skipped 8.");await see(p,"Saved hours (12)");
@@ -460,7 +451,19 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await field(p,"Shift date").fill(day(23));await field(p,"Start").fill("0000");await field(p,"End").fill("0830");
   await button(p,"Save availability").click();await see(p,"These hours overlap");
   await open(p,"/worker/availability");await see(p,"Saved hours (1)");
-  await open(agency,"/admin");await see(agency,"23:00–07:30 (+1 day) PT");
+  await open(agency,"/admin");await agency.getByRole("link",{name:/Staff available/}).click();await see(agency,"23:00–07:30 (+1 day) PT");
+  await open(client,"/hospital");
+  await field(client,"Unit").fill("Night coverage");
+  await field(client,"Shift date").fill(day(22));await field(client,"Start").fill("2300");await field(client,"End").fill("0730");
+  await button(client,"Submit staffing request").click();await see(client,"Request sent");
+  await open(agency,"/admin");await agency.getByRole("link",{name:/Night coverage/}).click();
+  const choices=role(agency,"combobox","Choose a nurse");
+  await choices.locator('optgroup[label="Available for this shift"] option').waitFor({state:"attached"});
+  await choices.selectOption({label:"Jamie Example, RN"});
+  await button(agency,"Match").waitFor();
+  assert.equal(await field(agency,"Availability confirmed with nurse").count(),0);
+  const night=client.locator("article").filter({hasText:"Night coverage"});
+  await night.getByText("Cancel request",{exact:true}).click();await button(night,"Confirm cancellation").click();await see(client,"Request cancelled.");
   await open(p,"/worker");await p.getByText("Remove",{exact:true}).click();
   await button(p,"Confirm removal").click();await see(p,"Availability removed.");
 });
@@ -564,7 +567,7 @@ test("switch an existing badge to verified email and preserve tasks and files",a
     const linked=await db.query('SELECT "workerId","tokenHash" FROM "StaffEnrollment" WHERE email=$1',[staffAccess[0]]);
     assert.equal(linked.rows[0].workerId,id);
     assert.notEqual(linked.rows[0].tokenHash,"old-link");
-    await open(p,"/login/staff");await button(p,"Use an existing or demo badge").click();
+    await open(p,"/login/staff");await button(p,"Use an existing badge").click();
     await field(p,"Staff badge number").fill(badgeNumber);await field(p,"Password").fill(staffAccess[1]);
     await button(p,"Sign in").click();await p.waitForURL("**/worker");
     await button(p,"Sign out").click();await p.waitForURL("**/login");
@@ -797,7 +800,10 @@ test("credential reminders are private, deduplicated and retry independently",as
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
   const {processCredentialReminders:run}=load("../src/lib/credential-reminders.ts",import.meta.url);
   const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
-  const demo=await db.user.findFirstOrThrow({where:{hospitalId:"sw-demo-staff",accountType:"WORKER"}});
+  const demo=await db.user.create({data:{
+    hospital:{create:{id:"sw-demo-staff",name:"Retired fixture"}},accountType:"WORKER",firstName:"Test",lastName:"Fixture",
+    badgeNumber:"DEMO-RN-01",email:"excluded@example.invalid",passwordHash:worker.passwordHash
+  }});
   const ids=[],sent=[],now=new Date("2020-01-01T19:00Z");
   try {
     for(const userId of [worker.id,demo.id]){

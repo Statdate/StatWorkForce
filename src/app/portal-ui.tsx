@@ -15,15 +15,11 @@ export const pill = "inline-flex rounded-full bg-teal-50 px-3 py-1 text-xs font-
 export type Query = { mode?: string; notice?: string; tab?: string; client?: string; q?: string; edit?: string };
 export type PageProps = { searchParams: Promise<Query> };
 
-export function Intro({ title, subtitle, demo, path, notice }: { title: string; subtitle: string; demo: boolean; path?: string; notice?: string }) {
+export function Intro({ title, subtitle, notice }: { title: string; subtitle: string; notice?: string }) {
   return <div className="mb-6 space-y-3">
     <div className={line}><div><h1 className="text-[1.75rem] font-bold leading-tight tracking-tight sm:text-3xl">{title}</h1>
       <p className={small + " mt-1"}>{subtitle}</p></div>
-      {path && <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-1 text-sm font-semibold">
-        {["Live", "Demo"].map((label,i) => <Link key={label} href={path + (i ? (path.includes("?") ? "&mode=demo" : "?mode=demo") : "")} className={"rounded-lg px-4 py-2 " + (demo === !!i ? "bg-slate-900 text-white" : "text-slate-600")}>{label}</Link>)}
-      </div>}
     </div>
-    {demo && <div className="rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950"><b>Demo only</b> · Fictional activity. No hospital affiliation or actual shifts. Use sample information only. {path && <Link className={subtle} href="/admin/demo">Demo logins</Link>}</div>}
     {notice && <p role="status" className="rounded-lg bg-teal-50 px-4 py-3 text-sm font-medium text-teal-950">{notice}</p>}
   </div>;
 }
