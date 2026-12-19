@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { team, value, localDate } from "@/lib/agency";
 import { anniversary } from "@/lib/skills";
 import { choices, requiredFor } from "@/lib/credential-tracker";
-import { categoryOf } from "@/lib/check-catalog";
+import { categoryOf, license } from "@/lib/check-catalog";
 import { sendItemReminder, mailReady } from "@/lib/staff-mail";
 
 export async function sendReminder(workerId:string,item:string) {
@@ -46,15 +46,22 @@ export async function updateCheck(form:FormData) {
     const version=value(form,"version");
     if(!z.iso.datetime().safeParse(version).success)return "Refresh the page.";
     const where={id:value(form,"id"),userId:workerId,deletedAt:null,updatedAt:new Date(version)};
-    const record=await prisma.credential.findFirst({where,select:{fileName:true,type:true,credentialNumber:true,expirationDate:true}});
+    const record=await prisma.credential.findFirst({where,select:{fileName:true,type:true,credentialNumber:true,issueDate:true,expirationDate:true}});
     if(!record)return "This record changed. Refresh before reviewing.";
+    const editDate=action==="verify" && license(record.type);
+    const expiry=editDate?value(form,"expirationDate"):record.expirationDate.toISOString().slice(0,10);
     if(action==="verify"){
-      if(record.expirationDate.toISOString().slice(0,10)<localDate(new Date()))return "This credential has expired.";
-      if(record.type==="RN_LICENSE"||record.type==="LPN_LICENSE"){
+      if(!z.iso.date().safeParse(expiry).success)return "Enter a valid expiration date.";
+      if(expiry<localDate(new Date()))return "This credential has expired.";
+      if(record.issueDate && expiry<record.issueDate.toISOString().slice(0,10))return "Expiration cannot precede the issue date.";
+      if(editDate){
         if(!record.credentialNumber||value(form,"source")!=="yes")return "Confirm the license number and active status at the primary source.";
       } else if(!record.fileName)return "A document is needed before verification.";
     }
-    const changed=await prisma.credential.updateMany({where,data:{reviewStatus:action==="verify"?"verified":action,reviewedBy:updatedBy,reviewedAt:new Date()}});
+    const changed=await prisma.credential.updateMany({where,data:{
+      ...(editDate?{expirationDate:new Date(expiry)}:{}),
+      reviewStatus:action==="verify"?"verified":action,reviewedBy:updatedBy,reviewedAt:new Date()
+    }});
     if(!changed.count)return "This record changed. Refresh before reviewing.";
   } else if(action==="assign") {
     const keys=Array.from(new Set(form.getAll("check").map(String)));
