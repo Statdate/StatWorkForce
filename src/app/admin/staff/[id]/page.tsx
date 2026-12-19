@@ -166,6 +166,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                 <p className={small}>{index===1?"Assign a declination only if the employee declines a free vaccine offer. They must sign in My credentials. Check facility requirements before verifying.":"Choose applicable items. Keep supporting records in the appropriate secure system."}</p>
                 {index>0&&<label className="block">Hospital<select required={index===4} name="facility" className={input} defaultValue="">
                   <option value="">{index===4?"Choose a hospital":"Agency-wide"}</option>{facilities.map(f=><option key={f.id} value={f.id}>{f.facilityName}</option>)}</select></label>}
+                <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg bg-white p-2">
                 {Object.entries(catalog[index]).map(([key,label])=>{
                   const assigned=index===0&&list.some(r=>r.key===key);
                   return <div key={key}><label className="flex items-center gap-2">
@@ -175,6 +176,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                     {key==="UNIT"&&<input aria-label="Unit name" className={input} name="unit" placeholder="Unit name" maxLength={80}/>}
                   </div>;
                 })}
+                </div>
                 <button name="action" value="assign" className={button}>Add selected checks</button>
               </CheckForm>
             </details>

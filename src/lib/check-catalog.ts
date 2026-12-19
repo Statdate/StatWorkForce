@@ -8,6 +8,12 @@ export const catalog: Record<string,string>[]=[
     EDUCATION:"Nursing education verification", HISTORY:"Employment history", RESUME:"Résumé",
   },
   {
+    HBSAB:"Hepatitis B surface antibody, quantitative (8475)", MMR_TITER:"MMR titer (5259)",
+    VZV_IGG:"Varicella-zoster IgG antibody (4439SB)", TB_SKIN:"TB skin test",
+    HBV_1:"Hepatitis B vaccine dose 1",HBV_2:"Hepatitis B vaccine dose 2",HBV_3:"Hepatitis B vaccine dose 3",
+    MMR_VAX:"MMR vaccine", VARICELLA_VAX:"Varicella vaccine", CHEST_XR:"Chest X-ray, one view",
+    AUDIOGRAM:"Audiogram",VISION:"Vision acuity (Titmus)",RESP_FORM:"OSHA respirator questionnaire",
+    FIT_QUAL:"Qualitative respirator fit test",CONCENTRA_PHYSICAL:"Concentra standard physical",
     PHYSICAL:"Physical examination", TB:"TB screening", MMR:"MMR documentation", VARICELLA:"Varicella documentation",
     HEP_B:"Hepatitis B documentation", TDAP:"Tdap documentation", FLU:"Influenza documentation",
     COVID:"COVID-19 documentation", FLU_DECLINATION:"Influenza vaccine declination",
