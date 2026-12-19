@@ -136,8 +136,38 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await see(p,"Hospital record updated.");
   if(!await record.getByText("Edit hospital details & contacts").isVisible()) await contacts.click();
   await see(p,"Test coordinator");
-  const [badge,pass]=await issue(p,"Create hospital login");
-  await login(client,"Hospitals",badge,pass);
+  const address="coordinator@example.invalid";
+  const emailField=field(record,"Hospital login email");
+  assert.equal(await emailField.evaluate(e=>e.required),true);
+  await emailField.fill(email);
+  await button(record,"Create hospital login").click();
+  await see(record,"This email is already in use.");
+  await emailField.fill(address.toUpperCase());
+  const [loginEmail,pass]=await issue(p,"Create hospital login");
+  assert.equal(loginEmail,address);
+  await open(client,"/login");
+  assert.equal(await field(client,"Hospital email").getAttribute("type"),"email");
+  assert.equal(await client.getByText(/badge/i).count(),0);
+  await field(client,"Hospital email").fill(email);
+  await field(client,"Password").fill(password);
+  await button(client,"Sign in").click();
+  await see(client,"Check your email and password.");
+  await login(client,"Hospitals",loginEmail.toUpperCase(),pass);
+  await see(client,"Example Recovery Center");
+  await button(client,"Sign out").click();await client.waitForURL("**/login");
+  // Exercise the transition from a legacy account without losing its password.
+  const {Client}=createRequire(import.meta.url)("pg");
+  const legacy=new Client({connectionString:process.env.DATABASE_URL});
+  await legacy.connect();
+  try{
+    const r=await legacy.query('UPDATE "User" SET email=NULL WHERE email=$1 RETURNING id',[address]);
+    assert.equal(r.rowCount,1);
+  }finally{await legacy.end();}
+  await open(p,"/admin/hospitals");await contacts.click();
+  await see(record,"Login email needed");
+  await emailField.fill(address);await button(record,"Save login email").click();
+  await see(record,"Hospital login · "+address);
+  await login(client,"Hospitals",address,pass);
   await see(client,"Example Recovery Center");await fits(client);
 });
 
@@ -276,6 +306,12 @@ test("travel inquiry, role boundaries, due tasks and demo separation",async()=>{
   await role(agency,"link","Jamie Example, RN").waitFor();
   await open(agency,"/admin/staff?tab=due");await see(agency,"Add BLS document");
   await open(agency,"/admin/demo");await button(agency,"Show demo logins").click();await see(agency,"DEMO-RN-01");
+  const demoAccounts=await agency.getByRole("status").locator("code").allTextContents();
+  assert.equal(demoAccounts.filter(v=>v.endsWith("@example.invalid")).length,3);
+  const first=demoAccounts.findIndex(v=>v.endsWith("@example.invalid"));
+  const demoPortal=await page(375);
+  await login(demoPortal,"Hospitals",demoAccounts[first],demoAccounts[first+1]);
+  await demoPortal.waitForURL("**/hospital");await demoPortal.close();
   const alertResponse=agency.waitForResponse(r=>r.url()===url+"/api/agency/alerts?mode=demo");
   await open(agency,"/admin?mode=demo");
   await see(agency,"Demo only");

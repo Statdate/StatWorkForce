@@ -78,7 +78,7 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
   const user = await requireAgencyAdmin();
   const [{ result, inquiry, facility }, hospitals, examples] = await Promise.all([
     searchParams,
-    prisma.agencyHospital.findMany({ where: { archivedAt: null, isDemo: false }, include: { portalHospital: { select: { users: { select: { badgeNumber: true } } } }, requests: { orderBy: { createdAt: "desc" } } }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
+    prisma.agencyHospital.findMany({ where: { archivedAt: null, isDemo: false }, include: { portalHospital: { select: { users: { where:{accountType:"MANAGER",isActive:true}, select: { id:true,email:true } } } }, requests: { orderBy: { createdAt: "desc" } } }, orderBy: [{ followUpAt: "asc" }, { updatedAt: "desc" }] }),
     prisma.agencyHospital.findMany({ where: { isDemo: true }, include: { _count: { select: { requests: true } } }, orderBy: { facilityName: "asc" } }),
   ]);
   const lead=inquiry ? await prisma.staffingInquiry.findFirst({where:{id:inquiry,type:"HOSPITAL"},select:{name:true,email:true,details:true,message:true}}) : null;
@@ -125,7 +125,9 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                 <HospitalFields hospital={hospital} />
               </details>
               <div className="my-4 rounded-xl bg-slate-50 p-4 text-sm">
-                {hospital.portalHospital ? <b>Hospital badge · {hospital.portalHospital.users[0]?.badgeNumber}</b> : hospital.status !== "INACTIVE" && <AccessForm kind="hospital" client={hospital.id} />}
+                {hospital.portalHospital ? hospital.portalHospital.users.map(u=><div className="break-all" key={u.id}>
+                  {u.email?<b>Hospital login · {u.email}</b>:<><p>Login email needed. Confirm the coordinator’s address to keep their current password.</p><AccessForm kind="link" account={u.id} client={hospital.id}/></>}
+                </div>) : hospital.status !== "INACTIVE" && <AccessForm kind="hospital" client={hospital.id} />}
                 <details><summary className="my-2 font-semibold">Request history ({hospital.requests.length})</summary>
                 {hospital.requests.map(r => <p key={r.id} className="py-1">{r.quantity} × {r.specialty} {r.nurseType} · {r.unit} · {shift(r)} · {r.closedAt ? "Cancelled" : r.weeks ? "Travel" : "Registry"}</p>)}
                 </details>

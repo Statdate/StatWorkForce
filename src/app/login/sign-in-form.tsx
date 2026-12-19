@@ -15,7 +15,7 @@ export function SignInForm({ action, portal, skills, credentials, job }: Props) 
 
 function Credentials({ action, portal, skills, credentials, job, changing, toggle, identifier, setIdentifier, legacy, setLegacy }: Props & { legacy:boolean;setLegacy:(v:boolean)=>void; identifier: string; setIdentifier: (next: string) => void; changing: boolean; toggle: () => void }) {
   const [state, submit, pending] = useActionState(action, undefined);
-  const label = portal === "hospital" ? "Hospital badge number" : portal === "staff" ? legacy?"Staff badge number":"Staff email" : "Agency email";
+  const label = portal === "hospital" ? "Hospital email" : portal === "staff" ? legacy?"Staff badge number":"Staff email" : "Agency email";
 
   return (
     <form action={submit} className="mt-6 space-y-5">
@@ -26,7 +26,7 @@ function Credentials({ action, portal, skills, credentials, job, changing, toggl
       <input type="hidden" name="intent" value={changing ? "change" : "login"} />
       <div>
         <label htmlFor="identifier" className="block text-sm font-semibold">{label}</label>
-        <input value={identifier} onChange={e=>setIdentifier(e.target.value)} id="identifier" name="identifier" type={portal==="hospital" || legacy ? "text" : "email"}
+        <input value={identifier} onChange={e=>setIdentifier(e.target.value)} id="identifier" name="identifier" type={legacy ? "text" : "email"}
           required autoCapitalize="none" spellCheck={false} maxLength={254} autoComplete="username" className={inputClass} />
       </div>
       {portal==="staff" && <button type="button" className="block text-xs font-semibold text-teal-800 underline" onClick={()=>{setLegacy(!legacy);setIdentifier("");}}>{legacy?"Sign in with email":"Use an existing or demo badge"}</button>}
