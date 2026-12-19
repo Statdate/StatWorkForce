@@ -1,0 +1,44 @@
+.teal { --accent: #08786f; --wash: #e7f9f4; }
+.blue { --accent: #235cba; --wash: #eaf3ff; }
+.violet { --accent: #7041b3; --wash: #f3edff; }
+.berry { --accent: #a22657; --wash: #ffedf3; }
+.amber { --accent: #a34b0b; --wash: #fff3df; }
+
+.record {
+  scroll-margin-top: 1rem;
+  border: 1px solid #dde5ef;
+  border-left: 4px solid var(--accent);
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 2px 5px #13293e06;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .72rem 1rem;
+  color: #12293e;
+  border-radius: 10px;
+  font-weight: 650;
+  letter-spacing: -.015em;
+  list-style: none;
+  background: linear-gradient(105deg, var(--wash), white 72%);
+}
+.title::-webkit-details-marker { display: none; }
+.title:hover, .record > details[open] > .title { background: var(--wash); }
+.title:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 10px;
+  background: var(--accent);
+  color: white;
+}
+.chevron { flex: none; color: var(--accent); }
+.record > details[open] > .title .chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .chevron { transition: transform .18s ease; }
+}
