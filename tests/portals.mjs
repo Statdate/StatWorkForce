@@ -164,6 +164,9 @@ test("require staff email, create a single-use invitation, activate and sign in 
   assert.equal(await field(agency,"Staff email").evaluate(e=>e.required),true);
   await field(agency,"Staff email").fill(badge.toUpperCase());
   await button(agency,"Create invitation").click();
+  await see(agency,"Select at least one specialty.");
+  await field(agency,"PACU").check();await field(agency,"PreOp").check();
+  await button(agency,"Create invitation").click();
   const activation=await activationLink(agency);
   await open(nurse,activation);await setup(nurse,badge,pass);await nurse.waitForURL("**/worker");
   await button(nurse,"Sign out").click();await nurse.waitForURL("**/login");
@@ -171,6 +174,7 @@ test("require staff email, create a single-use invitation, activate and sign in 
   await open(agency,"/admin/staff");
   await role(agency,"link","Jamie Example, RN").click();
   await see(agency,"Credential checklist");
+  await see(agency,"PACU / PreOp");
   await agency.getByText(/Edit requirements/).first().click();
   await field(agency,"PALS").check();
   await button(agency,"Save requirements").click();
@@ -350,6 +354,7 @@ test("public application, pending status, review, resend and email confirmation"
   assert.equal(await travelChoice.isChecked(),false);
   assert.equal(await role(form,"checkbox","Registry shifts").isChecked(),false);
   await travelChoice.check();
+  await field(form,"PACU").check();await field(form,"ICU").check();
   await field(form,"First name").fill("Jordan");await field(form,"Last name").fill("Sample");
   await field(form,"Email").fill(account);await field(form,"New password").fill(pass);
   await field(form,"Confirm new password").fill(pass+"x");await button(form,"Create account & apply").click();
@@ -360,9 +365,13 @@ test("public application, pending status, review, resend and email confirmation"
   await button(p,"Sign in").click();await see(p,"Your application is under review");
   await open(p,"/worker");assert.equal(new URL(p.url()).pathname,"/login");
   await open(agency,"/admin");await see(agency,"Review 1 staff application");
-  await open(agency,"/admin/staff");await see(agency,"Jordan Sample");await button(agency,"Approve & invite").click();
+  await role(agency,"link","Review 1 staff application →").click();
+  await see(agency,"PACU / ICU RN");await see(agency,"Jordan Sample");await button(agency,"Approve & invite").click();
   const old=await activationLink(agency);
-  await open(agency,"/admin/staff");await button(agency,"Resend invitation").click();
+  await open(agency,"/admin/staff");
+  assert.equal(await button(agency,"Resend invitation").isVisible(),false);
+  await agency.getByText(/Applications & invitations/).first().click();
+  await button(agency,"Resend invitation").click();
   const latest=await activationLink(agency);assert.ok(old!==latest);
   for(const path of [old,latest]){
     if(path===latest)await open(p,"/login/staff");
@@ -370,7 +379,7 @@ test("public application, pending status, review, resend and email confirmation"
     await button(p,"Activate & sign in").click();
     if(path===old)await see(p,"This invitation is invalid");else await p.waitForURL("**/worker");
   }
-  await see(p,"Available assignments");
+  await see(p,"Available assignments");await see(p,"PACU · ICU");
   assert.equal(await role(p,"switch","Travel jobs").getAttribute("aria-checked"),"true");
   assert.equal(await role(p,"switch","Registry shifts").getAttribute("aria-checked"),"false");
   await open(agency,"/admin/staff");
@@ -479,9 +488,9 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     await open(nurse,"/worker");assert.equal(await registry.getAttribute("aria-checked"),"true");
     await open(agency,"/admin/staff");await agency.getByText("Job alert subscribers (2)").click();
     await see(agency,"Travel jobs · 1");await see(agency,"Registry shifts · 1");
-    await post("Different specialty",true,47,"ICU");
+    await post("Different specialty",true,47,"ED");
     assert.equal(await db.jobAlert.count(),0);
-    const job=await post("Recovery east",false,48);
+    const job=await post("Recovery east",false,48,"PreOp");
     assert.equal(await db.jobAlert.count(),1);
     await Promise.all([processJobAlerts(capture),processJobAlerts(capture)]);
     await processJobAlerts(capture);

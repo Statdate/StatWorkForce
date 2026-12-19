@@ -2,7 +2,7 @@ import { reminderMessage } from "@/lib/email-layout";
 import { MailCheck } from "./mail-check";
 import { roster, shift, team } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
-import { card, input, Intro, line, type PageProps, pill, RoleFields, small } from "../../portal-ui";
+import { card, input, Intro, line, type PageProps, pill, RoleFields, StaffSpecialties, small } from "../../portal-ui";
 import { InviteForm } from "../invite-form";
 import { cancelInvitation } from "../../enrollment";
 import { mailReady } from "@/lib/staff-mail";
@@ -19,8 +19,9 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const now = new Date(), nurses = await roster(demo);
   const waiting=demo||due?[]:await prisma.staffEnrollment.findMany({
     orderBy:{createdAt:"desc"},
-    select:{id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
+    select:{id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
   });
+  const pending=waiting.filter(w=>w.preference && !w.expiresAt).length;
   const search = q?.trim().toLowerCase() ?? "";
   const colors: [Tone,string][] = [["red","Missing or expired"],["yellow","Due soon"],["green","Current"]];
   const rosterRows = nurses.filter(n=>[n.firstName+" "+n.lastName,n.badgeNumber,n.email,n.nurseType,...n.serviceUnits,...n.specialties].some(s=>s?.toLowerCase().includes(search))).map(n => ({ n, reminders: work(n,now), ...checklist(n,now) })).filter(item => !due || item.reminders.length);
@@ -44,7 +45,8 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         <label>First name<input name="firstName" required maxLength={60} className={input} /></label>
         <label>Last name<input name="lastName" required maxLength={60} className={input} /></label>
         <label className="grow">Staff email<input autoComplete="off" type="email" name="email" required maxLength={254} className={input}/></label>
-        <RoleFields />
+        <RoleFields single={false} />
+        <StaffSpecialties />
       </InviteForm>
       <MailCheck />
     </details>}
@@ -57,19 +59,21 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
       <iframe title="Sample credential reminder" sandbox="" className="h-[660px] w-full" srcDoc={reminderMessage([{label:"BLS",detail:"Due tomorrow",urgent:true},{label:"ACLS",detail:"Due in 30 days",urgent:false}]).html.replace("<head>","<head><style>a{pointer-events:none}</style>")}/>
     </details>
     </div>
-    {waiting.length>0 && <section className={card+" mb-5 scroll-mt-4"} id="applications">
-      <h2 className="text-lg font-bold">Applications & invitations ({waiting.length})</h2>
+    {waiting.length>0 && <details className={card+" mb-5 scroll-mt-4 open:space-y-3"} id="applications" open={tab==="applications"}>
+      <summary className="cursor-pointer text-base font-bold marker:text-teal-700">Applications &amp; invitations ({waiting.length})
+        {pending>0 && <span className="ml-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs text-amber-950">{pending} awaiting review</span>}
+      </summary>
       <p className={small}>Check each applicant’s identity and role before granting access. Active employees appear below after activation.</p>
       {waiting.map(w=><article key={w.id} className="mt-4 border-t border-slate-200 pt-4">
         <div className={line}><strong>{w.firstName} {w.lastName}</strong>
           <span className={pill}>{!w.expiresAt?w.preference?"Awaiting review":"Invitation revoked":w.expiresAt<now?"Expired":w.sentAt?"Sent via Gmail":"Email unconfirmed"}</span>
         </div>
-        <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {w.specialty} {w.nurseType} {w.preference && "· "+w.preference}</p>
+        <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {[w.specialty,...w.additionalSpecialties].join(" / ")} {w.nurseType} {w.preference && "· "+w.preference}</p>
         {w.notes && <p className="mt-1 text-sm">{w.notes}</p>}
         <InviteForm id={w.id} label={w.expiresAt?"Resend invitation":w.preference?"Approve & invite":"Create new invitation"}/>
         {w.expiresAt && <form action={cancelInvitation} className="mt-2"><button className="text-sm font-semibold text-slate-600 underline" name="request" value={w.id}>Revoke link</button></form>}
       </article>)}
-    </section>}
+    </details>}
     {!due && <nav aria-label="Credential filters" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
       <Link href={href()} aria-current={!filter?"page":undefined} className="rounded-xl bg-[#12293e] px-4 py-3 text-sm font-semibold text-white aria-[current=page]:ring-2 aria-[current=page]:ring-offset-2 aria-[current=page]:ring-slate-600">All staff <b className="block text-2xl">{rosterRows.length}</b></Link>
       {colors.map(([key,label])=><Link key={key} href={href(filter===key?undefined:key)} aria-current={filter===key?"page":undefined}

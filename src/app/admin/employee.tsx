@@ -1,8 +1,8 @@
-import { dateOnly, services, shift, type Nurse } from "@/lib/agency";
+import { dateOnly, shift, type Nurse } from "@/lib/agency";
 import { checklist, tones } from "@/lib/credential-tracker";
 import Link from "next/link";
 import { staffUpdate } from "../agency-actions";
-import { button, input, line, RoleFields, small, subtle } from "../portal-ui";
+import { button, input, line, RoleFields, StaffSpecialties, small, subtle } from "../portal-ui";
 import { ProfileDialog } from "./profile-dialog";
 
 export function work(n: Nurse, now: Date) {
@@ -30,9 +30,7 @@ export function StaffTools({n,demo,profile=false}:{n:Nurse;demo:boolean;profile?
           <RoleFields role={n.nurseType} single={false} />
           <label className="block">Phone<input name="phone" maxLength={40} defaultValue={n.phone ?? ""} className={input} /></label>
           <label className="block">Units (comma separated)<input name="units" maxLength={200} defaultValue={n.serviceUnits.join(", ")} className={input} /></label>
-          <fieldset className="flex flex-wrap gap-3"><legend className="mb-2 font-semibold">Specialties</legend>
-            {services.map(s => <label key={s}><input name="specialty" type="checkbox" value={s} defaultChecked={n.specialties.includes(s)} /> {s}</label>)}
-          </fieldset>
+          <StaffSpecialties selected={n.specialties} />
           <button name="action" value="profile" className={button}>Save profile</button>
         </form>
       </details>

@@ -1,4 +1,4 @@
-import { RoleFields } from "../../portal-ui";
+import { RoleFields, StaffSpecialties } from "../../portal-ui";
 import { Signup } from "./signup";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -23,7 +23,7 @@ export default function Nurses() {
       </div>
       <div id="signup" className={styles.panel}>
         <h2>Sign up for work opportunities</h2>
-        <Signup><RoleFields /></Signup>
+        <Signup><RoleFields single={false} /><StaffSpecialties /></Signup>
         <details id="inquiry" className="mt-6 border-t border-slate-200 pt-5">
           <summary className="text-sm font-semibold text-teal-900">Ask a question without signing up</summary>
           <InquiryForm type="NURSE" />

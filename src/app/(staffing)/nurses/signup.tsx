@@ -21,7 +21,7 @@ export function Signup({children}:{children:ReactNode}){
       <label>Last name<input name="lastName" autoComplete="family-name" className={inputClass} maxLength={60} required /></label>
     </div>
     <label className="block">Email<input type="email" name="email" autoComplete="username" className={inputClass} maxLength={254} required /></label>
-    <div className="grid grid-cols-2 gap-3">{children}</div>
+    <div className="grid gap-3">{children}</div>
     <label className="block">Work preference<select className={inputClass} name="preference" defaultValue="Both">
       <option value="Both">Registry & travel</option><option value="Registry">Registry shifts</option><option value="Travel">Travel contracts</option>
     </select></label>
@@ -34,7 +34,7 @@ export function Signup({children}:{children:ReactNode}){
         <label className="flex min-h-10 items-center gap-2"><input className="size-5 accent-teal-800" type="checkbox" name="travelAlerts" value="yes"/>Travel jobs</label>
         <label className="flex min-h-10 items-center gap-2"><input className="size-5 accent-teal-800" type="checkbox" name="registryAlerts" value="yes"/>Registry shifts</label>
       </div>
-      <p className="text-xs font-normal leading-5 text-slate-600">After activation, we’ll email you when a new opening matches your role and specialty. Unsubscribe anytime.</p>
+      <p className="text-xs font-normal leading-5 text-slate-600">After activation, we’ll email you when a new opening matches your role and any selected specialty. Unsubscribe anytime.</p>
     </fieldset>
     <div className="text-xs font-normal leading-5 text-slate-600">We use this email for sign-in and account updates. Please leave out patient information and personal documents. <Link href="/privacy" className="underline">Privacy policy</Link></div>
     {state.error && <div role="alert" className="rounded-lg bg-red-50 p-3 text-red-900">{state.error}</div>}
