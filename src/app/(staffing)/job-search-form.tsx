@@ -22,15 +22,7 @@ export function JobSearchForm({ filters }: { filters?: ReturnType<typeof jobFilt
           ))}
         </select>
       </label>
-      <label>
-        Assignment type
-        <select name="kind" defaultValue={filters?.kind ?? ""}>
-          <option value="">All opportunities</option>
-          <option value="travel">Travel nursing</option>
-          <option value="per-diem">Per diem</option>
-        </select>
-      </label>
-      <button className={styles.primary} type="submit">Search jobs →</button>
+      <button className={styles.primary} type="submit">Search contracts →</button>
     </form>
   );
 }

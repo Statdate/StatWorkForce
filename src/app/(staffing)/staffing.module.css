@@ -254,7 +254,7 @@
 .careerPhoto{position:relative;width:100%;min-width:0;align-self:stretch;min-height:440px;overflow:hidden;border-radius:120px 0 0 0}
 .careerPhoto img{object-fit:cover;object-position:center}
 .careerSearch{position:relative;margin-top:-42px;z-index:2;background:white;border:1px solid var(--line);border-radius:14px;padding:24px 30px;box-shadow:0 12px 36px #0c22381a}
-.careerSearch form{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;align-items:end;margin-top:18px}
+.careerSearch form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end;margin-top:18px}
 .careerSearch label{font-size:13px;font-weight:650;display:block}
 .careerSearch select{display:block;width:100%;min-height:52px;border:1px solid #aabdc5;border-radius:6px;padding:10px;margin-top:6px;background:white;color:var(--navy);font-size:16px}
 .careerSearch button{cursor:pointer}
@@ -277,7 +277,7 @@
 .careerHospital p{margin-top:10px;color:var(--muted)}
 .careerNavApply{background:var(--accent);color:white;border-radius:7px;padding:12px 18px;font-weight:700;white-space:nowrap;font-size:14px}
 .header .wordmark{width:230px}
-@media(max-width:1000px){.careerSearch form{grid-template-columns:1fr 1fr}.careerHeroInner{gap:18px}.careerCopy h1{font-size:clamp(2.6rem,5vw,4.5rem)}}
+@media(max-width:1000px){.careerSearch form{grid-template-columns:1fr 1fr}.careerSearch button{grid-column:1/-1}.careerHeroInner{gap:18px}.careerCopy h1{font-size:clamp(2.6rem,5vw,4.5rem)}}
 @media(max-width:860px){.header .wordmark{width:170px}.careerHeroInner{grid-template-columns:1fr}.careerCopy{padding:32px 0 0}.careerPhoto{min-height:290px;aspect-ratio:1.7;border-radius:36px 0 0 0}.careerSearch{margin-top:0;border-radius:0 0 12px 12px}.careerPaths{padding:42px 0}.careerHospital{align-items:start;flex-direction:column}}
 @media(max-width:560px){.careerSearch form,.careerPathGrid{grid-template-columns:1fr}.careerSearch{padding:20px}.careerPath{min-height:235px;padding:24px}.careerPhoto{min-height:230px}.careerSteps{padding:40px 0}.careerNavApply{padding:9px 12px}}
 

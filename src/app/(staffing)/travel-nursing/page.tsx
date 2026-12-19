@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 
 export default function Page() {
   return <JobListings
-    title="Travel nursing jobs"
+    title="Travel nursing contracts"
     description="Explore nursing contracts by state and specialty."
-    filters={{ specialty: "", state: "", kind: "travel" }}
+    filters={{ specialty: "", state: "" }}
   />;
 }

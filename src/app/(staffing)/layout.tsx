@@ -4,9 +4,7 @@ import logo from "./stat-workforce-stacked-logo.png";
 import styles from "./staffing.module.css";
 
 const links = [
-  ["/jobs", "Find jobs"],
-  ["/travel-nursing", "Travel nursing"],
-  ["/per-diem", "Per diem"],
+  ["/jobs", "Travel contracts"],
   ["/hospitals", "For hospitals"],
   ["/about", "About"],
   ["/contact", "Contact"],
