@@ -113,7 +113,16 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await button(p,"Save hospital").click();
   await see(p,"Hospital record added.");
   const record=p.locator("article").filter({hasText:"Example Recovery Center"});
-  const contacts=record.getByText("Contacts, access & settings");
+  const contacts=record.locator(":scope > details > summary");
+  assert.equal((await record.innerText()).trim(),"Example Recovery Center");
+  await p.setViewportSize({width:375,height:820});
+  await contacts.focus();
+  await contacts.press("Enter");
+  await see(record,"Upcoming requests");
+  await fits(p);
+  await contacts.click();
+  assert.equal(await record.getByText("Upcoming requests",{exact:false}).isVisible(),false);
+  await p.setViewportSize({width:1366,height:880});
   await contacts.click();
   await record.getByText("Edit hospital details & contacts").click();
   await field(record,"Staffing contact").fill("Test coordinator");

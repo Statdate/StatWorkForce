@@ -1,3 +1,4 @@
+import { FacilityRow } from "./facility-row";
 import { SaveForm } from "../../save-form";
 import type { AgencyHospital } from "@/generated/prisma/client";
 import Link from "next/link";
@@ -79,35 +80,29 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">Hospital CRM</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Contacts, staffing requests and follow-ups</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Select a hospital to view contacts, requests and follow-ups.</p>
           </div>
-          <p className="text-sm text-slate-600">{hospitals.length} active {hospitals.length === 1 ? "record" : "records"}</p>
+          <p className="rounded-full bg-sky-100 px-3 py-1 text-sm font-semibold text-sky-900">{hospitals.length} {hospitals.length === 1 ? "record" : "records"}</p>
         </div>
 
         {notice && <p role="status" className="mt-5 rounded-lg border border-[#c2ddd9] bg-[#edf6f5] px-4 py-3 text-sm text-[#075e58]">{notice}</p>}
 
         <details open={!!lead} className="mt-5 rounded-xl border border-slate-200 bg-white px-5 py-3">
-          <summary className="cursor-pointer text-sm font-semibold text-teal-800">Add hospital prospect</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-[#8b1020]">Add hospital prospect</summary>
           {lead && <p className="mt-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-950">{existing?"This email is already listed for "+existing.facilityName+". Check that record before adding another.":"Review the website inquiry and enter the facility name. Saving creates a prospect only."}</p>}
           <HospitalFields lead={lead} />
         </details>
         <section aria-label="Hospital records" className="mt-4 space-y-3">
           {hospitals.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-600">No hospital prospects yet. Add a real contact above to start the CRM.</div> : hospitals.map((hospital) => (
-            <article id={"facility-"+hospital.id} key={hospital.id} className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-semibold">{hospital.facilityName}</h2>
-                  <p className="mt-1 text-sm text-slate-600">{[hospital.healthSystem, hospital.city, hospital.state].filter(Boolean).join(" · ")}</p>
-                  {hospital.website && /^https?:\/\//i.test(hospital.website) && <a href={hospital.website} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-[#075e58] underline">{hospital.website}</a>}
+            <FacilityRow key={hospital.id} id={hospital.id} name={hospital.facilityName} expanded={facility===hospital.id}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm text-slate-600">
+                  <span className="mr-2 inline-block rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900">{statusLabels[hospital.status]}</span>
+                  {[hospital.healthSystem, hospital.city, hospital.state].filter(Boolean).join(" · ")}
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{statusLabels[hospital.status]}</span>
+                <Link href={"/admin?client="+hospital.id} className="text-sm font-semibold text-teal-800 hover:underline">Upcoming requests →</Link>
               </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span>{hospital.primaryContactName || hospital.staffingContactName || "No contact"} · {hospital.followUpAt ? "Follow up " + hospital.followUpAt.toLocaleDateString("en-US", {timeZone:"UTC", dateStyle:"medium"}) : "No follow-up scheduled"}</span>
-                <Link href={"/admin?client="+hospital.id} className="font-semibold text-teal-800 hover:underline">Upcoming requests →</Link>
-              </div>
-              <details open={facility===hospital.id} className="mt-3 border-t border-slate-100 pt-3">
-              <summary className="text-sm font-semibold text-teal-800">Contacts, access &amp; settings</summary>
+                  {hospital.website && /^https?:\/\//i.test(hospital.website) && <a href={hospital.website} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-[#075e58] underline">{hospital.website}</a>}
               <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
                 <div><p className="font-medium text-slate-500">Primary contact</p><p className="mt-1">{hospital.primaryContactName || "—"}{hospital.primaryContactTitle ? ` · ${hospital.primaryContactTitle}` : ""}</p>{hospital.primaryContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.primaryContactEmail}`}>{hospital.primaryContactEmail}</a>}{hospital.primaryContactPhone && <p>{hospital.primaryContactPhone}</p>}</div>
                 <div><p className="font-medium text-slate-500">Staffing contact</p><p className="mt-1">{hospital.staffingContactName || "—"}</p>{hospital.staffingContactEmail && <a className="text-[#075e58] underline" href={`mailto:${hospital.staffingContactEmail}`}>{hospital.staffingContactEmail}</a>}{hospital.staffingContactPhone && <p>{hospital.staffingContactPhone}</p>}</div>
@@ -143,14 +138,20 @@ export default async function AgencyHospitalsPage({ searchParams }: { searchPara
                 </form>
                 {!hospital.portalHospitalId && <details><summary className="text-sm font-semibold text-red-800">Archive record</summary><p className="py-2 text-sm">Remove this hospital from active records?</p><form action={archiveAgencyHospital}><input type="hidden" name="hospitalId" value={hospital.id} /><button className="min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900">Confirm archive</button></form></details>}
               </div>
-              </details>
-            </article>
+            </FacilityRow>
           ))}
         </section>
         <details className="mt-4 rounded-xl border border-slate-200 bg-white px-5 py-4">
           <summary className="text-sm font-semibold text-slate-600">Demo hospitals ({examples.length}) · Examples only, no affiliation</summary>
-          <div className="my-3 grid gap-3 md:grid-cols-3">
-            {examples.map(h => <Link key={h.id} href={"/admin?mode=demo&client="+h.id} className="rounded-lg bg-white p-4 text-sm shadow-sm"><b>{h.facilityName}</b><p>{h.city} · {h._count.requests} {h._count.requests === 1 ? "request" : "requests"}</p></Link>)}
+          <div className="my-4 space-y-2">
+            {examples.map(h => (
+              <FacilityRow key={h.id} id={h.id} name={h.facilityName}>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span>{h.city} · {h._count.requests} {h._count.requests === 1 ? "request" : "requests"}</span>
+                  <Link href={"/admin?mode=demo&client="+h.id} className="font-semibold text-teal-800 hover:underline">View demo requests →</Link>
+                </div>
+              </FacilityRow>
+            ))}
           </div>
           <Link href="/admin/demo" className="text-sm font-semibold underline">View demo logins</Link>
         </details>
