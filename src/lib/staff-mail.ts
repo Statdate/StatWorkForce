@@ -1,4 +1,5 @@
 import "server-only";
+import { remindItem } from "./check-mail";
 import { brandedEmail } from "./email-layout";
 import { processCredentialReminders } from "./credential-reminders";
 import { processJobAlerts } from "./job-alerts";
@@ -90,4 +91,8 @@ export async function dispatchCredentialReminders() {
   if (!mailReady()) return;
   try { await processCredentialReminders(deliver); }
   catch { console.error("Credential reminder sweep failed"); }
+}
+
+export function sendItemReminder(workerId:string,item:string) {
+  return remindItem(workerId,item,deliver);
 }

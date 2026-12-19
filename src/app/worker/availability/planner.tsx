@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ShiftHours } from "@/components/shift-hours";
 import { addDays, batchLimit, checkDates, day, localDate, normalizeTime, shiftHours, type Window } from "@/lib/shift-time";
-import { saveDates, removeDates } from "./actions";
+import { saveDates, removeDates, type Target } from "./actions";
 
 type Slot=Window & {id:string};
 const days=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -17,7 +17,7 @@ const dateFormat=new Intl.DateTimeFormat("en-US",{timeZone:"UTC",weekday:"short"
 const label=(date:string)=>dateFormat.format(new Date(date));
 const toggle=<T,>(list:T[],value:T)=>list.includes(value)?list.filter(v=>v!==value):[...list,value];
 
-export function AvailabilityPlanner({saved,now}:{saved:Slot[];now:Date}) {
+export function AvailabilityPlanner({saved,now,target}:{saved:Slot[];now:Date;target?:Target}) {
   const today=localDate(now);
   const first=today.slice(0,7)+"-01";
   const [month,setMonth]=useState(first);
@@ -50,7 +50,7 @@ export function AvailabilityPlanner({saved,now}:{saved:Slot[];now:Date}) {
     setMessage("");
     run(async()=>{
       try {
-        const result=await saveDates({dates,start:a,end:b});
+        const result=await saveDates({dates,start:a,end:b},target);
         if("error" in result){setMessage(result.error);return;}
         const n=result.added.length;
         if(n) setLast(result.added);
@@ -63,7 +63,7 @@ export function AvailabilityPlanner({saved,now}:{saved:Slot[];now:Date}) {
     setMessage("");
     run(async()=>{
       try {
-        const result=await removeDates(slots);
+        const result=await removeDates(slots,target);
         if(result.removed===undefined){setMessage(result.error);return;}
         const n=result.removed;
         setMessage("Removed "+n+(n===1?" date.":" dates.")+(n!==slots.length?" Changed or expired entries were skipped.":""));
@@ -162,11 +162,11 @@ export function AvailabilityPlanner({saved,now}:{saved:Slot[];now:Date}) {
                 <span className="text-[13px] text-slate-600 sm:text-sm">{shiftHours(s)}</span>
               </span>
             </label>
-            <Link className={link+" shrink-0 whitespace-nowrap rounded-lg bg-teal-50 px-3 py-2.5"} href={"/worker?edit="+s.id+"#availability"}>Edit</Link>
+            {!target && <Link className={link+" shrink-0 whitespace-nowrap rounded-lg bg-teal-50 px-3 py-2.5"} href={"/worker?edit="+s.id+"#availability"}>Edit</Link>}
           </div>)}
         </div>}
       {selected.length>0 && <div className={row}>
-        {confirming && <p className="text-sm">Remove {selected.length} selected? Your assignment responses will stay the same.</p>}
+        {confirming && <p className="text-sm">Remove {selected.length} selected? Existing assignment responses will stay the same.</p>}
         {confirming && <button className={link} onClick={()=>setConfirming(false)}>Cancel</button>}
         <button className="cursor-pointer rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-900" onClick={()=>confirming?remove(selected):setConfirming(true)}>{confirming?"Confirm removal":"Remove selected ("+selected.length+")"}</button>
       </div>}

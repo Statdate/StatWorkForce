@@ -1,3 +1,4 @@
+import { checkSelect } from "@/lib/check-catalog";
 import "server-only";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/dal";
@@ -34,8 +35,8 @@ export async function clientUser() {
 
 export const workerSelect = {
   id: true, firstName: true, lastName: true, email:true, badgeNumber: true, phone: true, nurseType: true,
-  specialties: true, serviceUnits: true, credentialChecklist: true,
-  credentials: { where: { deletedAt: null }, select: { id: true, type: true, customName: true, expirationDate: true, fileName: true, issueDate: true, fileUploadedAt: true, issuingBody: true, credentialNumber: true }, orderBy: { expirationDate: "asc" } },
+  specialties: true, serviceUnits: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist: true,
+  credentials: { where: { deletedAt: null }, select: { id: true, type: true, customName: true, expirationDate: true, fileName: true, fileMimeType:true, updatedAt:true, reviewStatus:true, reviewedAt:true, issueDate: true, fileUploadedAt: true, issuingBody: true, credentialNumber: true }, orderBy: { expirationDate: "asc" } },
   agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" }, select: { id: true, title: true, dueAt: true } },
 } as const;
 export function rosterSelect(now: Date) {

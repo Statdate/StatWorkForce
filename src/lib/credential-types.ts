@@ -10,6 +10,8 @@ export const CREDENTIAL_TYPE_LABELS: Record<CredentialType, string> = {
   BLS: "BLS",
   PALS: "PALS",
   NIHSS: "NIHSS",
+  CAPA: "CAPA",
+  CPAN: "CPAN",
   CCRN: "CCRN",
   CMC: "CMC",
   ADVANCED_DEGREE: "Advanced Degree",

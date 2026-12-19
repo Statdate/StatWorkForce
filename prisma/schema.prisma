@@ -81,6 +81,8 @@ enum TimeEntryApprovalStatus {
 }
 
 enum CredentialType {
+  CPAN
+  CAPA
   RN_LICENSE
   LPN_LICENSE
   ACLS
@@ -159,6 +161,8 @@ model JobType {
 // ---------------------------------------------------------------------------
 
 model User {
+  agencyChecks AgencyCheck[]
+  checklistMail ChecklistMail[]
   credentialChecklist String[] @default(["AUTO"])
   jobSubscriptions JobSubscription[]
   phone          String?
@@ -425,6 +429,9 @@ model CredentialReminder {
 }
 
 model Credential {
+  reviewStatus String @default("pending")
+  reviewedAt DateTime?
+  reviewedBy String?
   reminders CredentialReminder[]
   deletedAt             DateTime?
   id                    String         @id @default(cuid())
@@ -539,6 +546,8 @@ model StaffingInquiry {
 // Agency CRM records are kept separate from the legacy hospital scheduling
 // tenant above. Access is restricted to the configured agency administrator.
 model AgencyHospital {
+  clearanceKeys String[] @default([])
+  agencyChecks AgencyCheck[]
   portalHospitalId        String?              @unique
   portalHospital          Hospital?            @relation(fields: [portalHospitalId], references: [id], onDelete: Restrict)
   isDemo                  Boolean              @default(false)
@@ -659,6 +668,7 @@ model AgencyTask {
 }
 
 model StaffEnrollment {
+  declinedAt DateTime?
   additionalSpecialties String[] @default([])
   travelAlerts   Boolean @default(false)
   registryAlerts Boolean @default(false)
@@ -711,4 +721,32 @@ model JobAlert {
   @@id([requestId, subscriptionId])
   @@index([subscriptionId])
   @@index([nextAttemptAt])
+}
+
+model AgencyCheck {
+  id String @id @default(cuid())
+  workerId String
+  worker User @relation(fields:[workerId],references:[id],onDelete:Cascade)
+  key String
+  scope String @default("")
+  facilityId String?
+  facility AgencyHospital? @relation(fields:[facilityId],references:[id])
+  completedOn DateTime?
+  expires DateTime?
+  updatedAt DateTime @updatedAt
+  updatedBy String
+  active Boolean @default(true)
+  @@unique([workerId,key,scope])
+  @@index([expires])
+}
+
+model ChecklistMail {
+  workerId String
+  worker User @relation(fields:[workerId],references:[id],onDelete:Cascade)
+  item String
+  window String
+  attempted DateTime
+  accepted DateTime?
+  attempts Int @default(1)
+  @@id([workerId,item,window])
 }

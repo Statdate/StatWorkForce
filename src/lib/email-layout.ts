@@ -27,7 +27,7 @@ export function brandedEmail(subject:string,text:string,items:Deadline[]=[]) {
 const deadlineText=(items:Deadline[])=>items.map(i=>i.label+" · "+i.detail).join("\n");
 export function reminderMessage(items:Deadline[],owner=false) {
   const subject=owner?"Staff credential summary":"Your credential reminder";
-  const text=[owner?"These deadlines need attention. Sign in to review staff records.":"Please review these dates and upload renewed documents in your private portal.",
+  const text=[owner?"These deadlines need attention. Sign in to review staff records.":"Review these dates in your private portal. License uploads are optional. Contact the agency for any checks that need review.",
     deadlineText(items),site+(owner?"/admin/staff?tab=due":"/worker/credentials"),
     "For your privacy, please don’t send documents or credential numbers by email."].join("\n\n");
   return {subject,text,html:brandedEmail(subject,text,items)};

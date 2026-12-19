@@ -69,7 +69,7 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
   if(!workerId && !id && !parsed.success) return {error:"Enter a first name, last name, valid email, staff type and specialty."};
   try {
     const record=id?await prisma.staffEnrollment.findUnique({where:{id}}):null;
-    if(id && !record) return {error:"This invitation has changed. Refresh the page."};
+    if(id && (!record || record.declinedAt)) return {error:"This invitation has changed. Refresh the page."};
     const existing=record?.workerId || (!id && workerId);
     const worker=existing?await prisma.user.findFirst({
       where:{id:existing,hospitalId:staffId,accountType:"WORKER",isActive:true,email:null},
@@ -81,7 +81,7 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
     if(await unavailable(email))return {error:"This email belongs to an existing account. Check the staff roster."};
     if(record){
       const result=await prisma.staffEnrollment.updateMany({
-        where:{id,tokenHash:record.tokenHash},data:invitation
+        where:{id,tokenHash:record.tokenHash,declinedAt:null},data:invitation
       });
       if(!result.count)return {error:"Someone already updated this invitation. Please refresh."};
     }else if(worker && workerId){
@@ -104,15 +104,20 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
   }
 }
 
-export async function cancelInvitation(form:FormData){
+export async function manageEnrollment(id:string,action:string) {
   await requireAgencyAdmin();
-  const id=value(form,"request");
-  await prisma.$transaction([
-    prisma.staffEnrollment.deleteMany({where:{id,workerId:{not:null}}}),
-    prisma.staffEnrollment.updateMany({where:{id,workerId:null,tokenHash:{not:null}},data:{tokenHash:null,expiresAt:null,sentAt:null}})
-  ]);
+  if(typeof id!=="string" || !id) return false;
+  const clear={tokenHash:null,expiresAt:null,sentAt:null};
+  const result=action==="decline"
+    ? await prisma.staffEnrollment.updateMany({where:{id,preference:{not:null},declinedAt:null},data:{...clear,declinedAt:new Date()}})
+    : action==="restore"
+    ? await prisma.staffEnrollment.updateMany({where:{id,declinedAt:{not:null}},data:{...clear,declinedAt:null}})
+    : action==="revoke"
+    ? await prisma.staffEnrollment.updateMany({where:{id,tokenHash:{not:null},preference:{not:null}},data:clear})
+    : action==="delete" ? await prisma.staffEnrollment.deleteMany({where:{id}}) : null;
   revalidatePath("/admin/staff");
   revalidatePath("/admin");
+  return !!result?.count;
 }
 
 const expired="This invitation is invalid, expired or already used. Sign in or contact support@statworkforce.com for help.";
@@ -121,7 +126,7 @@ export async function activateStaff(_:Outcome,form:FormData):Promise<Outcome>{
   if(!/^[a-zA-Z0-9_-]{43}$/.test(token))return {error:expired};
   const tokenHash=digest(token);
   const record=await prisma.staffEnrollment.findUnique({where:{tokenHash}});
-  if(!record?.expiresAt || record.expiresAt<=new Date())return {error:expired};
+  if(record?.declinedAt || !record?.expiresAt || record.expiresAt<=new Date())return {error:expired};
   const email=value(form,"email").toLowerCase();
   if(email!==record.email)return {error:"Use the email address that received this invitation."};
   let passwordHash=record.passwordHash;

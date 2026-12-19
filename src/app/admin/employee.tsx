@@ -7,7 +7,7 @@ import { ProfileDialog } from "./profile-dialog";
 
 export function work(n: Nurse, now: Date) {
   const items = checklist(n, now).rows.filter(r=>r.tone!=="green");
-  return [...items.map(r=>r.name+" · "+r.label+(r.record?" · "+dateOnly(r.record.expirationDate):"")),
+  return [...items.map(r=>r.name+" · "+r.label+(r.record?" · "+dateOnly(r.record.expirationDate):r.check?.expires?" · "+dateOnly(r.check.expires):"")),
     ...n.agencyTasks.map(t => t.title + " · " + dateOnly(t.dueAt))];
 }
 
@@ -49,7 +49,7 @@ export function Employee({ n, demo }: { n: Nurse; demo: boolean }) {
       </details>}
       <Link className={button+" inline-block"} href={"/admin/staff/"+n.id+(demo?"?mode=demo":"")}>Open full profile →</Link>
       <section><h3 className="mb-2 font-bold">Credentials</h3>
-        {checklist(n,new Date()).rows.map(({record:c, name, tone,label}) =>
+        {checklist(n,new Date()).rows.filter(r=>!r.check).map(({record:c, name, tone,label}) =>
           <div key={c?.id ?? name} className={line+" border-t border-slate-100 py-2"}>
             <span>{name} {c && "· "+dateOnly(c.expirationDate)}</span>
             <span className={"rounded-lg px-2 py-1 text-xs font-semibold "+tones[tone]}>{label}</span>

@@ -1,3 +1,5 @@
+import { catalog,categories } from "@/lib/check-catalog";
+import { choices } from "@/lib/credential-tracker";
 import { FacilityRow } from "./facility-row";
 import { SaveForm } from "../../save-form";
 import type { AgencyHospital } from "@/generated/prisma/client";
@@ -55,6 +57,15 @@ function HospitalFields({hospital,lead}: {hospital?:AgencyHospital;lead?:Lead|nu
             <label className={label}>HR email<input className={input} name="hrContactEmail" defaultValue={hospital?.hrContactEmail ?? ""} type="email" maxLength={254} /></label>
             <label className={label}>Vendor management system<input className={input} name="vendorManagementSystem" defaultValue={hospital?.vendorManagementSystem ?? ""} maxLength={160} /></label>
             <label className={label}>Follow-up date<input className={input} name="followUpAt" defaultValue={dateValue(hospital?.followUpAt ?? null)} type="date" /></label>
+            <details className="col-span-full rounded-xl border border-teal-200 p-4 text-sm">
+              <summary className="cursor-pointer font-semibold text-teal-900">Facility clearance requirements ({hospital?.clearanceKeys.length??0})</summary>
+              <p className="my-2">Select the items this hospital requires. Apply these to each nurse in Facility-specific requirements. Assign unit and specialty checks there individually.</p>
+              {catalog.map((group,i)=><fieldset key={i} className="my-3 grid gap-2 sm:grid-cols-2">
+                <legend className="mb-2 font-semibold">{categories[i]}</legend>
+                {[...(i===0?choices:[]),...Object.entries(group)].filter(([key])=>!["SKILLS","UNIT","CLEARANCE"].includes(key)).map(([key,name])=>
+                  <label key={key}><input type="checkbox" name="clearance" value={key} defaultChecked={hospital?.clearanceKeys.includes(key)}/> {name}</label>)}
+              </fieldset>)}
+            </details>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Vendor onboarding requirements<textarea className={`${input} min-h-20`} name="vendorRequirements" defaultValue={hospital?.vendorRequirements ?? ""} maxLength={4000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Insurance requirements<textarea className={`${input} min-h-20`} name="insuranceRequirements" defaultValue={hospital?.insuranceRequirements ?? ""} maxLength={2000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Payment terms<textarea className={`${input} min-h-16`} name="paymentTerms" defaultValue={hospital?.paymentTerms ?? ""} maxLength={1000} /></label>

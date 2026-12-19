@@ -1,23 +1,27 @@
+import { categories,catalog,license } from "@/lib/check-catalog";
+import { CheckForm, Reminder } from "../check-controls";
+import { AvailabilityPlanner } from "../../../worker/availability/planner";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAgencyAdmin } from "@/lib/dal";
-import { dateOnly, rosterSelect, shift, team } from "@/lib/agency";
+import { dateOnly, localDate, rosterSelect, shift, team } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { choices, checklist, requiredFor, tones } from "@/lib/credential-tracker";
 import { AgencyShell } from "../../agency-shell";
 import { StaffTools } from "../../employee";
 import { staffUpdate } from "../../../agency-actions";
-import { button, card, line, small, subtle, type PageProps } from "../../../portal-ui";
+import { button, card, input, line, small, subtle, type PageProps } from "../../../portal-ui";
 
 export default async function Profile({params,searchParams}:PageProps & {params:Promise<{id:string}>}) {
   const user=await requireAgencyAdmin();
   const {id}=await params, {mode,notice}=await searchParams;
   const demo=mode==="demo", now=new Date(), base=rosterSelect(now);
   const n=await prisma.user.findFirst({where:{...team(demo),id},select:{
-    ...base,responses:{...base.responses,select:{request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
+    ...base,checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
   }});
   if(!n) notFound();
   const {rows,totals}=checklist(n,now), required=requiredFor(n);
+  const facilities=await prisma.agencyHospital.findMany({where:{archivedAt:null,isDemo:demo},select:{id:true,facilityName:true,clearanceKeys:true},orderBy:{facilityName:"asc"}});
   const history=demo?[]:await prisma.credentialReminder.findMany({
     where:{credential:{userId:id,deletedAt:null}},orderBy:{retryAt:"desc"},take:20,
     select:{id:true,credentialId:true,audience:true,acceptedAt:true,attempts:true,expires:true,retryAt:true},
@@ -31,26 +35,78 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <p className="mt-3 text-sm text-slate-200">{n.email||"No email on file"} · {n.phone||"No phone on file"}</p>
     </header>
     {notice && <p role="status" className="mb-4 rounded-lg bg-teal-50 p-3">{notice}</p>}
+    <details className="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-4">
+      <summary className="cursor-pointer font-bold text-teal-950">Manage availability · {n.availability.length} upcoming</summary>
+      <p className="my-3 text-sm">Saving hours for {n.firstName} {n.lastName} · Pacific time. To change a saved window, remove it and add the new hours.</p>
+      <AvailabilityPlanner key={id} target={{id,demo}} saved={n.availability.map(({id,startsAt,endsAt})=>({id,startsAt,endsAt}))} now={now}/>
+    </details>
     <div className="grid items-start gap-5 xl:grid-cols-[1.5fr_1fr]">
       <section className={card+" min-w-0 [overflow-wrap:anywhere]"}>
         <h2 className="text-xl font-bold">Credential checklist</h2>
         <div className="my-3 flex flex-wrap gap-2 text-xs font-semibold">
-          <span className={tones.red+" rounded-lg p-2"}>{totals.red} missing or expired</span>
-          <span className={tones.yellow+" rounded-lg p-2"}>{totals.yellow} due within 60 days</span>
+          <span className={tones.red+" rounded-lg p-2"}>{totals.red} need action</span>
+          <span className={tones.yellow+" rounded-lg p-2"}>{totals.yellow} due soon or pending</span>
           <span className={tones.green+" rounded-lg p-2"}>{totals.green} current</span>
         </div>
-        <p className={small}>Status reflects uploaded files and dates. Verify credentials separately.</p>
-        {rows.map(({name,record:c,tone,label})=><article key={c?.id??name} className="my-3 border-t border-slate-200 pt-3">
-          <div className={line}><strong>{name}</strong><span className={tones[tone]+" rounded-lg px-3 py-1 text-xs font-bold"}>{label}</span></div>
-          {c?<><div className={line+" mt-1 text-sm"}>Expiration · {dateOnly(c.expirationDate)}
-            {c.fileName&&<a target="_blank" rel="noreferrer" href={"/api/credentials/"+c.id+"/file"} className={subtle}>Open file</a>}</div>
-            <details className={small+" mt-2"}><summary className="cursor-pointer">Record details</summary>
-              <p>Issuer · {c.issuingBody||"Unlisted"}</p><p>Number · {c.credentialNumber||"Unlisted"}</p>
-              {c.issueDate&&<p>Issued · {dateOnly(c.issueDate)}</p>}{c.fileUploadedAt&&<p>Uploaded · {dateOnly(c.fileUploadedAt)}</p>}
-            </details></>:<p className={small}>Awaiting staff submission</p>}
-        </article>)}
-        {!rows.length&&<p className="my-4">No requirements or uploads yet.</p>}
-        <details className="rounded-xl bg-slate-50 p-4 text-sm" key={n.credentialChecklist.join(",")}>
+        <p className={small}>Verify active California RN licenses at the primary source. License uploads are optional. Changes require a new review.</p>
+
+        {!demo&&!n.email&&<p className="mt-2 text-sm text-amber-900">Use Switch badge login to email in Agency staff to enable reminders.</p>}
+        {categories.map((title,index)=>{
+          const list=rows.filter(r=>r.category===index);
+          const count=list.filter(r=>r.tone!=="green").length;
+          return <details key={title} open={index===0} className="mt-3 rounded-xl border border-slate-200 px-4 py-3">
+            <summary className="cursor-pointer font-semibold marker:text-teal-700">{title}
+              <span className={"ml-2 inline-block rounded-full px-2 py-1 text-xs "+(!list.length?"bg-slate-100":list.some(r=>r.tone==="red")?tones.red:count?tones.yellow:tones.green)}>
+                {!list.length?"Not assigned":count?count+" to review":list.length+" current"}
+              </span>
+            </summary>
+            {list.map(({name,record:c,tone,label,check,key})=>{
+              const item=check?.id??c?.id??key;
+              return <article key={item} className="my-3 border-t border-slate-200 pt-3">
+                <div className={line}><strong className="text-sm">{name}</strong><span className={tones[tone]+" rounded-lg px-3 py-1 text-xs font-bold"}>{label}</span></div>
+                {check?<><p className={small}>{check.completedOn?"Completed "+dateOnly(check.completedOn):"Agency review needed"}{check.expires&&" · Renew by "+dateOnly(check.expires)}</p>
+                  <details className="mt-2"><summary className={subtle}>{check.completedOn?"Update check":"Record completion"}</summary>
+                    <CheckForm worker={id} demo={demo} key={check.updatedAt.toISOString()}>
+                      <input type="hidden" name="id" value={check.id}/><input type="hidden" name="version" value={check.updatedAt.toISOString()}/>
+                      <div className="flex flex-wrap gap-3">
+                        <label>Completed on<input type="date" className={input} name="date" required max={localDate(now)} defaultValue={check.completedOn?.toISOString().slice(0,10)??localDate(now)}/></label>
+                        <label>Renew by (optional)<input type="date" className={input} name="renew" defaultValue={check.expires?.toISOString().slice(0,10)}/></label>
+                      </div>
+                      <div className={line}>
+                        <button className={button} name="action" value="complete">Verify completion</button>
+                        {check.completedOn&&<button formNoValidate className={subtle} name="action" value="reset">Mark missing</button>}
+                        <button formNoValidate className="text-red-800" name="action" value="remove">Remove requirement</button>
+                      </div>
+                    </CheckForm>
+                  </details></>:c?<><div className={line+" mt-1 text-sm"}>Expiration · {dateOnly(c.expirationDate)}
+                    {c.fileName&&<a target="_blank" rel="noreferrer" download={c.fileMimeType?.startsWith("image/hei")?c.fileName:undefined} href={"/api/credentials/"+c.id+"/file"} className={subtle}>{c.fileMimeType?.startsWith("image/hei")?"Download HEIC":"Open file"}</a>}</div>
+                    <details className={small+" mt-2"}><summary className="cursor-pointer">Review &amp; verify</summary>
+                      <p>{c.reviewedAt?"Last review · "+dateOnly(c.reviewedAt):"Awaiting verification"}</p>
+                      <CheckForm worker={id} demo={demo} key={c.updatedAt.toISOString()}>
+                        <input type="hidden" name="id" value={c.id}/><input type="hidden" name="version" value={c.updatedAt.toISOString()}/>
+                        {license(key)&&<label className="block"><input type="checkbox" name="source" value="yes"/> I verified the active California license and expiration at the primary source.</label>}
+                        <div className={line}>
+                          <button name="action" value="verify" className={button}>Mark verified</button>
+                          <button className={subtle} name="action" value="correction">Needs correction</button>
+                          {c.reviewStatus!=="pending"&&<button className={subtle} name="action" value="pending">Reset review</button>}
+                        </div>
+                      </CheckForm>
+                      <p>Issuer · {c.issuingBody||"Unlisted"}</p><p>Number · {c.credentialNumber||"Unlisted"}</p>
+                      {c.issueDate&&<p>Issued · {dateOnly(c.issueDate)}</p>}{c.fileUploadedAt&&<p>Uploaded · {dateOnly(c.fileUploadedAt)}</p>}
+                    </details></>:<p className={small}>Awaiting staff submission</p>}
+                {tone==="red"&&!demo&&n.email&&<Reminder worker={id} item={item} sent={n.checklistMail.some(m=>m.item===item)}/>}
+              </article>;
+            })}
+            {index===4&&<details className="mt-3 rounded-lg bg-teal-50 p-3 text-sm">
+              <summary className="cursor-pointer font-semibold text-teal-900">Apply hospital requirements</summary>
+              <CheckForm worker={id} demo={demo}>
+                <label className="block">Hospital<select required name="facility" className={input} defaultValue="">
+                  <option value="">Choose a hospital</option>{facilities.map(f=><option key={f.id} value={f.id}>{f.facilityName} · {f.clearanceKeys.length} requirements</option>)}</select></label>
+                <p>Adds the current Hospital CRM requirements and a clearance review. Existing checks stay in place. Professional requirements become a custom checklist when added.</p>
+                <button name="action" value="facility" className={button}>Apply requirements</button>
+              </CheckForm>
+            </details>}
+            {index===0&&<details className="rounded-xl bg-slate-50 p-4 text-sm" key={n.credentialChecklist.join(",")}>
           <summary className="cursor-pointer font-semibold">Edit requirements · {n.credentialChecklist.includes("AUTO")?"Role defaults":"Custom"}</summary>
           <form action={staffUpdate} className="mt-3 space-y-3">
             <input type="hidden" name="worker" value={id}/><input type="hidden" name="mode" value={demo?"demo":"live"}/><input type="hidden" name="profile" value="1"/>
@@ -58,7 +114,28 @@ export default async function Profile({params,searchParams}:PageProps & {params:
             <div className="grid gap-3 sm:grid-cols-2">{choices.map(([key,label])=><label key={key}><input type="checkbox" name="required" value={key} defaultChecked={required.includes(key)}/> {label}</label>)}</div>
             <div className={line}><button className={button} name="action" value="requirements">Save requirements</button><button className={subtle} name="action" value="defaults">Use role defaults</button></div>
           </form>
-        </details>
+        </details>}
+            <details className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
+              <summary className="cursor-pointer font-semibold text-teal-900">Assign checks</summary>
+              <CheckForm worker={id} demo={demo}>
+                <input type="hidden" name="category" value={index}/>
+                <p className={small}>Choose applicable items. Record dates only. Keep supporting records in the appropriate secure system.</p>
+                {index>0&&<label className="block">Hospital<select required={index===4} name="facility" className={input} defaultValue="">
+                  <option value="">{index===4?"Choose a hospital":"Agency-wide"}</option>{facilities.map(f=><option key={f.id} value={f.id}>{f.facilityName}</option>)}</select></label>}
+                {Object.entries(catalog[index]).map(([key,label])=>{
+                  const assigned=index===0&&list.some(r=>r.key===key);
+                  return <div key={key}><label className="flex items-center gap-2">
+                    <input className="size-4 shrink-0 accent-teal-800" type="checkbox" name="check" value={key} disabled={assigned} defaultChecked={assigned}/>
+                    {label}{assigned?" · Assigned":""}</label>
+                    {key==="SKILLS"&&<select aria-label="Skills specialty" name="specialty" className={input}>{n.specialties.map(s=><option key={s}>{s}</option>)}</select>}
+                    {key==="UNIT"&&<input aria-label="Unit name" className={input} name="unit" placeholder="Unit name" maxLength={80}/>}
+                  </div>;
+                })}
+                <button name="action" value="assign" className={button}>Add selected checks</button>
+              </CheckForm>
+            </details>
+          </details>;
+        })}
       </section>
       <aside className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
         <section className={card}><StaffTools n={n} demo={demo} profile/></section>

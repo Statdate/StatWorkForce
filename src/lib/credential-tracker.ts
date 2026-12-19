@@ -1,4 +1,5 @@
 import { CREDENTIAL_TYPE_LABELS, credentialDisplayName } from "./credential-types";
+import { license, categoryOf, checkName, type Check } from "./check-catalog";
 import { day, localDate } from "./shift-time";
 import type { Credential } from "@/generated/prisma/client";
 
@@ -28,26 +29,49 @@ export const tones = {
   green: "bg-emerald-100 text-emerald-900",
 };
 export type Tone = keyof typeof tones;
-export function status(left: number, file: string | null): { tone: Tone; label: string } {
+export function status(left: number, file: string | null, type="",review?:string): { tone: Tone; label: string } {
+  if (license(type)) file="optional";
   if (left < 0) return { tone: "red", label: file ? "Expired" : "Expired · Missing file" };
   if (!file) return { tone: "red", label: "Missing file" };
+  if(review==="correction")return {tone:"red",label:"Correction requested"};
+  if(review==="pending")return {tone:"yellow",label:(left>60?"Current dates":"Due in "+left+" days")+" · Pending verification"};
   if (left <= 60) return { tone: "yellow", label: left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : "Due in " + left + " days" };
-  return { tone: "green", label: "Current" };
+  return { tone: "green", label: review==="verified"?"Verified":"Current" };
 }
 
-type Document = Pick<Credential, "type"|"customName"|"expirationDate"|"fileName">;
-export function checklist<T extends Document>(n: Checklist & { credentials: T[] }, now: Date) {
-  const rows: { name: string; record: T | null; tone: Tone; label: string }[] = n.credentials.map(record => ({
-    record, name: credentialDisplayName(record), ...status(daysLeft(record.expirationDate,now),record.fileName),
+type Document = Pick<Credential, "type"|"customName"|"expirationDate"|"fileName"> & {reviewStatus?:string};
+export function checklist<T extends Document>(n: Checklist & { credentials: T[]; agencyChecks?:Check[] }, now: Date) {
+  const rows: { category:number;key:string;check?:Check;name: string; record: T | null; tone: Tone; label: string }[] = n.credentials.map(record => ({
+    category:0,key:record.type,record, name: credentialDisplayName(record), ...status(daysLeft(record.expirationDate,now),record.fileName,record.type,record.reviewStatus),
   }));
   for (const key of requiredFor(n)) {
     if (!n.credentials.some(c => c.type === key)) {
-      rows.push({ record:null, name:choices.find(([k])=>k===key)?.[1] ?? key, tone:"red", label:"Missing" });
+      rows.push({ category:0,key,record:null, name:choices.find(([k])=>k===key)?.[1] ?? key, tone:"red", label:"Missing" });
     }
+  }
+  for (const check of n.agencyChecks??[]) {
+    const state=check.completedOn ? status(check.expires?daysLeft(check.expires,now):Infinity,"recorded","","verified") : {tone:"red" as const,label:"Missing"};
+    rows.push({category:categoryOf(check.key),key:check.key,check,record:null,name:checkName(check),...state});
   }
   const totals = { red:0, yellow:0, green:0 };
   for (const row of rows) totals[row.tone]++;
   const priority = { red:0, yellow:1, green:2 };
   rows.sort((a,b) => priority[a.tone]-priority[b.tone]);
   return { rows, totals };
+}
+
+export function clearanceSummary(n:Checklist & {credentials:(Document & {expirationDate:Date})[];agencyChecks:Check[]},
+  request:{clientId:string;client:{clearanceKeys:string[]};unit:string;specialty:string;endsAt:Date},now:Date) {
+  const rows=checklist(n,now).rows.filter(r=>{
+    if(!r.check)return true;
+    if(r.check.facilityId && r.check.facilityId!==request.clientId)return false;
+    if(r.key==="SKILLS")return r.check.scope.split(":").at(-1)===request.specialty;
+    return r.key!=="UNIT"||r.check.scope.toLowerCase()===(request.clientId+":"+request.unit).toLowerCase();
+  });
+  const required=new Set([...request.client.clearanceKeys,"CLEARANCE",...(n.nurseType==="RN"?["RN_LICENSE"]:[])]);
+  const missing=[...required].filter(k=>!rows.some(r=>r.key===k&&(!r.check||r.check.facilityId===request.clientId)));
+  const gaps=rows.filter(r=>r.tone==="red"||r.record?.reviewStatus==="pending"||
+    (r.record&&daysLeft(r.record.expirationDate,request.endsAt)<0)||(r.check?.expires&&daysLeft(r.check.expires,request.endsAt)<0));
+  if(gaps.length||missing.length)return "Review clearance · "+(gaps.length+missing.length)+" outstanding";
+  return "Facility review recorded · Check dates";
 }

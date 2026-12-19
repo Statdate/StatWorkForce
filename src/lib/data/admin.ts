@@ -1,4 +1,5 @@
 import "server-only";
+import { isStaff } from "../agency-scope";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/dal";
 
@@ -43,6 +44,7 @@ export async function getJobTypes() {
 export async function getHospitalCredentials() {
   const user = await requireRole("ADMIN");
 
+  if(isStaff(user.hospitalId))return {credentials:[],workersWithoutCredentials:[]};
   const [credentials, workersWithoutCredentials] = await Promise.all([
     prisma.credential.findMany({
       where: { deletedAt: null, user: { accountType: "WORKER", hospitalId: user.hospitalId } },
