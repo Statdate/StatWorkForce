@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { signGrant } from "../src/lib/owner-grant.mjs";
+import { emailGrant, signGrant } from "../src/lib/owner-grant.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright-core");
 const url = "http://127.0.0.1:3271";
 const email = "owner@example.invalid";
@@ -77,6 +77,7 @@ test("public routes, inquiry forms, mobile fit and private dashboard redirect",a
 test("owner setup, sign out, private sign-in, dashboard, leads and action center",async()=>{
   const p=agency;
   await open(p,"/owner/setup");
+  await p.getByText("Use a backup owner code").click();
   await p.locator("input[name=code]").fill(signGrant(email,Date.now()));
   await button(p,"Verify code").click();
   await field(p,"New password").fill(password);
@@ -94,6 +95,12 @@ test("owner setup, sign out, private sign-in, dashboard, leads and action center
   await see(p,"Review the website inquiry");
   assert.equal(await field(p,"Contact email").inputValue(),"contact@example.invalid");
   await open(p,"/admin/action-center");await fits(p);
+  await p.setViewportSize({width:375,height:820});
+  await p.locator('summary[aria-label="Menu"]').click();
+  await role(p,"link","Agency staff").click();
+  await p.waitForURL("**/admin/staff");await fits(p);
+  await open(p,"/admin");await fits(p);
+  await p.setViewportSize({width:1366,height:880});
 });
 
 test("CRM creation, editing, follow-up and linked facility login",async()=>{
@@ -106,10 +113,13 @@ test("CRM creation, editing, follow-up and linked facility login",async()=>{
   await button(p,"Save hospital").click();
   await see(p,"Hospital record added.");
   const record=p.locator("article").filter({hasText:"Example Recovery Center"});
+  const contacts=record.getByText("Contacts, access & settings");
+  await contacts.click();
   await record.getByText("Edit hospital details & contacts").click();
   await field(record,"Staffing contact").fill("Test coordinator");
   await button(record,"Save changes").click();
   await see(p,"Hospital record updated.");
+  if(!await record.getByText("Edit hospital details & contacts").isVisible()) await contacts.click();
   await see(p,"Test coordinator");
   const [badge,pass]=await issue(p,"Create hospital login");
   await login(client,"Hospitals",badge,pass);
@@ -495,4 +505,47 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     await registry.click();await see(nurse,"Registry shift alerts are off.");
     await post("No consent",false,52);await processJobAlerts(capture);assert.equal(sent.length,2);
   }finally{await p.close();await db.$disconnect();}
+});
+
+test("owner email recovery, private response, expiry, password change and replay rejection",async()=>{
+  const p=await page(375);
+  await open(p,"/owner/login");
+  await role(p,"link","Forgot your password?").click();
+  await p.waitForURL("**/owner/setup");
+  await field(p,"Agency email").fill("someone@example.invalid");
+  await button(p,"Email me a reset link").click();
+  await see(p,"If the email matches");
+  const notice=await p.getByRole("status").innerText();
+  await open(p,"/owner/setup");
+  await field(p,"Agency email").fill(email.toUpperCase());
+  await button(p,"Email me a reset link").click();
+  await see(p,"If the email matches");
+  assert.equal(await p.getByRole("status").innerText(),notice);
+  await fits(p);
+  const openResetLink=async grant=>{
+    await open(p,"/owner/login");
+    await open(p,"/owner/reset#"+grant);
+    await button(p,"Continue to reset password").click();
+  };
+  for(const bad of [emailGrant(email,Date.now()-31*60000),emailGrant("other@example.invalid",Date.now())]){
+    await openResetLink(bad);
+    await see(p,"This link or code is invalid");
+  }
+  const grant=emailGrant(email,Date.now());
+  await openResetLink(grant);
+  const next=randomUUID();
+  await field(p,"New password").fill(next);
+  await field(p,"Confirm new password").fill(next);
+  await button(p,"Save password and open CRM").click();
+  await p.waitForURL("**/admin");
+  await button(p,"Sign out").click();
+  await p.waitForURL("**/owner/login");
+  await openResetLink(grant);
+  await see(p,"This link or code is invalid");
+  await open(p,"/owner/login");
+  await field(p,"Agency email").fill(email);
+  await field(p,"Password").fill(next);
+  await button(p,"Sign in").click();
+  await p.waitForURL("**/admin");
+  await p.close();
 });

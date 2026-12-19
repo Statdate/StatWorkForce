@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DashboardShell } from "@/components/dashboard-shell";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
-import { AdminNav } from "../admin-nav";
+import { AgencyShell } from "../agency-shell";
 
 export const metadata: Metadata = { title: "Website inquiries | Stat Workforce" };
 
@@ -41,25 +40,17 @@ export default async function AdminInquiriesPage({ searchParams }: {
   const countByType = new Map(counts.map((entry) => [entry.type, entry._count._all]));
 
   return (
-    <DashboardShell roleLabel="Agency admin" userName={`${user.firstName} ${user.lastName}`} nav={<AdminNav current="/admin/inquiries" hasAgencyAccess />}>
+    <AgencyShell name={user.firstName} current="/admin/inquiries">
       <div className="text-slate-900 [color-scheme:light]">
-        <p className="text-sm font-semibold uppercase tracking-wide text-[#086b64]">Stat Workforce · Agency inquiries</p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">Website inquiries</h1>
-            <p className="mt-2 text-sm text-slate-600">Messages submitted through the public Stat Workforce contact form.</p>
+            <p className="mt-2 text-sm text-slate-600">Contact form submissions</p>
           </div>
           <p className="text-sm text-slate-600">{total} {total === 1 ? "inquiry" : "inquiries"}</p>
         </div>
 
-        <section aria-label="Inquiry totals" className="mt-6 grid gap-3 sm:grid-cols-3">
-          {(["HOSPITAL", "NURSE", "GENERAL"] as const).map((type) => (
-            <div key={type} className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-sm text-slate-600">{labels[type]} inquiries</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{countByType.get(type) ?? 0}</p>
-            </div>
-          ))}
-        </section>
+
 
         <nav aria-label="Filter inquiries" className="mt-6 flex flex-wrap gap-2">
           {[
@@ -72,7 +63,7 @@ export default async function AdminInquiriesPage({ searchParams }: {
             const active = (selectedType ?? "all") === value;
             return <Link key={value} href={href} aria-current={active ? "page" : undefined}
               className={`min-h-10 rounded-full px-4 py-2 text-sm font-medium ${active ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
-              {label}
+              {label} · {value === "all" ? counts.reduce((sum, entry) => sum + entry._count._all, 0) : countByType.get(value as keyof typeof labels) ?? 0}
             </Link>;
           })}
         </nav>
@@ -81,7 +72,7 @@ export default async function AdminInquiriesPage({ searchParams }: {
           {visible.length === 0 ? <p className="p-5 text-sm text-slate-600">No matching inquiries yet.</p> : (
             <ul className="divide-y divide-slate-200">
               {visible.map((row) => (
-                <li key={row.id} className="p-5">
+                <li key={row.id} className="px-5 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold uppercase tracking-wide text-[#086b64]">{labels[row.type]}</p>
                     <time className="text-xs text-slate-500" dateTime={row.createdAt.toISOString()}>{dateTime.format(row.createdAt)} PT</time>
@@ -89,7 +80,10 @@ export default async function AdminInquiriesPage({ searchParams }: {
                   <h2 className="mt-2 text-lg font-semibold">{row.name}</h2>
                   <a className="mt-1 inline-block text-sm text-[#075e58] underline underline-offset-2" href={`mailto:${row.email}`}>{row.email}</a>
                   {row.details && <p className="mt-2 text-sm font-medium text-slate-700">{row.details}</p>}
-                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{row.message}</p>
+                  {row.message.length > 150 ? <details className="mt-2 text-sm leading-6">
+                    <summary className="text-slate-600">{row.message.slice(0, 120)}… <span className="font-semibold text-teal-800">Full message</span></summary>
+                    <p className="whitespace-pre-wrap py-2">{row.message}</p>
+                  </details> : <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{row.message}</p>}
                   {row.type==="HOSPITAL" && <Link className="mt-3 inline-block rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900" href={"/admin/hospitals?inquiry="+row.id}>Review in Hospital CRM</Link>}
                 </li>
               ))}
@@ -102,6 +96,6 @@ export default async function AdminInquiriesPage({ searchParams }: {
           {nextPage && <Link className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium" href={`/admin/inquiries?${selectedType ? `type=${selectedType}&` : ""}page=${page + 1}`}>Next</Link>}
         </nav>
       </div>
-    </DashboardShell>
+    </AgencyShell>
   );
 }

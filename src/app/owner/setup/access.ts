@@ -10,7 +10,8 @@ export const grantPath = "/owner/setup";
 export async function ownerAccess(code?: string) {
   const email = ownerEmail();
   const token = code ?? (await cookies()).get(grantCookie)?.value;
-  const issuedAt = readGrant(token, email);
+  const mailed = token?.startsWith("mail.");
+  const issuedAt = mailed ? readGrant(token?.slice(5), "mail:" + email) : readGrant(token, email);
   if (!email || !issuedAt) return null;
 
   // Never promote an unrelated account or re-enable a disabled owner.
@@ -23,7 +24,7 @@ export async function ownerAccess(code?: string) {
     take: 2,
   });
   const current = matches[0] ?? null;
-  if (matches.length > 1 || (current && (!isOwner(current) ||
+  if ((mailed && !current) || matches.length > 1 || (current && (!isOwner(current) ||
       current.createdAt >= issuedAt || (current.passwordChangedAt && current.passwordChangedAt >= issuedAt)))) {
     return null;
   }

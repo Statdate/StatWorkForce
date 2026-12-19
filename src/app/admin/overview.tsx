@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { DashboardShell } from "@/components/dashboard-shell";
 import { clientSummary, fit, roster, shift } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 import { manageRequest } from "../agency-actions";
 import { button, card, heading, Intro, line, pill, type Query, ShiftInfo, small, subtle } from "../portal-ui";
-import { AdminNav } from "./admin-nav";
+import { AgencyShell } from "./agency-shell";
 import { Employee, work } from "./employee";
 
 export async function Overview({ query }: { query: Query }) {
@@ -38,27 +37,27 @@ export async function Overview({ query }: { query: Query }) {
     if(filter) params.set("tab",filter);
     return "/admin"+(params.size?"?"+params:"");
   };
-  return <DashboardShell roleLabel="Agency" userName={user.firstName} nav={<AdminNav current="/admin" hasAgencyAccess demo={demo} />}>
-    <Intro title="Hospital requests" subtitle="Review shift needs, compare availability and match staff. All times Pacific." path="/admin" notice={query.notice} demo={demo} />
+  return <AgencyShell name={user.firstName} current="/admin" demo={demo}>
+    <Intro title="Hospital requests" subtitle="Upcoming shifts and contracts · Pacific time" path="/admin" notice={query.notice} demo={demo} />
     {applicants>0 && <Link className="mb-4 block rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm font-semibold text-teal-900" href="/admin/staff#applications">Review {applicants} staff {applicants===1?"application":"applications"} →</Link>}
-    <nav aria-label="Request filters" className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 shadow-sm sm:grid-cols-4">
+    <nav aria-label="Request filters" className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
       {metrics.map(({id,count,label})=>
         <Link key={id} href={id==="available"?"#available":board(id===tab?undefined:id)} aria-current={tab===id?"true":undefined}
-          className="group flex flex-col gap-1 border-b-[3px] border-transparent bg-white px-4 py-3 hover:border-teal-700 aria-[current=true]:border-[#8b1020] aria-[current=true]:bg-rose-50 sm:px-6">
+          className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 hover:border-teal-700 aria-[current=true]:border-[#8b1020] aria-[current=true]:bg-rose-50 xl:px-5">
           <span className="text-xs font-semibold text-slate-600 sm:text-sm">{label}</span>
-          <span className={line+" text-2xl font-bold tabular-nums sm:text-3xl "+(count && id==="new"?"text-[#8b1020]":id==="available"?"text-teal-800":"")}>{count}
-            <span aria-hidden className="text-base font-medium text-slate-400 group-hover:text-teal-800">{id==="available"?"↓":"→"}</span></span>
+          <span className={line+" text-xl font-semibold tabular-nums sm:text-2xl "+(count && id==="new"?"text-[#8b1020]":id==="available"?"text-teal-800":"")}>{count}
+            </span>
         </Link>)}
     </nav>
     {tab && <div className={line+" mb-4"}><span className={pill}>{metrics.find(m=>m.id===tab)?.label} · {visible.length}</span>
       <Link className={subtle} href={board()}>All requests</Link></div>}
     {query.client && <Link className={subtle + " mb-4 inline-block"} href={"/admin"+suffix}>Show all facilities</Link>}
-    <div className="grid items-start gap-6 lg:grid-cols-[1.8fr_1fr]">
+    <div className="grid items-start gap-4 md:grid-cols-[1.7fr_1fr]">
       <section className="min-w-0 space-y-4">
         {!requests.length && <div className={card + " space-y-3"}>
           <h2 className={heading}>No upcoming requests</h2>
-          <p className={small}>Requests appear here when a hospital submits a shift or contract. This board checks for updates every 20 seconds.</p>
-          <div className={line}><Link className={button} href="/admin/hospitals">Open Hospital CRM</Link><Link className={subtle} href="/admin/demo">Try the demo logins</Link></div>
+          <p className={small}>New hospital requests appear here automatically.</p>
+          <div className={line}><Link className={button} href="/admin/hospitals">Open Hospital CRM</Link><Link className={subtle} href="/admin/demo">Demo logins</Link></div>
         </div>}
         {tab && !visible.length && !!requests.length && <p className={card}>No requests match this filter.</p>}
         {visible.map(r => {
@@ -68,14 +67,14 @@ export async function Overview({ query }: { query: Query }) {
             const answer = r.responses.find(a => a.workerId === n.id);
             return { n, answer, fits: fit(n,r,!!answer?.interestedAt) };
           }).filter(c => c.answer || c.fits).sort((a,b) => Number(!!b.answer) - Number(!!a.answer));
-          return <article key={r.id} className={card + " space-y-4"}>
+          return <article key={r.id} className={card + " space-y-3 " + (!r.reviewedAt ? "border-l-4 border-l-[#8b1020]" : "")}>
             <div className={line}>
               <span className={pill}>{r.weeks ? "Travel" : "Registry"} · {matches} of {r.quantity} matched</span>
               {!r.reviewedAt && <form action={manageRequest}>{fields}<button className={subtle} name="action" value="review">New · Mark reviewed</button></form>}
             </div>
             <div><h2 className={heading}>{r.client.facilityName}</h2><ShiftInfo item={r} /></div>
-            {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
-            <div className="space-y-3 border-t border-slate-200 pt-4">
+            {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
+            <div className="space-y-2 border-t border-slate-200 pt-3">
               <h3 className="text-sm font-bold text-slate-600">{r.weeks ? "Travel inquiries" : "Volunteers & available staff"}</h3>
               {!candidates.length && <p className={small}>{r.weeks ? "Waiting for a nurse to submit interest." : "No responses or availability covering this shift yet."}</p>}
               {candidates.map(({ n, answer, fits }) => <div className={line} key={n.id}>
@@ -89,21 +88,21 @@ export async function Overview({ query }: { query: Query }) {
             </div>
           </article>;
         })}
-        <p className={small}>Matching is preliminary. Verify documents, full schedules, facility requirements and acceptance before confirming coverage.</p>
+        {!!visible.length && <p className="text-xs leading-5 text-slate-600">Matches are preliminary. Confirm credentials, schedules, facility requirements and acceptance.</p>}
       </section>
       <aside id="available" className={card + " scroll-mt-4 space-y-4"}>
         <h2 className={heading}>Nurse availability</h2>
-        {!available.length && <p className={small}>When staff post hours, you’ll see them here.</p>}
+        {!available.length && <p className={small}>No hours posted yet.</p>}
         {available.map(n => <div key={n.id} className="border-b border-slate-100 pb-3"><Employee n={n} demo={demo} />
           <p className={small}>{n.specialties.join(" / ")}</p>
-          {n.availability.slice(0,2).map(a => <p key={a.id} className="mt-2 text-sm tabular-nums">{shift(a)}</p>)}
-          {n.availability.length>2 && <details className="mt-2"><summary className={subtle}>Show {n.availability.length-2} more</summary>
-            <div className="max-h-60 overflow-y-auto">{n.availability.slice(2).map(a=><p className="mt-2 text-sm tabular-nums" key={a.id}>{shift(a)}</p>)}</div>
+          {n.availability.slice(0,1).map(a => <p key={a.id} className="mt-2 text-sm tabular-nums">{shift(a)}</p>)}
+          {n.availability.length>1 && <details className="mt-2"><summary className={subtle}>Show {n.availability.length-1} more</summary>
+            <div className="max-h-60 overflow-y-auto">{n.availability.slice(1).map(a=><p className="mt-2 text-sm tabular-nums" key={a.id}>{shift(a)}</p>)}</div>
           </details>}
         </div>)}
         {needs > 0 && <Link href={"/admin/staff?tab=due"+(demo?"&mode=demo":"")} className="block rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">{needs} staff {needs===1?"member needs":"members need"} follow-up →</Link>}
-        <Link href={"/admin/staff"+suffix} className={subtle}>View agency staff</Link>
+        <Link href={"/admin/staff"+suffix} className={subtle}>View agency staff →</Link>
       </aside>
     </div>
-  </DashboardShell>;
+  </AgencyShell>;
 }

@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { inputClass, NewPasswordFields, submitClass } from "@/app/login/fields";
-import { finishSetup, verifyCode } from "./actions";
+import { finishSetup, requestReset, verifyCode } from "./actions";
 
 export function CodeForm() {
   const [error, submit, pending] = useActionState(verifyCode, null);
@@ -29,6 +29,23 @@ export function SetPasswordForm({ email }: { email: string }) {
       <button type="submit" disabled={pending} className={submitClass}>
         {pending ? "Saving…" : "Save password and open CRM"}
       </button>
+    </form>
+  );
+}
+
+export function EmailForm() {
+  const [message, submit, pending] = useActionState(requestReset, "");
+  return (
+    <form action={submit} className="mt-6 space-y-4">
+      <label className="block text-sm font-semibold">
+        Agency email
+        <input name="email" type="email" autoComplete="username" required maxLength={254}
+          autoCapitalize="none" spellCheck={false} className={inputClass} />
+      </label>
+      <button type="submit" disabled={pending} className={submitClass}>
+        {pending ? "Requesting…" : "Email me a reset link"}
+      </button>
+      {message && <p role="status" className="rounded-lg bg-slate-100 p-4 text-sm leading-6">{message}</p>}
     </form>
   );
 }
