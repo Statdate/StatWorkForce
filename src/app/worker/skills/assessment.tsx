@@ -7,7 +7,7 @@ import {saveSkills} from "./actions";
 export function Assessment({id,code,initial,version,name}:{id:string;code:string;initial:number[];version:string;name:string}){
   const groups=sections(code);
   const [ratings,set]=useState(initial),[stamp,update]=useState(version);
-  const [index,go]=useState(()=>Math.max(0,Math.floor(initial.indexOf(-1)/8)));
+  const [index,go]=useState(()=>initial.includes(-1)?Math.floor(initial.indexOf(-1)/8):groups.length-1);
   const [message,tell]=useState(""),[attest,sign]=useState(false),[busy,start]=useTransition();
   const top=useRef<HTMLDivElement>(null);
   const count=ratings.filter(n=>n>=0).length;

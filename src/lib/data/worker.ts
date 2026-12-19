@@ -125,7 +125,7 @@ export async function getCredentialsForUser(userId: string) {
     where: { userId, deletedAt: null },
     // The document bytes never belong in a list payload — fetch them one at a
     // time through getCredentialFileForUser() instead.
-    omit: { fileData: true },
+    omit: { fileData: true, reviewedBy:true },
     orderBy: { expirationDate: "asc" },
   });
 }
@@ -210,7 +210,7 @@ export async function addCredentialForUser(userId: string, input: NewCredentialI
           }
         : {}),
     },
-    omit: { fileData: true },
+    omit: { fileData: true, reviewedBy:true },
   });
 }
 

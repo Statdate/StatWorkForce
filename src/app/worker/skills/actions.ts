@@ -32,7 +32,12 @@ export async function manageSkills(input:unknown) {
   const where={workerId,specialty:code,closedAt:null};
   const current=await prisma.skillAssessment.findFirst({where});
   if(action==="assign"?!!current:!current||current.id!==id)return "This assignment changed. Refresh the page.";
-  if(action==="remind"&&current)return demo?"Demo emails are disabled.":emailAssessment(current.id,true);
+  if(action==="remind"&&current){
+    if(demo)return "Demo emails are disabled.";
+    const message=await emailAssessment(current.id,true);
+    refresh(workerId);
+    return message;
+  }
   let message="";
   if(action==="approve"&&current?.submittedAt&&!current.approvedAt){
     const approved=await prisma.skillAssessment.updateMany({where:{...where,id:current.id,approvedAt:null,submittedAt:current.submittedAt},

@@ -134,14 +134,14 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
             <p className="min-w-0 break-all text-slate-600">{c.fileName || (license(c.type)?"No upload required":"No file attached")}</p>
             {!c.deletedAt && <div className="flex flex-wrap items-center gap-3">
               {c.fileName && c.fileMimeType && <CredentialPreviewButton credentialId={c.id} fileName={c.fileName} fileMimeType={c.fileMimeType} />}
-              <button className={secondary} onClick={()=>open("edit",c,true)}>{c.fileName?"Replace file":license(c.type)?"Attach optional file":"Upload file"}</button>
+              <button disabled={busy||refreshing} className={secondary} onClick={()=>open("edit",c,true)}>{c.fileName?"Replace file":license(c.type)?"Attach optional file":"Upload file"}</button>
             </div>}
           </div>
           <div className="flex flex-wrap items-center gap-2 px-4 py-2">
-            {c.deletedAt ? <button className={secondary} onClick={()=>open("restore",c)}>Restore credential</button> : <>
-              <button className={secondary} onClick={()=>open("edit",c)}>Edit or renew</button>
-              {c.fileName && <button className={danger} onClick={()=>open("detach",c)}>Remove file</button>}
-              <button className={danger+" ml-auto"} onClick={()=>open("delete",c)}>Delete credential</button>
+            {c.deletedAt ? <button disabled={busy||refreshing} className={secondary} onClick={()=>open("restore",c)}>Restore credential</button> : <>
+              <button disabled={busy||refreshing} className={secondary} onClick={()=>open("edit",c)}>Edit or renew</button>
+              {c.fileName && <button disabled={busy||refreshing} className={danger} onClick={()=>open("detach",c)}>Remove file</button>}
+              <button disabled={busy||refreshing} className={danger+" ml-auto"} onClick={()=>open("delete",c)}>Delete credential</button>
             </>}
           </div>
         </article>;

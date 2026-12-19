@@ -28,7 +28,8 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
   const name=n.firstName+" "+n.lastName+", "+n.nurseType;
   if(facility||assessment){
     if(!hospital||!report||!report.submittedAt||!report.expires)notFound();
-    const training=n.agencyChecks.filter(c=>[3,4].includes(categoryOf(c.key))&&(!c.facilityId||c.facilityId===hospital.id));
+    const training=n.agencyChecks.filter(c=>[3,4].includes(categoryOf(c.key))&&(!c.facilityId||c.facilityId===hospital.id)&&(!c.facilityId||c.facility!==null));
+    const outstanding=hospital.clearanceKeys.filter(key=>[3,4].includes(categoryOf(key))&&!training.some(c=>c.facilityId===hospital.id&&c.key===key&&c.completedOn&&(!c.expires||daysLeft(c.expires,now)>=0)));
     const completed=training.filter(c=>c.completedOn&&(!c.expires||daysLeft(c.expires,now)>=0));
     return <main className="mx-auto max-w-4xl space-y-4 bg-white p-5 text-sm text-slate-900 print:p-0">
       <div className={line+" print:hidden"}><Link className={subtle} href={profile+"/skills"+suffix}>← Reviews</Link><PrintReport/></div>
@@ -37,6 +38,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
       <p>Self-assessment attested {localDate(report.submittedAt)} · Reviewed {localDate(report.approvedAt!)} · Renewal {dateOnly(report.expires)}</p>
       <p className="rounded-lg border border-slate-300 p-3">Ratings reflect the nurse’s own experience. Approval records agency review only. This report does not establish clinical validation or clearance for placement.</p>
       <h3 className="font-bold">Separately recorded training and facility checks</h3>
+      {!!outstanding.length&&<p>{outstanding.length} facility training or orientation requirements still need review.</p>}
       {!completed.length&&<p>No current verified training or facility checks recorded.</p>}
       {completed.map(c=><p key={c.id}>{checkName(c)} · Verified {dateOnly(c.completedOn!)}{c.expires&&" · Renew "+dateOnly(c.expires)}</p>)}
       <h3 className="font-bold">Self-reported skills</h3>

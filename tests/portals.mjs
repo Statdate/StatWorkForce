@@ -207,7 +207,7 @@ test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async(
   const file=await p.evaluate(async path=>{const r=await fetch(path);return [r.status,(await r.blob()).size];},document);
   assert.deepEqual(file,[200,1500009]);
   await button(p,"Edit or renew").click();await field(p,"Expiration date").fill(day(120));
-  await button(p,"Save changes").click();await see(p,"Current");
+  await button(p,"Save changes").click();await p.locator("article").getByText("Current dates · Pending verification",{exact:true}).waitFor();
   await button(p,"Replace file").click();
   await role(p,"dialog","Replace file").waitFor();
   await upload("new.pdf",1200);await see(p,"new.pdf");
@@ -707,10 +707,15 @@ test("assign, save, attest, review and generate a restricted hospital skills rep
   await see(nurse,"Awaiting review");
   await open(agency,path+"/skills");await see(agency,"Review ratings 0–2 (6)");
   await button(agency,"Approve self-assessment").click();await see(agency,"Generate report");
-  await field(agency,"Hospital").selectOption({label:"Example Recovery Center"});
+  await agency.locator('select[name="facility"]').selectOption({label:"Example Recovery Center"});
   await button(agency,"Generate report").click();await see(agency,"Competency report");
   assert.doesNotMatch(await agency.locator("main").innerText(),/TB screening|FICTIONAL-01|test.HEIC/);
   await open(agency,path+"/skills");await see(agency,"Approved");
+  const reviewed=await db.skillAssessment.findUniqueOrThrow({where:{id:assigned.id}});
+  assert.ok(reviewed.approvedAt&&reviewed.expires);
+  const later=new Date(+reviewed.expires-6*86400000);
+  await skillMail(capture,later,assigned.id);await skillMail(capture,later,assigned.id);
+  assert.equal(sent.length,3);assert.equal(sent[2][0],"anthony@statworkforce.com");
   agency.once("dialog",d=>d.accept());await button(agency,"Request reassessment").click();await see(agency,"History");
   assert.equal(await db.skillAssessment.count({where:{workerId:worker.id,closedAt:null}}),1);
   await db.$disconnect();

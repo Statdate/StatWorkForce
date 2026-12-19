@@ -8,7 +8,7 @@ import { specialties } from "./skills";
 
 type Send=(email:string,subject:string,text:string,html:string)=>Promise<string>;
 export async function skillMail(send:Send,now:Date,id?:string,manual=false) {
-  const where={id,closedAt:null,worker:team(false)};
+  const where={...(id?{id}:{}),closedAt:null,worker:team(false)};
   const records=await prisma.skillAssessment.findMany({where,select:{id:true,workerId:true,assignedAt:true,submittedAt:true,expires:true,specialty:true,approvedAt:true,worker:{select:{email:true}}}});
   let result="No reminder due.";
   for(const a of records){

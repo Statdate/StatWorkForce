@@ -49,8 +49,11 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <div className="grid gap-2 sm:grid-cols-2">
       {Object.entries(specialties).map(([code,title])=>{
         const a=n.assessments.find(r=>r.specialty===code);
+        const mail=checksSent.find(m=>m.item===a?.id&&m.window.startsWith("skills:staff:"));
         return <div key={code} className={line+" rounded-lg border border-slate-200 p-3 text-sm"}>
-          <strong>{title}</strong>
+          <div><strong>{title}</strong>
+            {a&&!a.submittedAt&&!demo&&<p className="text-xs text-slate-600">{!n.email?"Portal only":mail?.accepted?"Email accepted · "+localDate(mail.accepted):mail?"Email unconfirmed":"No delivery recorded"}</p>}
+          </div>
           {a?<Link className={subtle} href={"/admin/staff/"+id+"/skills"+(demo?"?mode=demo":"")+"#"+code}>{a.approvedAt?"Approved":a.submittedAt?"Review":"In progress"}</Link>:
             <SkillButton workerId={id} demo={demo} code={code} action="assign" label={"Assign "+code}/>}
         </div>;
@@ -171,7 +174,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
         <details className={card+" text-sm"}><summary className="cursor-pointer font-bold">Recent email reminders</summary>
           {checksSent.map(m=>{
             const item=rows.find(r=>(r.record?.id??r.check?.id??r.key)===m.item);
-            return <p className="mt-2 border-t pt-2" key={m.window+m.item}>{m.window.startsWith("admin:")?"Admin":m.window.startsWith("manual:")?"Manual · Staff":"Staff"} · {item?.name??"Previous checklist item"}<br/>{m.accepted?"Accepted by Gmail":m.attempts>=3?"Delivery unconfirmed":"Pending"} · {localDate(m.accepted??m.attempted)}</p>;
+            return <p className="mt-2 border-t pt-2" key={m.window+m.item}>{m.window.includes("admin:")?"Admin":m.window.startsWith("manual:")?"Manual · Staff":"Staff"} · {item?.name??(m.window.startsWith("skills:")?"Skills assessment":"Previous checklist item")}<br/>{m.accepted?"Accepted by Gmail":m.attempts>=3?"Delivery unconfirmed":"Pending"} · {localDate(m.accepted??m.attempted)}</p>;
           })}
           {!history.length&&!checksSent.length&&<p>{demo?"Demo emails are disabled.":"No reminders recorded."}</p>}
           {history.map(h=><p key={h.id} className="mt-2 border-t pt-2">{h.audience==="worker"?"Staff":"Admin"} · {rows.find(r=>r.record?.id===h.credentialId)?.name} · {dateOnly(h.expires)}<br/>{h.acceptedAt?"Accepted by Gmail · "+dateOnly(h.acceptedAt):h.attempts>=3&&h.retryAt<now?"Delivery failed":"Pending"}</p>)}
