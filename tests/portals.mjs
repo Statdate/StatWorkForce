@@ -502,6 +502,7 @@ test("owner email recovery, private response, expiry, password change and replay
   const p=await page(375);
   await open(p,"/owner/login");
   await role(p,"link","Forgot your password?").click();
+  await p.waitForURL("**/owner/setup");
   await field(p,"Agency email").fill("someone@example.invalid");
   await button(p,"Email me a reset link").click();
   await see(p,"If the email matches");
