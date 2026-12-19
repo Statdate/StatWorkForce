@@ -71,7 +71,7 @@ function HospitalFields({hospital,lead,intake}: {hospital?:Partial<AgencyHospita
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Vendor onboarding requirements<textarea className={`${input} min-h-20`} name="vendorRequirements" defaultValue={hospital?.vendorRequirements ?? ""} maxLength={4000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Insurance requirements<textarea className={`${input} min-h-20`} name="insuranceRequirements" defaultValue={hospital?.insuranceRequirements ?? ""} maxLength={2000} /></label>
             <label className={`${label} sm:col-span-2 lg:col-span-3`}>Payment terms<textarea className={`${input} min-h-16`} name="paymentTerms" defaultValue={hospital?.paymentTerms ?? ""} maxLength={1000} /></label>
-            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} name="internalNotes" defaultValue={hospital?.internalNotes ?? (lead?[lead.details,lead.message].filter(Boolean).join("\n").slice(0,4000):"")} maxLength={4000} /></label>
+            <label className={`${label} sm:col-span-2 lg:col-span-3`}>Internal notes<textarea className={`${input} min-h-20`} aria-label="Internal notes" name="internalNotes" defaultValue={hospital?.internalNotes ?? (lead?[lead.details,lead.message].filter(Boolean).join("\n").slice(0,4000):"")} maxLength={4000} /></label>
             <div className="sm:col-span-2 lg:col-span-3"><button className="min-h-10 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">{intake?"Approve & save profile":hospital ? "Save changes" : "Save hospital"}</button></div>
           </SaveForm>;
 }

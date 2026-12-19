@@ -926,7 +926,7 @@ test("private intake, one response, no automatic access and reviewed CRM import"
     await see(agency,"Review hospital profile");
     const review=agency.locator("section").filter({hasText:"Review hospital profile"});
     assert.equal(await field(review,"Facility name").inputValue(),"Fictional Coast Center");
-    assert.equal(await field(review,"Internal notes").inputValue(),"Staffing needs · PACU registry");
+    assert.equal(await review.locator("textarea[name=internalNotes]").inputValue(),"Staffing needs · PACU registry");
     await button(review,"Approve & save profile").click();
     await see(agency,"Hospital record added.");
     const created=await db.query('SELECT "portalHospitalId",status FROM "AgencyHospital" WHERE "facilityName"=$1',["Fictional Coast Center"]);
