@@ -600,15 +600,19 @@ test("license without upload, owner verification, HEIC round trip and access res
   await see(nurse,"test.HEIC");await button(nurse,"Save credential").click();
   const path=await role(nurse,"link","Download file").getAttribute("href");
   for(const p of [nurse,agency]){
-    const response=await p.request.get(url+path);
-    assert.equal(response.headers()["content-type"],"image/heic");
-    assert.deepEqual(await response.body(),buffer);
+    const response=await p.evaluate(async path=>{
+      const r=await fetch(path);
+      return {status:r.status,type:r.headers.get("content-type"),data:Array.from(new Uint8Array(await r.arrayBuffer()))};
+    },path);
+    assert.equal(response.status,200);
+    assert.equal(response.type,"image/heic");
+    assert.deepEqual(Buffer.from(response.data),buffer);
   }
   const other=await page(375);
   try{
     await login(other,"Staff","candidate@example.invalid",candidatePassword);
     for(const p of [client,other]){
-      assert.equal((await p.request.get(url+path)).status(),404);
+      assert.equal(await p.evaluate(async path=>(await fetch(path)).status,path),404);
       await open(p,new URL(agency.url()).pathname);
       assert.equal(new URL(p.url()).pathname,"/unauthorized");
     }

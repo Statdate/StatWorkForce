@@ -29,7 +29,7 @@ export async function remindItem(workerId:string,item:string,send:Send,now=new D
   const key={workerId,item,window:"manual:"+localDate(now)};
   if(!await claim(key,now)) return "Already sent or in progress today.";
   const subject="A checklist item needs attention";
-  const action=row.check?"Please review the outstanding agency check in your private portal and contact Stat Workforce for next steps.":
+  const action=row.check?"Open your private portal and look under “Requested by Stat Workforce.” Contact the agency for next steps.":
     license(row.key)?"Please update your nursing license information in the portal. No upload is required.":
     "Please update "+(row.key==="OTHER"?"the outstanding credential":row.name)+" in your private portal.";
   const text=[action,"https://statworkforce.com/worker/credentials","Please don’t email documents, test results or identification numbers."].join("\n\n");

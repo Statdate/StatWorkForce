@@ -34,7 +34,7 @@ export function status(left: number, file: string | null, type="",review?:string
   if (left < 0) return { tone: "red", label: file ? "Expired" : "Expired · Missing file" };
   if (!file) return { tone: "red", label: "Missing file" };
   if(review==="correction")return {tone:"red",label:"Correction requested"};
-  if(review==="pending")return {tone:"yellow",label:(left>60?"Current dates":"Due in "+left+" days")+" · Pending verification"};
+  if(review==="pending")return {tone:"yellow",label:(left>60?"Current dates":left===0?"Due today":left===1?"Due tomorrow":"Due in "+left+" days")+" · Pending verification"};
   if (left <= 60) return { tone: "yellow", label: left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : "Due in " + left + " days" };
   return { tone: "green", label: review==="verified"?"Verified":"Current" };
 }

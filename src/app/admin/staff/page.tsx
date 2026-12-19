@@ -54,7 +54,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
     {!demo && !due && <Subscribers />}
     <details className="col-span-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
       <summary className="cursor-pointer font-semibold">Expiration emails · Preview reminder</summary>
-      <p className="my-3">Active staff receive their own dates. A summary goes to anthony@statworkforce.com. The first check inside each window triggers a reminder at 60, 30, 14, 7 and 1 day, on the due date and once overdue. Demo staff are excluded.</p>
+      <p className="my-3">Active staff with email receive renewal dates for credentials and completed checks with a renewal date. A summary goes to anthony@statworkforce.com. The first check inside each window triggers a reminder at 60, 30, 14, 7 and 1 day, on the due date and once overdue. Demo staff are excluded.</p>
       {!mailReady() && <p>Email delivery is disabled until Gmail is connected.</p>}
       <p className={small}>Sample email · Buttons disabled</p>
       <iframe title="Sample credential reminder" sandbox="" className="h-[660px] w-full" srcDoc={reminderMessage([{label:"BLS",detail:"Due tomorrow",urgent:true},{label:"ACLS",detail:"Due in 30 days",urgent:false}]).html.replace("<head>","<head><style>a{pointer-events:none}</style>")}/>

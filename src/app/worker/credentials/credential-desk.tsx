@@ -162,7 +162,7 @@ export function CredentialDesk({ records, today, demo, missing }: { missing:stri
             <label className="block">Expiration date<input name="expirationDate" type="date" required defaultValue={row?.expirationDate} className={input} /></label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label>Issuer (optional)<input className={input} name="issuingBody" maxLength={150} defaultValue={row?.issuingBody ?? ""} /></label>
-              <label>{license(type)?"License number":"Number (optional)"}<input className={input} name="credentialNumber" maxLength={100} defaultValue={row?.credentialNumber ?? ""} /></label>
+              <label>{license(type)?"License number":"Number (optional)"}<input className={input} name="credentialNumber" required={license(type)&&!fileOnly} maxLength={100} defaultValue={row?.credentialNumber ?? ""} /></label>
             </div>
           </div>
           {license(type)&&!fileOnly?<p className="text-sm font-medium text-teal-800">No upload required. Enter your license information and expiration date.</p>:<DocumentPicker required={fileOnly} previous={row?.fileName} />}

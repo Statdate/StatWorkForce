@@ -22,6 +22,9 @@ export default async function Profile({params,searchParams}:PageProps & {params:
   if(!n) notFound();
   const {rows,totals}=checklist(n,now), required=requiredFor(n);
   const facilities=await prisma.agencyHospital.findMany({where:{archivedAt:null,isDemo:demo},select:{id:true,facilityName:true,clearanceKeys:true},orderBy:{facilityName:"asc"}});
+  const checksSent=demo?[]:await prisma.checklistMail.findMany({
+    where:{workerId:id},select:{item:true,window:true,accepted:true,attempted:true,attempts:true},orderBy:{attempted:"desc"},take:20,
+  });
   const history=demo?[]:await prisma.credentialReminder.findMany({
     where:{credential:{userId:id,deletedAt:null}},orderBy:{retryAt:"desc"},take:20,
     select:{id:true,credentialId:true,audience:true,acceptedAt:true,attempts:true,expires:true,retryAt:true},
@@ -46,7 +49,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
         <div className="my-3 flex flex-wrap gap-2 text-xs font-semibold">
           <span className={tones.red+" rounded-lg p-2"}>{totals.red} need action</span>
           <span className={tones.yellow+" rounded-lg p-2"}>{totals.yellow} due soon or pending</span>
-          <span className={tones.green+" rounded-lg p-2"}>{totals.green} current</span>
+          <span className={tones.green+" rounded-lg p-2"}>{totals.green} verified</span>
         </div>
         <p className={small}>Verify active California RN licenses at the primary source. License uploads are optional. Changes require a new review.</p>
 
@@ -145,7 +148,11 @@ export default async function Profile({params,searchParams}:PageProps & {params:
           <div className="max-h-56 overflow-auto">{n.availability.map(a=><p key={a.id}>{shift(a)}</p>)}</div>
         </section>
         <details className={card+" text-sm"}><summary className="cursor-pointer font-bold">Recent email reminders</summary>
-          {!history.length&&<p>{demo?"Demo emails are disabled.":"No reminders recorded."}</p>}
+          {checksSent.map(m=>{
+            const item=rows.find(r=>(r.record?.id??r.check?.id??r.key)===m.item);
+            return <p className="mt-2 border-t pt-2" key={m.window+m.item}>{m.window.startsWith("admin:")?"Admin":m.window.startsWith("manual:")?"Manual · Staff":"Staff"} · {item?.name??"Previous checklist item"}<br/>{m.accepted?"Accepted by Gmail":m.attempts>=3?"Delivery unconfirmed":"Pending"} · {localDate(m.accepted??m.attempted)}</p>;
+          })}
+          {!history.length&&!checksSent.length&&<p>{demo?"Demo emails are disabled.":"No reminders recorded."}</p>}
           {history.map(h=><p key={h.id} className="mt-2 border-t pt-2">{h.audience==="worker"?"Staff":"Admin"} · {rows.find(r=>r.record?.id===h.credentialId)?.name} · {dateOnly(h.expires)}<br/>{h.acceptedAt?"Accepted by Gmail · "+dateOnly(h.acceptedAt):h.attempts>=3&&h.retryAt<now?"Delivery failed":"Pending"}</p>)}
         </details>
       </aside>

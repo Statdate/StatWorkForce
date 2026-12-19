@@ -18,11 +18,16 @@ export default async function CredentialsPage() {
     select: { id: true, type: true, customName: true, expirationDate: true, credentialNumber: true,
       issuingBody: true, fileName: true, fileMimeType: true, reviewStatus:true, updatedAt: true, deletedAt: true },
   });
-  const profile=agency?await prisma.user.findUniqueOrThrow({where:{id:user.id},select:{nurseType:true,specialties:true,agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true}}):null;
+  const profile=agency?await prisma.user.findUniqueOrThrow({where:{id:user.id},select:{checklistMail:{where:{window:{startsWith:"manual:"},accepted:{not:null}},select:{item:true,accepted:true},orderBy:{accepted:"desc"},take:30},nurseType:true,specialties:true,agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true}}):null;
   const rows=profile?checklist({...profile,credentials:records.filter(r=>!r.deletedAt)},new Date()).rows:[];
+  const requested=rows.filter(r=>r.tone==="red"&&profile?.checklistMail.some(m=>m.item===(r.record?.id??r.check?.id??r.key)&&m.accepted&&m.accepted.getTime()>Date.now()-30*86400000));
   const missing=rows.filter(r=>!r.record&&!r.check).map(r=>r.name);
   return <DashboardShell roleLabel={agency ? "Agency staff" : "Worker"} userName={user.firstName + " " + user.lastName}
     nav={agency ? <StaffNav active="credentials" /> : <WorkerNav active="/worker/credentials" />}>
+    {!!requested.length && <section className="mx-auto mb-4 max-w-4xl rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+      <b>Requested by Stat Workforce</b>
+      {requested.map(r=><p className="mt-1" key={r.record?.id??r.check?.id??r.key}>{r.name} · {r.check?"Contact the agency for next steps":r.label}</p>)}
+    </section>}
     <CredentialDesk missing={missing} demo={user.hospitalId === demoId} today={localDate(new Date())} records={records.map(c => ({
       ...c,reviewStatus:agency?c.reviewStatus:undefined, updatedAt: c.updatedAt.toISOString(), expirationDate: c.expirationDate.toISOString().slice(0,10), deletedAt: c.deletedAt?.toISOString() ?? null,
     }))} />
