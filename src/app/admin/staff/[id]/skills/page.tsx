@@ -64,7 +64,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
       const gaps=items.filter((_,i)=>a.ratings[i]<3);
       return <section id={a.closedAt?undefined:a.specialty} key={a.id} className={card+" mb-4 space-y-3 text-sm"}>
         <h2 className="text-lg font-bold">{specialties[a.specialty]} · {a.closedAt?"History":a.approvedAt?"Approved":a.submittedAt?"Awaiting review":"Assigned"}</h2>
-        <p>Assigned {localDate(a.assignedAt)} · {a.ratings.filter(v=>v>=0).length} / {items.length} rated{a.expires&&" · Renew by "+dateOnly(a.expires)}</p>
+        <p>Assigned {localDate(a.assignedAt)}{a.assignedBy==="activation"?" · Automatic":a.assignedBy==="activation-override"?" · Custom at activation":""} · {a.ratings.filter(v=>v>=0).length} / {items.length} rated{a.expires&&" · Renew by "+dateOnly(a.expires)}</p>
         {a.submittedAt&&<>
           <p>{a.attestedName} · {localDate(a.submittedAt)} · {declaration}</p>
           <details className="rounded-lg bg-amber-50 p-3"><summary className="font-semibold">Review ratings 0–2 ({gaps.length})</summary>

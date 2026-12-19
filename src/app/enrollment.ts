@@ -11,6 +11,7 @@ import { requireAgencyAdmin } from "@/lib/dal";
 import { ownerEmail } from "@/lib/agency-owner";
 import { hashPassword, validateNewPassword } from "@/lib/password";
 import { authenticateUser } from "@/lib/auth";
+import {readPlan} from "@/lib/activation-skills";
 import {activateRecord,sendOpenSkills} from "@/lib/activate-staff";
 import { sendApplicationEmails, sendInvitation } from "@/lib/staff-mail";
 import { createSession } from "@/lib/session";
@@ -99,7 +100,7 @@ export async function inviteStaff(_:Outcome,form:FormData):Promise<Outcome>{
         if(!linked.count)return {error:"Check the name, staff type and invitation under Applications & invitations."};
       }else await prisma.staffEnrollment.create({data:{workerId,firstName,lastName,nurseType,specialty:specialties[0]??"Other",additionalSpecialties:specialties.slice(1),email,...invitation}});
     }else{
-      await prisma.staffEnrollment.create({data:{...parsed.data!,...invitation}});
+      await prisma.staffEnrollment.create({data:{...parsed.data!,...invitation,skillPlan:readPlan(form)}});
     }
     const mode=worker?"migrate":record?.passwordHash?"confirm":"setup";
     const link="https://statworkforce.com/activate#"+mode+"."+token;
@@ -162,15 +163,27 @@ export async function activateStaff(_:Outcome,form:FormData):Promise<Outcome>{
   let user;
   try {
     user=await prisma.$transaction(async tx=>{
-      const claim=await tx.staffEnrollment.deleteMany({where:{id:record.id,tokenHash,passwordHash:record.passwordHash,declinedAt:null,expiresAt:{gt:new Date()}}});
+      const claim=await tx.staffEnrollment.deleteMany({where:{id:record.id,skillPlan:{equals:record.skillPlan},tokenHash,passwordHash:record.passwordHash,declinedAt:null,expiresAt:{gt:new Date()}}});
       if(!claim.count)return null;
       return activateRecord(tx,record,hash);
     });
   }catch{return {error:"Couldn’t activate this account. Try signing in or contact Stat Workforce."};}
   if(!user)return {error:expired};
-  if(record.workerId) sendOpenSkills(user);
+  sendOpenSkills(user);
   await createSession(user.id,"WORKER",user.passwordChangedAt);
   revalidatePath("/admin/staff");
   revalidatePath("/admin");
   redirect("/worker");
+}
+
+export async function saveActivationPlan(id:string,previous:string[],_:string,data:FormData){
+  await requireAgencyAdmin();
+  const plan=readPlan(data);
+  const result=await prisma.staffEnrollment.updateMany({
+    where:{id,declinedAt:null,skillPlan:{equals:previous}},data:{skillPlan:plan}
+  });
+  if(!result.count)return "This invitation changed. Refresh and check the staff profile.";
+  revalidatePath("/admin/staff");
+  revalidatePath("/admin");
+  return "Saved.";
 }

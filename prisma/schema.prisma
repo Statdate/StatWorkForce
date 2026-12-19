@@ -669,6 +669,7 @@ model AgencyTask {
 }
 
 model StaffEnrollment {
+  skillPlan String[] @default(["AUTO"])
   allowRecovery Boolean @default(false)
   resetDigest String? @unique
   resetUntil DateTime?
