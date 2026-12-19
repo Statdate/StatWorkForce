@@ -20,7 +20,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   const now = new Date(), nurses = await roster(demo);
   const records=demo||due?[]:await prisma.staffEnrollment.findMany({
     orderBy:{createdAt:"desc"},
-    select:{declinedAt:true,id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
+    select:{allowRecovery:true,declinedAt:true,id:true,workerId:true,firstName:true,lastName:true,email:true,specialty:true,additionalSpecialties:true,nurseType:true,preference:true,notes:true,expiresAt:true,sentAt:true}
   });
   const waiting=records.filter(r=>!r.declinedAt), declined=records.filter(r=>r.declinedAt);
   const pending=waiting.filter(w=>w.preference && !w.expiresAt).length;
@@ -71,7 +71,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
           <span className={pill}>{!w.expiresAt?w.preference?"Awaiting review":"Invitation revoked":w.expiresAt<now?"Expired":w.sentAt?"Sent via Gmail":"Email unconfirmed"}</span>
         </div>
         <p className={small}>{w.workerId && "Switch to email · "}{w.email} · {[w.specialty,...w.additionalSpecialties].join(" / ")} {w.nurseType} {w.preference && "· "+w.preference}</p>
-        {w.workerId && w.expiresAt && w.expiresAt > now && <RecoveryForm id={w.id} />}
+        {w.workerId && w.expiresAt && w.expiresAt > now && <RecoveryForm id={w.id} email={w.email} allowed={w.allowRecovery} />}
         {w.notes && <p className="mt-1 text-sm">{w.notes}</p>}
         <InviteForm id={w.id} label={w.expiresAt?"Resend invitation":w.preference?"Approve & invite":"Create new invitation"}/>
         <EnrollmentControls id={w.id} application={!!w.preference} invited={!!w.expiresAt} />
