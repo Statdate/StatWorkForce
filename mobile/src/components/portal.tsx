@@ -1,6 +1,6 @@
 import {router} from "expo-router";
 import {useCallback,useRef,useState} from "react";
-import {View} from "react-native";
+import {View,Text} from "react-native";
 import * as Picker from "expo-document-picker";
 import {portalSummary,savePortal,type PortalSummary,type Attachment,type Worker} from "@/lib/api";
 import {Btn,Card,Field,Txt,Tag,Message,useSync} from "./employee-ui";
@@ -40,7 +40,7 @@ export function Portal({workers}:{workers?:Worker[]}){
   async function send(values:Values,attachment?:Attachment){
     if(busy)return;
     wait(true);tell("");
-    try{await savePortal(values,attachment);reset(values.action==="publish"?"Documents":"Requests");tell("Saved.");await load();if(values.action==="assessment")router.navigate("/(app)/skills");}
+    try{await savePortal(values,attachment);reset(values.action==="publish"?"Documents":values.action==="referral"?"Referrals":"Requests");tell("Saved.");await load();if(values.action==="assessment")router.navigate("/(app)/skills");}
     catch(e){tell(e instanceof Error?e.message:"Refresh before retrying.");}
     finally{wait(false);}
   }
@@ -57,11 +57,21 @@ export function Portal({workers}:{workers?:Worker[]}){
   return <>
     <Txt bold size={20}>Employee portal</Txt>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-      {(workers?["Requests","Documents","Publish"]:["Requests","Documents","Help","Expense","Preferences",...(data.catalog.length?["Skills"]:[])]).map(m=>
+      {(workers?["Requests","Documents","Publish","Team","Referrals"]:["Requests","Documents","Help","Expense","Preferences","Referrals",...(data.catalog.length?["Skills"]:[])]).map(m=>
         <Btn key={m} title={m} disabled={busy} secondary={mode!==m} onPress={()=>reset(m)}/>)}
     </View>
     {msg?<Message text={msg}/>:null}
-    {mode==="Skills"?<Card>
+    {mode==="Referrals"?<Card>
+      <Txt bold>{data.referral.applications} applications · {data.referral.activated} activated</Txt>
+      {workers?null:data.referral.code?<><Txt muted>Copy your referral link</Txt>
+        <Text selectable>{"https://statworkforce.com/nurses?ref="+data.referral.code+"#signup"}</Text></>:
+        <Btn disabled={busy} title="Create my referral link" onPress={()=>void send({action:"referral"})}/>}
+    </Card>:mode==="Team"?<>
+      <Txt bold>Staff work preferences</Txt>
+      {data.preferencesByWorker.filter(w=>w.portalPreferences).map(({id,portalPreferences:p})=>
+        <Card key={id}><Txt bold>{workerNames[id]??"Employee"}</Txt><Txt>{[p?.workType,p?.shift,p?.location].filter(Boolean).join(" · ")}</Txt></Card>)}
+      {!data.preferencesByWorker.some(w=>w.portalPreferences)?<Txt muted>No preferences on file.</Txt>:null}
+    </>:mode==="Skills"?<Card>
       {menu("code","Nursing self-assessment",Object.fromEntries(data.catalog))}
       <Btn disabled={busy||!form.code} title="Add to my skills" onPress={()=>void send({action:"assessment",code:form.code})}/>
     </Card>:mode==="Requests"?<>

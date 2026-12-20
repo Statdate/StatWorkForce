@@ -1,7 +1,7 @@
 import {mobileOwner} from "@/lib/mobile-owner";
 import {getEmployee} from "@/lib/data/employee";
 import {shift} from "@/lib/shift-time";
-import {randomUUID} from "node:crypto";
+import {randomUUID,randomBytes} from "node:crypto";
 import { getApiUser,isAgencyAdmin } from "@/lib/dal";
 import { isStaff,staffId,team } from "@/lib/agency-scope";
 import { ownerEmail } from "@/lib/agency-owner";
@@ -45,9 +45,15 @@ export async function GET(request:Request){
     const assignments=await prisma.agencyResponse.findMany({where:admin?{worker:team(false),requestId:{in:requests.flatMap(r=>r.assignmentId?[r.assignmentId]:[])}}:
       {workerId:user.id,acceptedAt:{not:null},matchedAt:{not:null},declinedAt:null},select:{requestId:true,request:{select:{startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}});
     const options=Array.from(new Map(assignments.map(({requestId,request:r})=>[requestId,r.client.facilityName+" · "+r.unit+" · "+shift(r)])).entries());
-    const profile=admin?null:await prisma.user.findUnique({where:{id:user.id},select:{portalPreferences:true,nurseType:true,assessments:{where:{closedAt:null},select:{specialty:true}}}});
+    const profile=admin?null:await prisma.user.findUnique({where:{id:user.id},select:{referralCode:true,portalPreferences:true,nurseType:true,assessments:{where:{closedAt:null},select:{specialty:true}}}});
     const catalog=profile?.nurseType==="RN"?Object.entries(specialties).filter(([code])=>rnSelfAssessment(code)&&!profile.assessments.some(a=>a.specialty===code)):[];
-    return json({catalog,documents,options,documentKinds,preferredShifts,workTypes,preferences:profile?.portalPreferences,
+    const referralScope=admin?{worker:team(false)}:{workerId:user.id};
+    const [applications,activated,preferencesByWorker]=await Promise.all([
+      prisma.employeeReferral.count({where:referralScope}),
+      prisma.employeeReferral.count({where:{...referralScope,activatedAt:{not:null}}}),
+      admin?prisma.user.findMany({where:team(false),select:{id:true,portalPreferences:true}}):[]
+    ]);
+    return json({referral:{code:profile?.referralCode,applications,activated},preferencesByWorker,catalog,documents,options,documentKinds,preferredShifts,workTypes,preferences:profile?.portalPreferences,
       supportCategories,expenseCategories,submissionKey:randomUUID(),statusLabels,
       requests:requests.map(({worker,...r})=>({...r,name:worker.firstName+" "+worker.lastName,next:admin?nextStatuses(r.kind,r.status):[]}))});
   }
@@ -73,7 +79,9 @@ export async function POST(request:Request){
   try{
     const f=await request.formData(),v=(k:string)=>typeof f.get(k)==="string"?String(f.get(k)).trim():"";
     const op=v("action");
-    if(staff&&op==="request"){
+    if(staff&&op==="referral"){
+      await prisma.user.updateMany({where:{id:user.id,referralCode:null},data:{referralCode:randomBytes(12).toString("hex")}});
+    }else if(staff&&op==="request"){
       const key=v("submissionKey"),kind=v("kind"),category=v("category"),subject=v("subject"),details=v("details");
       if(!/^[a-f0-9-]{36}$/.test(key)||!subject||subject.length>120||!details||details.length>3000)return error("Enter a subject and a short description.");
       const submissionKey=user.id+":"+key;

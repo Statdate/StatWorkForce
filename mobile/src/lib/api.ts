@@ -435,7 +435,7 @@ export type Assessment={id:string;title:string;sections:{title:string;items:stri
 export type EmployeeCredential=Credential & {credentialNumber:string|null;reviewStatus:string;updatedAt:string};
 export type Timecard={week?:string;ms?:number|null;corrections?:{id:string;submitted:string;reason:string;approved:boolean|null;times:string[]}[];requestId:string;workerId:string;name:string;facility:string;unit:string;when:string;state:string;actions:{kind:string;label:string}[];punches:{late?:boolean;label:string;time:string}[]};
 export const recordTime=(requestId:string,kind:string,sequence:number)=>request<{ok:true}>("/api/employee/clock",{method:"POST",body:JSON.stringify({requestId,kind,sequence})});
-export type EmployeeData={tasks?:Task[];today?:string;cards:Timecard[];profile:EmployeeProfile;jobs:EmployeeJob[];skills:{levels:string[];declaration:string;items:Assessment[]};credentials:EmployeeCredential[];checklist:{name:string;label:string;tone:string;agency:boolean;category:number;completed:string|null;expires:string|null}[];notifications:{requestId:string|null;credentialId:string|null;type:string;id:string;title:string;body:string|null;sentAt:string}[]};
+export type EmployeeData={services?:string[];tasks?:Task[];today?:string;cards:Timecard[];profile:EmployeeProfile;jobs:EmployeeJob[];skills:{levels:string[];declaration:string;items:Assessment[]};credentials:EmployeeCredential[];checklist:{name:string;label:string;tone:string;agency:boolean;category:number;completed:string|null;expires:string|null}[];notifications:{requestId:string|null;credentialId:string|null;type:string;id:string;title:string;body:string|null;sentAt:string}[]};
 export function getEmployeeData(){return request<EmployeeData>("/api/employee");}
 export function employeeAction<T= {ok?:boolean;message?:string;version?:string}>(body:object){return request<T>("/api/employee",{method:"POST",body:JSON.stringify(body)});}
 export function employeePush(token:string,remove=false){return request<{ok:boolean}>("/api/employee/push",{method:"POST",body:JSON.stringify({token,remove})});}
@@ -474,6 +474,8 @@ export const updateAdminSettings=(change:({action:"profile"} & Omit<AdminProfile
 export type Task={id:string;name:string;group:string;due:string;href:string};
 export const workspace=(body:object)=>request<{message:string}>("/api/employee/workspace",{method:"POST",body:JSON.stringify(body)});
 export type PortalSummary={
+  referral:{code?:string;applications:number;activated:number};
+  preferencesByWorker:{id:string;portalPreferences:{location:string;workType:string;shift:string}|null}[];
   catalog:[string,string][];options:[string,string][];workTypes:string[];preferredShifts:string[];supportCategories:string[];expenseCategories:string[];
   submissionKey:string;preferences:{location:string;workType:string;shift:string}|null;
   documentKinds:Record<string,string>;statusLabels:Record<string,string>;
