@@ -82,6 +82,8 @@ Before any `tsc`/build after touching `mobile/`, and before touching
 
 - **Skill questionnaire revisions are immutable**: The December 2026 master catalog (`src/lib/skill-catalog-2026-12.json`) includes 41 role/specialty templates and 4,810 clinical/profile topics. PACU and ICU/CVICU are revision 3; ED, GI, MEDSURG, OR and TELE are revision 2; new templates start at revision 1. Preserve all earlier questionnaires, including PACU revision 2 (97 competencies on a 1–4 scale) and ICU revision 2 (145 competencies on 0–4). General RN, preoperative and ambulatory surgery retain their original templates. All latest templates use 0–4; supplemental experience/certification responses are version-scoped in the existing `pacuDetails` JSON column and remain optional self-reports, not verified credentials. Assign/renew using `latestRevision`, and upgrade only wholly untouched open drafts via an optimistic version guard. Never reinterpret signed or in-progress ratings. Released mobile clients retain the legacy 0–4 protocol and can complete rated competencies; supplemental fields are available on the website.
 
+- **Employee portal**: Use the shared staff shell for agency workers only, with separate owner-only `/admin/employee-portal` review and document publishing. Employee requests and published PDFs are scoped to the authenticated worker; staff cannot browse another employee's data. Preserve payroll document and request records, archive rather than delete, and record reimbursement payment only after external payment. No automatic payouts or referral rewards. Keep the existing mobile API protocol and questionnaire revisions compatible.
+
 ## Known local quirks
 
 - **Prisma client staleness**: after editing `prisma/schema.prisma` and
