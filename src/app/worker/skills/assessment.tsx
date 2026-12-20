@@ -34,7 +34,7 @@ export function Assessment({id,code,revision,initial,initialDetails,version,name
           <summary className="cursor-pointer font-semibold">{group} · optional</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {pacuDetailFields.filter(f=>f.group===group).map(f=><label key={f.key} className="block text-sm font-medium">{f.label}
-              {f.kind==="yesno"?<select className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2" value={details[f.key]??""} onChange={e=>{setDetails(d=>({...d,[f.key]:e.target.value}));sign(false);tell("Unsaved changes");}}><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option></select>:
+              {f.kind==="yesno"?<select aria-label={f.label} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2" value={details[f.key]??""} onChange={e=>{setDetails(d=>({...d,[f.key]:e.target.value}));sign(false);tell("Unsaved changes");}}><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option></select>:
                 <input className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2" type={f.kind==="years"?"number":"text"} min={f.kind==="years"?0:undefined} max={f.kind==="years"?80:undefined} step={f.kind==="years"?0.01:undefined} maxLength={f.kind==="text"?160:undefined} value={details[f.key]??""} onChange={e=>{setDetails(d=>({...d,[f.key]:e.target.value}));sign(false);tell("Unsaved changes");}}/>}
             </label>)}
             {group.startsWith("Current certifications")&&<p className="text-xs text-slate-600 sm:col-span-2">For self-report only. Upload certificates separately for credential verification.</p>}
