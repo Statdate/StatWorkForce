@@ -15,16 +15,19 @@ export async function mobileOwner(){
 }
 // A deliberate owner opt-in never turns on staff broadcasts. Null keeps older clients' behavior.
 export const ownerDeliveryAvailable=()=>process.env.EXPO_ADMIN_PUSH_ENABLED!=="false";
-export const ownerAlertsOn=(u:{adminPushEnabled:boolean|null;expoPushToken:string|null})=>
-  ownerDeliveryAvailable() && !!u.expoPushToken && (u.adminPushEnabled ?? (process.env.EXPO_PUSH_ENABLED==="true"));
-export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string){
+export const ownerInterestPushEnabled=()=>ownerDeliveryAvailable() && process.env.OWNER_INTEREST_PUSH_ENABLED!=="false";
+export const ownerAlertsOn=(u:{adminPushEnabled:boolean|null;expoPushToken:string|null},interest=false)=>
+  ownerDeliveryAvailable() && !!u.expoPushToken && (interest
+    ? ownerInterestPushEnabled() && u.adminPushEnabled!==false
+    : (u.adminPushEnabled ?? (process.env.EXPO_PUSH_ENABLED==="true")));
+export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string,interestTitle?:string){
   const user=await tx.user.findFirst({where:{hospitalId:agencyHospitalId,badgeNumber:ownerBadge},select:identity});
   if(!user||!isOwner(user))return;
   const row=await tx.notification.create({data:{userId:user.id,type:"GENERAL",title,body,payload:{requestId:requestId??null}}});
-  if(ownerAlertsOn(user))after(async()=>{
+  if(ownerAlertsOn(user,!!interestTitle))after(async()=>{
     // Only deliver committed events, without staffing details on the lock screen.
     const event=await prisma.notification.findUnique({where:{id:row.id},select:{user:{select:identity}}});
-    if(event && isOwner(event.user) && ownerAlertsOn(event.user) && event.user.expoPushToken===user.expoPushToken)
-      await sendPushToUser(user.id,"Stat Workforce","New staffing activity. Open the app to review.",{admin:true,requestId:requestId??null},event.user.expoPushToken);
+    if(event && isOwner(event.user) && ownerAlertsOn(event.user,!!interestTitle) && event.user.expoPushToken===user.expoPushToken)
+      await sendPushToUser(user.id,interestTitle??"Stat Workforce","Open Stat Workforce to review.",{admin:true,requestId:requestId??null},event.user.expoPushToken);
   });
 }

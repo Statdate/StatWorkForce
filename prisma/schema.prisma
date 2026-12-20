@@ -667,7 +667,25 @@ model ShiftNotice {
   @@index([nextAttemptAt])
 }
 
+model LatePunch {
+  id String @id @default(cuid())
+  workerId String
+  requestId String
+  assignment AgencyResponse @relation(fields:[requestId,workerId],references:[requestId,workerId],onDelete:Restrict,onUpdate:Restrict)
+  reason String
+  clockIn DateTime? @db.Timestamptz(3)
+  mealStart DateTime? @db.Timestamptz(3)
+  mealEnd DateTime? @db.Timestamptz(3)
+  clockOut DateTime? @db.Timestamptz(3)
+  submittedAt DateTime @default(now()) @db.Timestamptz(3)
+  approved Boolean?
+  reviewedAt DateTime? @db.Timestamptz(3)
+  reviewedBy String?
+  @@index([requestId,workerId])
+}
+
 model AgencyResponse {
+  corrections LatePunch[]
   punches AgencyPunch[]
   acceptedAt DateTime?
   declinedAt DateTime?

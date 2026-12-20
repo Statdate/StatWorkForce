@@ -1,3 +1,4 @@
+import { responseWindow } from "@/lib/staff-openings";
 import { applyCheck } from "@/lib/data/checks";
 import { catalog,categoryOf,checkName } from "@/lib/check-catalog";
 import { localDate } from "@/lib/agency";
@@ -5,7 +6,7 @@ import { timecards } from "@/lib/data/agency-clock";
 import { z } from "zod";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { mobileOwner } from "@/lib/mobile-owner";
+import { mobileOwner, ownerInterestPushEnabled } from "@/lib/mobile-owner";
 import { fit,roster,shift } from "@/lib/agency";
 import { clearanceSummary } from "@/lib/credential-tracker";
 import { changeRequest,requestVersion } from "@/lib/data/manage-request";
@@ -22,7 +23,7 @@ export async function GET(){
   const [staff,rows,alerts]=await Promise.all([
     roster(false),
     prisma.agencyRequest.findMany({
-      where:{closedAt:null,startsAt:{gt:now},client:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}},
+      where:{closedAt:null,AND:responseWindow(now),client:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}},
       include:{client:{select:{facilityName:true,city:true,clearanceKeys:true}},responses:{include:{notices:true,worker:{select:{firstName:true,lastName:true}}}}},
       orderBy:{startsAt:"asc"}
     }),
@@ -34,8 +35,12 @@ export async function GET(){
   const requests=rows.map(r=>({
     id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.unit,
     role:r.nurseType,specialty:r.specialty,when:shift(r),weeks:r.weeks,weeklyHours:r.weeklyHours,
-    notes:r.notes,listing:r.agencyListing,reviewed:!!r.reviewedAt,quantity:r.quantity,
+    notes:[...r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).flatMap(a=>{
+      const w=staff.find(w=>w.id===a.workerId);
+      return w?[w.firstName+" "+w.lastName+(r.weeks?" expressed interest":" volunteered")+(fit(w,r,true)?"":" · Review eligibility")]:[];
+    }),r.notes].filter(Boolean).join("\n")||null,listing:r.agencyListing,reviewed:!!r.reviewedAt,quantity:r.quantity,
     remaining:r.quantity-r.responses.filter(a=>a.matchedAt).length,
+    started:r.startsAt<=now,shiftNotes:r.notes,
     volunteers:r.weeks?[]:r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).map(a=>({
       worker:a.workerId,name:a.worker.firstName+" "+a.worker.lastName
     })),
@@ -45,9 +50,9 @@ export async function GET(){
       return [{worker:w.id,available:fit(w,r,!r.weeks&&!!a?.interestedAt),interested:!!a?.interestedAt,
         clearance:clearanceSummary(w,r,now),declined:!!a?.declinedAt,offer:a?.matchedAt??null,accepted:a?.acceptedAt??null,
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];
-    }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.available)-Number(a.available))
+    }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.interested)-Number(a.interested)||Number(b.available)-Number(a.available))
   }));
-  return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:process.env.EXPO_PUSH_ENABLED==="true"});
+  return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:ownerInterestPushEnabled()||process.env.EXPO_PUSH_ENABLED==="true"});
 }
 const command=z.strictObject({id:z.string().min(1).max(100),version:z.string().length(64),action:z.enum(["review","match","release","retry","confirm"]),
   worker:z.string().max(100).optional(),confirmed:z.literal("yes").optional(),offer:z.iso.datetime().optional(),accepted:z.iso.datetime().optional(),coordinated:z.literal("yes").optional()});

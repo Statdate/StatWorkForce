@@ -33,6 +33,10 @@ export async function proxy(request: NextRequest) {
   const session = await decrypt(cookie);
 
   if (!session?.userId) {
+    const edit = request.nextUrl.searchParams.get("edit");
+    if (pathname === "/admin" && edit && /^[a-z0-9]{12,40}$/.test(edit)) {
+      return NextResponse.redirect(new URL("/owner/login?edit=" + edit, request.url));
+    }
     if(pathname==="/admin" && request.nextUrl.searchParams.get("view")==="offers")return NextResponse.redirect(new URL("/owner/login", request.url));
     if(pathname==="/worker/skills")return NextResponse.redirect(new URL("/login/staff?view=skills",request.url));
     if (pathname === "/worker/credentials") return NextResponse.redirect(new URL("/login/staff?view=credentials",request.url));

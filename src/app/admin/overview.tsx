@@ -14,12 +14,14 @@ import { Employee, work } from "./employee";
 export async function Overview({ query }: { query: Query }) {
   const user = await requireAgencyAdmin();
   const demo = false, now = new Date();
-  const [requests, nurses, applicants] = await Promise.all([
+  const [rows, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
-      where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
-      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true,worker:{select:{firstName:true,lastName:true}}}} }, orderBy: { startsAt: "asc" },
+      where: { closedAt: null, endsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
+      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true,corrections:{where:{approved:true,clockOut:{not:null}},select:{id:true}},punches:{where:{kind:"OUT"},select:{id:true}},worker:{select:{firstName:true,lastName:true}}}} }, orderBy: { startsAt: "asc" },
     }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null,declinedAt:null}}),
   ]);
+  const requests=rows.filter(r=>r.startsAt>now);
+  const started=rows.filter(r=>r.startsAt<=now);
   const available = nurses.filter(n => n.availability.length);
   const needs = nurses.filter(n => work(n,now).length > 0).length;
   const suffix = "";
@@ -52,6 +54,25 @@ export async function Overview({ query }: { query: Query }) {
           {label}<span className={"rounded-md px-1.5 py-0.5 text-xs tabular-nums "+(tab===id?"bg-white/15":id==="new"&&count?"bg-rose-100 text-rose-900":"bg-slate-200/80")}>{count}</span>
         </Link>)}
     </nav>
+    {started.length>0 && !tab && <section className={card+" mb-4 space-y-2"}>
+      <h2 className="font-bold">Started shifts</h2>
+      {started.map(r=><article key={r.id} className="border-t border-slate-100 pt-2 text-sm">
+        <p className="font-semibold">{r.client.facilityName} · {r.unit} · {r.specialty} {r.nurseType}</p>
+        <p className={small}>{shift(r)}</p>
+        {!r.weeks&&!r.agencyListing&&matched(r)<r.quantity&&<p className="font-semibold text-teal-800">{r.quantity-matched(r)} open · Remaining hours only</p>}
+        {r.responses.filter(a=>!a.declinedAt&&(a.matchedAt||a.interestedAt)).map(a=>
+          <div className={line} key={a.workerId}><p>{a.worker.firstName} {a.worker.lastName} · {a.punches.length||a.corrections.length?"Clocked out":a.acceptedAt?"Confirmed":a.matchedAt?"Offer pending":r.weeks?"Interested":"Volunteered"}</p>
+            {!r.weeks&&!r.agencyListing&&!a.matchedAt&&a.interestedAt&&matched(r)<r.quantity&&
+              <form action={manageRequest}>
+                <input type="hidden" name="id" value={r.id}/>
+                <input type="hidden" name="version" value={requestVersion(r)}/>
+                <input type="hidden" name="worker" value={a.workerId}/>
+                <button className={button} name="action" value="confirm">Confirm remaining hours</button>
+              </form>}
+          </div>)}
+      </article>)}
+      <Link className={subtle} href="/admin/timecards">View timecards</Link>
+    </section>}
     {query.client && <Link className={subtle + " mb-4 inline-block"} href={"/admin"+suffix}>Show all facilities</Link>}
     {tab!=="available" ? <section aria-label="Upcoming requests" className="min-w-0 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white shadow-sm">
         {!requests.length && <div className={card + " space-y-3"}>
@@ -64,8 +85,8 @@ export async function Overview({ query }: { query: Query }) {
           const matches = matched(r);
           const accepted=r.responses.filter(a=>a.acceptedAt).length;
           const waiting=matches-accepted, remaining=r.quantity-matches;
-          const responses=r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt);
-          const volunteers=responses.length;
+          const interested=r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt);
+          const volunteers=interested.length;
           const expanded=query.edit===r.id;
           const failed=r.responses.some(a=>a.matchedAt && a.notices.some(m=>!m.sentAt&&!m.nextAttemptAt));
           const declined=remaining>0 && r.responses.some(a=>a.declinedAt);
@@ -92,7 +113,7 @@ export async function Overview({ query }: { query: Query }) {
                   <input type="hidden" name="accepted" value={answer?.acceptedAt?.toISOString()??""}/>
                   {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="coordinated" value="yes" required/>I’ve coordinated this cancellation</label>}
                   {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
-                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match & send offer"}</button>
+                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "confirm" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "Confirm volunteer" : "Match & send offer"}</button>
                 </form>}
               </div>;
           return <article key={r.id}>
@@ -100,9 +121,12 @@ export async function Overview({ query }: { query: Query }) {
               className={"grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-2 gap-y-1 rounded-xl px-4 py-3 hover:bg-slate-50 focus-visible:outline-teal-700 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_16px] sm:gap-x-5 sm:px-5 sm:py-4 "+(expanded?"bg-slate-50":"")}>
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-x-2 font-bold tracking-tight">{r.client.facilityName}
-                  {remaining>0&&volunteers>0&&<span className="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-900">{volunteers} {r.weeks?"interested":"volunteered"}</span>}
+                  {volunteers>0&&<span className="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-900">{volunteers} {r.weeks?"interested":"volunteered"}</span>}
                   {!r.reviewedAt && <span className="text-xs font-semibold text-rose-800">New</span>}
                 </span>
+                {volunteers>0 && (r.weeks||!remaining) && <span className="block break-words text-sm font-semibold text-teal-800">
+                  {interested.map(a=>a.worker.firstName+" "+a.worker.lastName).join(", ")}
+                </span>}
                 <span className="block text-sm text-slate-600">{r.specialty} {r.nurseType}{r.unit.toLowerCase()!==r.specialty.toLowerCase()?" · "+r.unit:""}{r.weeks?" · Travel":""}</span>
               </span>
               <span className="col-span-3 row-start-2 flex flex-wrap gap-x-2 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:block">
@@ -113,7 +137,7 @@ export async function Overview({ query }: { query: Query }) {
               <svg aria-hidden="true" className={"text-slate-500 "+(expanded?"rotate-180":"")} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m3 6 5 5 5-5"/></svg>
             </Link>
             {remaining>0&&!r.weeks&&volunteers>0&&<div className="mx-4 mb-3 divide-y divide-teal-100 rounded-xl bg-teal-50 px-3 sm:mx-5">
-              {responses.map(a=>{
+              {interested.map(a=>{
                 const nurse=nurses.find(n=>n.id===a.workerId);
                 const eligible=nurse&&fit(nurse,r,true);
                 const name=a.worker.firstName+" "+a.worker.lastName;
@@ -139,6 +163,8 @@ export async function Overview({ query }: { query: Query }) {
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
             <div className="space-y-2 border-t border-slate-200 pt-3">
               {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
+              {(r.weeks||!remaining)&&interested.filter(a=>!candidates.some(c=>c.n.id===a.workerId&&c.fits)).map(a=>
+                <p key={a.workerId} className={small}>{a.worker.firstName} {a.worker.lastName} · Review eligibility or scheduling conflict</p>)}
               {!r.agencyListing && remaining>0 && <p className="text-sm font-medium text-teal-900">
                 {r.weeks?"Visible in Travel jobs. Confirm the schedule before sending an offer.":"Visible to matching staff. Confirm a volunteer or send a direct offer."}
               </p>}

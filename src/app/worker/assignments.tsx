@@ -1,5 +1,7 @@
+import { revalidatePath } from "next/cache";
+import { punchForUser, timecards } from "@/lib/data/agency-clock";
 import { StaffingRefresh } from "@/app/staffing-refresh";
-import { hospitalShifts } from "@/lib/staff-openings";
+import { hospitalShifts, responseWindow } from "@/lib/staff-openings";
 import { checkSelect, isDeclination } from "@/lib/check-catalog";
 import { daysLeft, checklist } from "@/lib/credential-tracker";
 import { AssignmentBoard, type Listing } from "./assignment-board";
@@ -8,15 +10,49 @@ import { shiftHours } from "@/lib/shift-time";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { clientSummary, dateOnly, demoId, shift, staffUser } from "@/lib/agency";
+import { activeMatches, signupIssue, clientSummary, dateOnly, demoId, shift, staffUser } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { availability, removeAvailability } from "../agency-actions";
 import { button, card, heading, Intro, line, type Query, small, StaffNav, subtle, Times } from "../portal-ui";
+
+async function recordTime(requestId: string, sequence: number, kind: string) {
+  "use server";
+  const worker = await staffUser();
+  const error = await punchForUser(worker.id, {requestId, sequence, kind});
+  revalidatePath("/worker");
+  if (error) return {error};
+  revalidatePath("/admin/timecards");
+}
+
+async function ShiftClock({workerId}: {workerId: string}) {
+  const cards = await timecards(workerId);
+  const active = cards.filter(c => c.actions.length);
+  const completed = cards.find(c => c.state === "Completed");
+  if (!active.length && !completed) return null;
+  const working = active.some(c => c.punches.length);
+  return <section aria-label="Time clock" className={card + " mb-4 space-y-3"}>
+    <div className={line}><h2 className={heading}>Time clock</h2><Link className={subtle} href="/worker/timecards">View timecards</Link></div>
+    {active.map(c => <article key={c.requestId} className="space-y-2 border-t border-slate-200 pt-3">
+      <h3 className="font-bold">{c.facility} · {c.unit}</h3>
+      <p className={small}>{c.when}</p>
+      <p role="status" className="text-sm font-semibold text-teal-900">{c.state === "Scheduled" ? "Confirmed" : c.state}</p>
+      {c.punches.map((p,i) => <p className={small} key={i}>{p.label} · {p.time}</p>)}
+      {working && !c.punches.length ? <p className={small}>Clock out of your open shift first.</p> :
+        <div className="flex flex-wrap gap-2">{c.actions.map(a =>
+          <SaveForm key={a.kind + c.punches.length} className="m-0"
+            action={recordTime.bind(null, c.requestId, c.punches.length + 1, a.kind)}>
+            <button type="submit" className={button}>{a.label}</button>
+          </SaveForm>)}</div>}
+    </article>)}
+    {completed && <p className={small}>Last clock out · {completed.facility} · {completed.punches.at(-1)?.time}</p>}
+  </section>;
+}
 
 export async function Assignments({ query }: { query: Query }) {
   const user = await staffUser();
   const demo = user.hospitalId === demoId, now = new Date();
   const profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
+      responses: activeMatches(now),
       jobSubscriptions: { where: { email: user.email ?? "" }, select: { kind: true } },
       assessments:{where:{closedAt:null},select:{submittedAt:true,approvedAt:true,expires:true}},
       nurseType: true, specialties: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true,
@@ -24,7 +60,7 @@ export async function Assignments({ query }: { query: Query }) {
       agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" } },
     } });
   const requests = await prisma.agencyRequest.findMany({
-      where: { OR:[{agencyListing:true},hospitalShifts(profile),{responses:{some:{workerId:user.id,matchedAt:{not:null}}}}], startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
+      where: { OR:[{agencyListing:true},hospitalShifts(profile),{responses:{some:{workerId:user.id,OR:[{matchedAt:{not:null}},{interestedAt:{not:null}}]}}}], AND:[responseWindow(now),{OR:[{startsAt:{gt:now}},{responses:{none:{workerId:user.id,matchedAt:{not:null}}}}]}], closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       select: { id: true, agencyListing:true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
         responses: { where: { workerId: user.id }, select: { interestedAt:true, matchedAt: true, acceptedAt:true } },
@@ -33,25 +69,24 @@ export async function Assignments({ query }: { query: Query }) {
     });
   const {red,yellow}=checklist(profile,now).totals;
   const editing = profile.availability.find(a => a.id === query.edit);
-  const matches = requests.filter(r => r.responses[0]?.matchedAt);
+
   const dates = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const listings: Listing[] = requests.filter(r => r.responses[0]?.matchedAt || r.responses[0]?.interestedAt || r.quantity > r._count.responses).map(r => {
     const mine = r.responses[0]?.matchedAt || r.responses[0]?.interestedAt ? r.responses[0] : undefined;
     const travel = !!r.weeks;
     const open = r.quantity - r._count.responses;
-    const eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
-    const overlap = matches.some(m => m.id !== r.id && m.startsAt < r.endsAt && m.endsAt > r.startsAt);
+    const reason = signupIssue(profile,r);
     return {
       id: r.id, role: r.specialty + " " + r.nurseType, unit: r.unit, travel,
       facility: r.client.facilityName, city: r.client.city || "",
-      date: dates.format(r.startsAt), hours: shiftHours(r),
+      date: (r.startsAt<=now?"In progress · Remaining hours only · ":"")+dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
       offer:mine?.matchedAt && !mine.acceptedAt ? mine.matchedAt.toISOString() : null,
-      status: mine?.acceptedAt ? (!r.weeks&&!r.agencyListing&&mine.interestedAt?"Confirmed · awaiting clearance":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
+      status: mine?.acceptedAt ? (!travel && mine.matchedAt ? "Confirmed · Clock in at shift start":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
         mine ? travel ? "Interest sent" : "Volunteered" : open + " open",
       activity: !!mine, matched: !!mine?.matchedAt,
-      reason: !eligible ? "Contact Stat Workforce to update your role or specialty." : overlap ? "Overlaps one of your matches." : "",
-      available: !travel && !mine && eligible && !overlap && profile.availability.some(a => a.startsAt <= r.startsAt && a.endsAt >= r.endsAt),
+      reason,
+      available: !travel && !mine && !reason && profile.availability.some(a => a.startsAt <= r.startsAt && a.endsAt >= r.endsAt),
     };
   });
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
@@ -62,6 +97,7 @@ export async function Assignments({ query }: { query: Query }) {
     </div>
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(19rem,1fr)]">
       <div className="min-w-0 space-y-4">
+        {!demo && <ShiftClock workerId={user.id} />}
         <AssignmentBoard listings={listings} />
       </div>
       <aside className="min-w-0 space-y-5">

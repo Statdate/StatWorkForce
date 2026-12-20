@@ -1,14 +1,18 @@
+import { responseWindow } from "@/lib/staff-openings";
+import { after } from "next/server";
+import { dispatchShiftNotices } from "@/lib/staff-mail";
+import { shift } from "@/lib/shift-time";
 import "server-only";
 import { alertOwner } from "@/lib/mobile-owner";
 import type {CurrentUser} from "@/lib/dal";
 import {prisma} from "@/lib/prisma";
-import {demoId,fit,rosterSelect,team,value} from "@/lib/agency";
+import {demoId,signupIssue,rosterSelect,team,value} from "@/lib/agency";
 export async function respondForUser(user: CurrentUser, form: FormData) {
   const requestId = value(form,"id"), workerId = user.id;
   return prisma.$transaction(async tx => {
     const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
-      include: { responses: true },
+      where: { id: requestId, OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, AND:responseWindow(new Date()) },
+      include: { responses: true, client:{select:{facilityName:true}} },
     });
     if (!request) return "That assignment is no longer open.";
     const mine = request.responses.find(r => r.workerId === workerId);
@@ -19,10 +23,16 @@ export async function respondForUser(user: CurrentUser, form: FormData) {
     }
     if (request.responses.filter(r => r.matchedAt).length >= request.quantity) return "All openings are matched.";
     const worker = await tx.user.findUniqueOrThrow({ where: { id: workerId }, select: rosterSelect(new Date()) });
-    if (!fit(worker, request, true)) return "Check your specialty, role and existing matches with Stat Workforce.";
+    const issue=signupIssue(worker,request);
+    if(issue)return issue;
     if (!mine) await tx.agencyResponse.create({ data: { requestId, workerId, interestedAt: new Date() } });
     else if (!mine.interestedAt) await tx.agencyResponse.update({where:{requestId_workerId:{requestId,workerId}},data:{interestedAt:new Date(),declinedAt:null}});
-    if(!mine?.interestedAt&&user.hospitalId!==demoId)await alertOwner(tx,"New staff interest",user.firstName+" "+user.lastName+" · "+request.unit,requestId);
+    if(!mine?.interestedAt && user.hospitalId!==demoId){
+      await tx.shiftNotice.create({data:{requestId,workerId,kind:"interest"}});
+      const title=request.weeks?"New travel interest":"New shift volunteer";
+      await alertOwner(tx,title,[worker.firstName+" "+worker.lastName,request.client.facilityName,request.unit,shift(request)].join(" · "),requestId,title);
+      after(dispatchShiftNotices);
+    }
     return request.weeks ? "Travel interest sent. Stat Workforce will review your inquiry." : "You volunteered for this shift. Await confirmation before reporting.";
   }, {isolationLevel:"Serializable"});
 }

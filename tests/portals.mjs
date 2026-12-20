@@ -34,6 +34,7 @@ async function fits(p){
 }
 const day = offset=>new Date(Date.now()+86400000*offset).toISOString().slice(0,10);
 const password=randomUUID();
+let currentOwnerPassword=password;
 async function login(p,portal,badge,pass){
   await open(p,"/login");
   await button(p,portal).click();
@@ -399,11 +400,14 @@ test("staff-visible registry request, admin review, provisional match, release a
   assert.equal((await action(original,volunteerAction)).status,409);
   const respond=withdraw=>fetch(endpoint,{method:"POST",headers:staffHeaders,body:JSON.stringify({action:"interest",id:original.id,withdraw})});
   assert.equal((await respond(false)).status,200);
-  const volunteered=(await board()).requests.find(r=>r.id===original.id);
+  const volunteerBoard=await board();
+  const volunteered=volunteerBoard.requests.find(r=>r.id===original.id);
+  assert.ok(volunteerBoard.alerts.some(a=>a.title==="New shift volunteer"&&a.payload?.requestId===volunteered.id));
   assert.deepEqual(volunteered.volunteers,[{worker:jamie.id,name:"Jamie Example"}]);
   assert.equal((await fetch(endpoint+"/admin",{headers:staffHeaders,method:"POST",body:JSON.stringify({...volunteerAction,id:original.id,version:volunteered.version})})).status,401);
   assert.equal((await respond(true)).status,200);
   assert.equal((await action(volunteered,volunteerAction)).status,409);
+
   await open(p,"/hospital");
   await role(p,"link","Edit request").click();await button(p,"Save changes").waitFor();
   assert.equal(await field(p,"Start").inputValue(),"19:00");
@@ -471,8 +475,16 @@ test("staff-visible registry request, admin review, provisional match, release a
   await processShiftNotices(capture);await processShiftNotices(capture);
   assert.equal(deliveries.length,4);assert.equal(deliveries[3].to,email);
   const signedOut=await page(375);
-  await open(signedOut,deliveries[3].text.match(/\/admin[?]view=offers/)[0]);
-  await see(signedOut,"Agency admin");await signedOut.close();
+  const reviewLink="/admin?edit="+encodeURIComponent(original.id);
+  assert.ok(deliveries[3].text.endsWith("https://statworkforce.com"+reviewLink));
+  await open(signedOut,reviewLink);
+  await see(signedOut,"Agency admin");
+  await field(signedOut,"Agency email").fill(email);
+  await field(signedOut,"Password").fill(password);
+  await button(signedOut,"Sign in").click();
+  await signedOut.waitForURL(url+reviewLink);
+  await see(signedOut,"Offer accepted");
+  await signedOut.close();
   await open(p,"/hospital");await see(p,"1 of 1 accepted");
   await open(agency,"/admin");await row.click();await see(agency,"Offer accepted");
   await field(agency,"I’ve coordinated this cancellation").check();
@@ -483,6 +495,20 @@ test("staff-visible registry request, admin review, provisional match, release a
   await button(p,"Confirm cancellation").click();await see(p,"Request cancelled.");
 });
 
+async function checkInterest(title,unit,headline){
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const sent=[];
+  const capture=async(to,subject,text)=>{sent.push({to,subject,text});return "accepted";};
+  await Promise.all([processShiftNotices(capture),processShiftNotices(capture)]);
+  const hits=sent.filter(m=>m.text.includes(unit));
+  assert.equal(hits.length,1);
+  assert.equal(hits[0].to,email);
+  assert.ok(hits[0].subject.startsWith(headline)&&hits[0].text.startsWith(headline));
+  assert.ok(hits[0].text.includes("/admin?edit="));
+  assert.ok(await db.notification.findFirst({where:{title,body:{contains:unit},user:{email}}}));
+}
 test("travel inquiry, role boundaries, due tasks and retired demo access",async()=>{
   const p=client;
   await open(p,"/hospital?tab=travel");
@@ -492,7 +518,8 @@ test("travel inquiry, role boundaries, due tasks and retired demo access",async(
   await open(nurse,"/worker");await role(nurse,"tab","Travel jobs").click();
   await see(nurse,"PACU travel");await see(nurse,"13 weeks · 36 h/week");
   await button(nurse,"Submit interest").click();await see(nurse,"Travel interest sent.");
-  await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*PACU travel/}).click();
+  await checkInterest("New travel interest","PACU travel","Jamie Example expressed interest");
+  await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*Jamie Example.*PACU travel/}).click();
   await agency.locator('optgroup[label="Interested in travel"] option').waitFor({state:"attached"});
   await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
@@ -578,17 +605,21 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await open(p,"/worker?tab=registry");
   await button(p.locator("article").filter({hasText:"Night coverage"}),"Volunteer for this shift").click();
   await see(p,"You volunteered for this shift.");
+  await checkInterest("New shift volunteer","Night coverage","Jamie Example volunteered");
   await open(agency,"/admin");
   const volunteerCard=agency.locator("article").filter({hasText:"Night coverage"});
   await see(volunteerCard,"Jamie Example");
   await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Volunteer confirmed.");
-  await open(p,"/worker");await see(p,"Confirmed · awaiting clearance");
+  await open(p,"/worker");await see(p,"Confirmed · Clock in at shift start");
   assert.equal(await button(p,"Accept offer").count(),0);
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
   const deliveries=[];
-  await processShiftNotices(async(to,subject)=>{deliveries.push({to,subject});return "accepted";});
+  await processShiftNotices(async(to,subject,text)=>{deliveries.push({to,subject,text});return "accepted";});
   assert.equal(deliveries.length,3);
+  const confirmation=deliveries.find(d=>d.to===email);
+  assert.ok(confirmation.subject.startsWith("Jamie Example confirmed")&&confirmation.text.startsWith("Jamie Example confirmed"));
+  assert.ok(deliveries.every(d=>d.text.split("\n\n")[1].split("\n").length===3));
   assert.ok(deliveries.some(d=>d.to===staffAccess[0]&&d.subject.includes("confirmed")));
   await field(agency,"I’ve coordinated this cancellation").check();
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
@@ -1346,7 +1377,9 @@ test("owner email recovery, private response, expiry, password change and replay
   await field(p,"Password").fill(next);
   await button(p,"Sign in").click();
   await p.waitForURL("**/admin");
-  await p.close();
+  currentOwnerPassword=next;
+  await agency.close();
+  agency=p;
 });
 
 test("employee mobile API: private requests, profile, competencies and simulated push",async()=>{
@@ -1444,6 +1477,8 @@ test("employee mobile API: private requests, profile, competencies and simulated
   }
 });
 
+const loginStaffForCoverage=p=>login(p,"Staff",...staffAccess);
+
 test("accepted shift clock is scoped, sequential, server-timed and append only",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
@@ -1465,7 +1500,39 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
   assert.equal(await punch("MEAL_START",2),200);
   assert.equal(await punch("OUT",3),409);
   assert.equal(await punch("MEAL_END",3),200);
+  const next=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Later coverage",agencyListing:true,
+    specialty:"PACU",nurseType:"RN",quantity:1,startsAt:new Date(Date.now()+1800000),endsAt:new Date(Date.now()+7200000)}});
+  const volunteer=async()=>await (await fetch(api,{headers,method:"POST",body:JSON.stringify({action:"interest",id:next.id,withdraw:false})})).json();
+  assert.match((await volunteer()).message,/Schedule conflict.*Clock fixture/);
   assert.equal(await punch("OUT",4),200);
+  assert.match((await volunteer()).message,/You volunteered/);
+  await open(agency,"/admin");
+  await see(agency,"Started shifts");
+  await see(agency,"Jamie Example · Clocked out");
+  await db.agencyRequest.delete({where:{id:next.id}});
+  const hospital=await db.agencyHospital.findFirstOrThrow({where:{portalHospitalId:{not:null},isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}});
+  const late=await db.agencyRequest.create({data:{clientId:hospital.id,unit:"Remaining coverage",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:new Date(Date.now()-300000),endsAt:new Date(Date.now()+3600000)}});
+  try{
+    const staffPage=await page(375);
+    await loginStaffForCoverage(staffPage);
+    await open(staffPage,"/worker?job="+late.id);
+    await see(staffPage,"Remaining hours only");
+    await button(staffPage.locator("article").filter({hasText:"Remaining coverage"}),"Volunteer for this shift").click();
+    await see(staffPage,"You volunteered");
+    const ownerLogin=await fetch(api+"/token",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password:currentOwnerPassword})});
+    assert.equal(ownerLogin.status,200);
+    const adminBoard=await (await fetch(api+"/admin",{headers:{authorization:"Bearer "+(await ownerLogin.json()).token}})).json();
+    const current=adminBoard.requests.find(r=>r.id===late.id);
+    assert.ok(current?.started && current.volunteers.length===1);
+    assert.ok(adminBoard.alerts.some(a=>a.payload?.requestId===current.id));
+    await open(agency,"/admin");
+    await button(agency.locator("article").filter({hasText:"Remaining coverage"}),"Confirm remaining hours").click();
+    await see(agency,"Volunteer confirmed.");
+    await open(staffPage,"/worker");
+    await button(staffPage.locator("article").filter({hasText:"Remaining coverage"}),"Clock in").waitFor();
+    await staffPage.close();
+  }finally{await db.agencyRequest.delete({where:{id:late.id}});}
   assert.equal(await punch("IN",5),409);
   const events=await db.agencyPunch.findMany({where:key,orderBy:{sequence:"asc"}});
   assert.equal(events.length,4);assert.ok(events.every(e=>Math.abs(Date.now()-e.recordedAt)<120000));
@@ -1474,4 +1541,108 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
   const data=await (await fetch(api,{headers})).json();
   assert.equal(data.cards.find(c=>c.requestId===job.id).state,"Completed");
   await db.$disconnect();
+});
+
+test("confirmed volunteers can clock in on the website and finish after shift end",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const facility=await db.agencyHospital.create({data:{facilityName:"Portal clock fixture",status:"APPROVED"}});
+  const now=new Date();
+  const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Web clock",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:new Date(Date.now()+600000),endsAt:new Date(Date.now()+3600000),
+    responses:{create:{workerId:worker.id,interestedAt:now,matchedAt:now,acceptedAt:now}}}});
+  const p=await page(375);
+  await login(p,"Staff",...staffAccess);
+  await open(p,"/worker?job="+job.id);
+  await see(p,"Confirmed · Clock in at shift start");
+  const card=p.locator("article").filter({hasText:"Portal clock fixture"});
+  assert.equal(await button(card,"Clock in").count(),0);
+  await db.agencyRequest.update({where:{id:job.id},data:{startsAt:new Date(Date.now()-3600000)}});
+  await open(p,"/worker");
+  await button(card,"Clock in").click();
+  await see(card,"Clocked in");
+  await button(card,"Start lunch").click();
+  await button(card,"End lunch").click();
+  await button(card,"Clock out").waitFor();
+  await db.agencyRequest.update({where:{id:job.id},data:{endsAt:new Date(Date.now()-1000)}});
+  await open(p,"/worker");
+  await button(card,"Clock out").click();
+  await see(p,"Last clock out · Portal clock fixture");
+  await fits(p);
+  await p.close();
+  await db.$disconnect();
+});
+
+test("staff profile saves specialties and leaves identity and approvals unchanged",async()=>{
+  const p=await page(375);
+  await login(p,"Staff",...staffAccess);
+  await role(p,"link","Profile").click();
+  await see(p,"My profile");
+  await see(p,staffAccess[0]);
+  const selected=p.locator('input[name=specialty]:checked');
+  const initial=await selected.evaluateAll(nodes=>nodes.map(n=>n.value));
+  for(const label of initial)await field(p,label).uncheck();
+  await button(p,"Save specialties").click();
+  await see(p,"Select at least one valid specialty.");
+  for(const label of initial)await field(p,label).check();
+  await field(p,"Endoscopy / GI").check();
+  await button(p,"Save specialties").click();
+  await see(p,"Specialties saved.");
+  await open(p,"/worker/profile");
+  assert.ok(await field(p,"Endoscopy / GI").isChecked());
+  await fits(p);
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const w=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]},include:{assessments:{where:{specialty:"GI",closedAt:null}}}});
+  assert.equal(w.accountType,"WORKER");
+  assert.equal(w.firstName,"Jamie");
+  assert.equal(w.assessments.length,1);
+  assert.equal(w.assessments[0].approvedAt,null);
+  await p.close();
+  await db.$disconnect();
+});
+
+test("staff weekly form and reviewed late punches preserve original records",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const worker=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
+  const facility=await db.agencyHospital.create({data:{facilityName:"Weekly form fixture",status:"APPROVED"}});
+  const date=day(-14);
+  const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Late coverage",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:new Date(date+"T14:00:00Z"),endsAt:new Date(date+"T23:00:00Z"),
+    responses:{create:{workerId:worker.id,matchedAt:new Date(),acceptedAt:new Date()}}}});
+  const p=await page(375);
+  await login(p,"Staff",...staffAccess);
+  await role(p,"link","Timecards").click();
+  await see(p,"My timecards");
+  await p.getByRole("link",{name:/Weekly form fixture/}).click();
+  await see(p,"Weekly timesheet");
+  await button(p,"Print / Save PDF").waitFor();
+  await p.locator("summary").first().click();
+  await field(p,"Clock in").fill(date+"T07:00");
+  await field(p,"Lunch out").fill(date+"T11:00");
+  await field(p,"Lunch in").fill(date+"T11:30");
+  await field(p,"Clock out").fill(date+"T15:30");
+  await field(p,"Reason for late punch").fill("   ");
+  await button(p,"Submit for review").click();
+  await see(p,"Explain the missed punch");
+  await field(p,"Reason for late punch").fill("Time clock was offline");
+  await button(p,"Submit for review").click();
+  await see(p,"Pending review");
+  await see(p,"Total hours · 00:00:00");
+  await fits(p);
+  await open(agency,"/admin/timecards");
+  await agency.locator("summary").filter({hasText:"Weekly form fixture"}).first().click();
+  await see(agency,"Time clock was offline");
+  await button(agency,"Approve late punches").click();
+  await agency.getByText(/Late punches awaiting review/).waitFor({state:"hidden"});
+  await open(p,"/worker/timecards?shift="+job.id);
+  await see(p,"Total hours · 08:00:00");
+  assert.equal(await db.agencyPunch.count({where:{requestId:job.id}}),0);
+  assert.equal(await db.latePunch.count({where:{requestId:job.id,approved:true}}),1);
+  await p.emulateMedia({media:"print"});
+  await see(p,"Manager signature");
+  await see(p,"Employee certification");
+  await p.close();await db.$disconnect();
 });

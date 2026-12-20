@@ -58,6 +58,9 @@ export async function signIn(portal: Exclude<Portal, "mobile">, form: FormData):
     if(portal==="staff" && user.accountType==="WORKER") redirect("/worker/credentials");
   }
   const job = form.get("job");
+  if (agency && user.accountType === "ADMIN" && typeof job === "string" && /^[a-z0-9]{12,40}$/.test(job)) {
+    redirect("/admin?edit=" + job);
+  }
   if (portal === "staff" && user.accountType === "WORKER" && typeof job === "string" && /^[a-z0-9]{12,40}$/.test(job)) {
     redirect("/worker?job=" + job);
   }

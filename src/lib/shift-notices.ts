@@ -22,31 +22,41 @@ async function sendOne(id:string,deliver:Deliver){
   const {response,kind,attempts}=row;
   const {worker,request:r}=response;
   const c=r.client;
+  const interest=kind==="interest";
   const offer=kind==="offer",confirmed=kind==="confirmation";
   const live=team(false);
-  if(c.isDemo||c.archivedAt||c.status==="INACTIVE"||r.closedAt||r.startsAt<=new Date()||
-    !response.matchedAt||response.declinedAt||offer===!!response.acceptedAt||
+  const started=r.startsAt<=now;
+  const remaining=started&&!r.weeks&&!r.agencyListing&&!!response.interestedAt&&!offer;
+  if(c.isDemo||c.archivedAt||c.status==="INACTIVE"||r.closedAt||r.endsAt<=now||(started&&!remaining)||
+    response.declinedAt||(interest ? !response.interestedAt || !!response.matchedAt : !response.matchedAt || offer===!!response.acceptedAt)||
     !worker.isActive||worker.hospitalId!==live.hospitalId||worker.accountType!==live.accountType){
     await prisma.shiftNotice.deleteMany({where:{id}});
     return;
   }
   const users=c.portalHospital?.users;
   const hospitalEmail=c.staffingContactEmail?.trim()||(users?.length===1?users[0].email:null);
-  const email=offer||confirmed?worker.email:kind==="admin"?(process.env.AGENCY_ADMIN_EMAIL?.trim()||"anthony@statworkforce.com"):hospitalEmail;
+  const email=offer||confirmed?worker.email:interest||kind==="admin"?(process.env.AGENCY_ADMIN_EMAIL?.trim()||"anthony@statworkforce.com"):hospitalEmail;
   const label=r.weeks?"travel assignment":"shift";
   const volunteer=!r.weeks&&!r.agencyListing&&!!response.interestedAt&&!!response.acceptedAt;
-  const subject=confirmed?"Your shift was confirmed | Stat Workforce":volunteer?"Volunteer confirmed for your shift | Stat Workforce":offer?"New "+r.specialty+" "+label+" offer | Stat Workforce":"Nurse accepted your "+label+" | Stat Workforce";
-  const text=[
-    confirmed?"Hi "+worker.firstName+", Stat Workforce confirmed you for the shift you volunteered for.":offer?"Hi "+worker.firstName+", please review this "+label+" and accept or decline in your staff portal.":
-      volunteer?"Stat Workforce confirmed "+worker.firstName+" "+worker.lastName+" for the following shift.":
-      worker.firstName+" "+worker.lastName+" accepted the following "+label+".",
+  const name=(worker.firstName+" "+worker.lastName).replace(/\s+/g," ").trim();
+  const headline=interest ? name+(r.weeks?" expressed interest in a travel assignment":" volunteered for a shift")
+    : volunteer ? name+" confirmed for the shift" : name+" accepted the "+label;
+  const subject=confirmed?"Your shift was confirmed | Stat Workforce":offer?"New "+r.specialty+" "+label+" offer | Stat Workforce":headline+" | Stat Workforce";
+  const details=[
     [c.facilityName,c.city].filter(Boolean).join(" · "),
     r.specialty+" "+r.nurseType+" · "+r.unit,
     (r.weeks?"First shift · ":"")+shift(r),
-    r.weeks?r.weeks+" weeks · "+r.weeklyHours+" hours per week":"",
-    offer?"Sign in with your staff email. Only you can respond to this offer.":
+    r.weeks?r.weeks+" weeks · "+r.weeklyHours+" hours per week":""
+  ].filter(Boolean).join("\n");
+  const text=[
+    confirmed?"Hi "+worker.firstName+", your shift is confirmed.":
+      offer?"Hi "+worker.firstName+", please review this "+label+" and accept or decline in your staff portal.":headline+".",
+    details,
+    remaining?"This shift is underway. Coverage is for the remaining hours only.":"",
+    interest?"Review the nurse and the request before confirming a match.":
+      offer?"Sign in with your staff email. Only you can respond to this offer.":
       "Stat Workforce will confirm final clearance and reporting instructions separately.",
-    site+(offer||confirmed?"/worker?job="+encodeURIComponent(r.id):kind==="admin"?"/admin?view=offers":"/hospital"),
+    site+(offer||confirmed?"/worker?job="+encodeURIComponent(r.id):interest||kind==="admin"?"/admin?edit="+encodeURIComponent(r.id):"/hospital"),
     offer?"Wait for final confirmation from Stat Workforce before reporting.":""
   ].filter(Boolean).join("\n\n");
   const sent=email && await deliver(email,subject,text).catch(()=>"failed")==="accepted";

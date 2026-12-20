@@ -23,7 +23,7 @@ export async function POST(req:Request){
   const where={id:owner.id};
   if(body.action==="status"){
     return json({firstName:owner.firstName,lastName:owner.lastName,email:owner.email,phone:owner.phone??"",
-      available:ownerDeliveryAvailable(),enabled:ownerAlertsOn(owner),
+      available:ownerDeliveryAvailable(),enabled:ownerAlertsOn(owner)||ownerAlertsOn(owner,true),
       here:!!body.device && body.device===owner.expoPushToken});
   }
   if(body.action==="profile"){

@@ -60,3 +60,15 @@ test("all ten skill sets are complete with eight questions per section and annua
   }
   assert.equal(anniversary("2028-02-29").toISOString().slice(0,10),"2029-02-28");
 });
+
+import * as sheetLib from "../src/lib/time-sheet.ts";
+test("weekly timecard uses Pacific dates, actual elapsed time and approved meals",()=>{
+  const {worked,duration,timeline,monday,valid}=sheetLib.default??sheetLib;
+  const original=[{kind:"IN",recordedAt:new Date("2026-11-01T07:00:00Z")},{kind:"OUT",recordedAt:new Date("2026-11-01T12:00:00Z")}];
+  const lunch={clockIn:null,clockOut:null,mealStart:new Date("2026-11-01T08:00:00Z"),mealEnd:new Date("2026-11-01T08:30:00Z"),approved:null};
+  assert.equal(monday(original[0].recordedAt),"2026-10-26");
+  assert.equal(duration(worked(timeline(original,[lunch]))),"05:00:00");
+  assert.equal(duration(worked(timeline(original,[{...lunch,approved:true}]))),"04:30:00");
+  assert.equal(worked(original.slice(0,1)),null);
+  assert.equal(valid(timeline(original,[{...lunch,approved:true,mealEnd:null}])),false);
+});
