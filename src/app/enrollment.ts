@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { staffId, nurseTypes, services, value } from "@/lib/agency";
+import { staffId, nurseTypes, services, value, team } from "@/lib/agency";
 import { requireAgencyAdmin } from "@/lib/dal";
 import { ownerEmail } from "@/lib/agency-owner";
 import { hashPassword, validateNewPassword } from "@/lib/password";
@@ -45,11 +45,20 @@ export async function applyForWork(_:Outcome,form:FormData):Promise<Outcome>{
   try {
     const passwordHash=await hashPassword(next.password);
     if(!await unavailable(email)){
-      const { count } = await prisma.staffEnrollment.createMany({
-        data:[{...parsed.data,preference,notes,passwordHash,
-          travelAlerts: form.get("travelAlerts") === "yes",
-          registryAlerts: form.get("registryAlerts") === "yes",
-        }],skipDuplicates:true
+      const referral=value(form,"referral");
+      const {count}=await prisma.$transaction(async tx=>{
+        const result=await tx.staffEnrollment.createMany({
+          data:[{...parsed.data,preference,notes,passwordHash,
+            travelAlerts: form.get("travelAlerts") === "yes",
+            registryAlerts: form.get("registryAlerts") === "yes",
+          }],skipDuplicates:true
+        });
+        if(result.count&&/^[a-f0-9]{24}$/.test(referral)){
+          const referrer=await tx.user.findFirst({where:{...team(false),referralCode:referral},select:{id:true}});
+          const application=referrer&&await tx.staffEnrollment.findUnique({where:{email},select:{id:true}});
+          if(referrer&&application)await tx.employeeReferral.createMany({skipDuplicates:true,data:[{workerId:referrer.id,applicationId:application.id}]});
+        }
+        return result;
       });
       if (count) after(() => sendApplicationEmails(email));
     }
@@ -165,7 +174,9 @@ export async function activateStaff(_:Outcome,form:FormData):Promise<Outcome>{
     user=await prisma.$transaction(async tx=>{
       const claim=await tx.staffEnrollment.deleteMany({where:{id:record.id,skillPlan:{equals:record.skillPlan},tokenHash,passwordHash:record.passwordHash,declinedAt:null,expiresAt:{gt:new Date()}}});
       if(!claim.count)return null;
-      return activateRecord(tx,record,hash);
+      const activated=await activateRecord(tx,record,hash);
+      if(activated)await tx.employeeReferral.updateMany({where:{applicationId:record.id},data:{activatedAt:new Date()}});
+      return activated;
     });
   }catch{return {error:"Couldn’t activate this account. Try signing in or contact Stat Workforce."};}
   if(!user)return {error:expired};

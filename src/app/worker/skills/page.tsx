@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {dueLabel,dueStyle} from "@/lib/staff-deadlines";
 import {DashboardShell} from "@/components/dashboard-shell";
 import {staffUser,dateOnly,localDate} from "@/lib/agency";
@@ -18,7 +19,7 @@ export default async function MySkills(){
   const today=localDate(new Date());
   return <DashboardShell userName={name} roleLabel="Agency staff" nav={<StaffNav active="skills"/>}>
     <main className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-2xl font-bold">Skills &amp; competencies</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">Skills &amp; competencies</h1><Link href="/worker/portal/catalog" className="font-semibold text-teal-800 underline">Browse skills library</Link></div>
       <p className="text-sm text-slate-600">Rate your own experience. Each section saves when you move to the next one. Save progress before leaving.</p>
       {!items.length&&<p className={card}>No assessments assigned yet.</p>}
       {items.map(a=>{

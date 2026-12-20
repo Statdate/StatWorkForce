@@ -1768,3 +1768,39 @@ test("staff weekly form and reviewed late punches preserve original records",asy
   await see(p,"Employee certification");
   await p.close();await db.$disconnect();
 });
+
+test("employee portal requests, private publication and authorization",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const p=await page(375),anonymous=await page(375);
+  const worker=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
+  const api=url+"/api/employee/portal",headers={"x-employee-portal":"1"};
+  const subject="Portal test "+randomUUID();
+  try{
+    await login(p,"Staff",...staffAccess);
+    for(const section of ["jobs","assignments","tasks","resources","pay","reimbursements","contacts","preferences","help","catalog","referrals"]){
+      await open(p,"/worker/portal/"+section);await fits(p);
+    }
+    const body={action:"request",kind:"SUPPORT",category:"Technical support",subject,details:"Disposable test request",submissionKey:randomUUID()};
+    assert.equal((await p.request.post(api,{multipart:body,headers})).status(),200);
+    assert.equal((await p.request.post(api,{multipart:body,headers})).status(),200);
+    const rows=await db.employeePortalRequest.findMany({where:{workerId:worker.id,subject}});
+    assert.equal(rows.length,1);
+    const row=rows[0];
+    assert.equal((await p.request.post(api,{multipart:{action:"review",id:row.id,status:"RESOLVED",version:row.updatedAt.toISOString()},headers})).status(),403);
+    assert.equal((await anonymous.request.get(api+"?receipt="+row.id)).status(),401);
+    await open(agency,"/admin/employee-portal");
+    await see(agency,subject);
+    assert.equal((await agency.request.post(api,{multipart:{action:"review",id:row.id,status:"RESOLVED",note:"Fixture resolved",version:row.updatedAt.toISOString()},headers})).status(),200);
+    await open(p,"/worker/portal/help");await see(p,"Resolved");
+    const title="Portal fixture document "+randomUUID();
+    const data=Buffer.from("%PDF-1.4\n%%EOF\n");
+    assert.equal((await agency.request.post(api,{multipart:{action:"publish",workerId:worker.id,kind:"PAY_STATEMENT",title,date:day(0),file:{name:"fixture.pdf",mimeType:"application/pdf",buffer:data}},headers})).status(),200);
+    const doc=await db.employeePortalDocument.findFirstOrThrow({where:{workerId:worker.id,title}});
+    await open(p,"/worker/portal/pay");await see(p,title);
+    const result=await p.request.get(api+"?document="+doc.id);assert.equal(result.status(),200);assert.deepEqual(await result.body(),data);
+    assert.equal((await anonymous.request.get(api+"?document="+doc.id)).status(),401);
+    assert.equal((await agency.request.post(api,{multipart:{action:"archive",id:doc.id},headers})).status(),200);
+    assert.equal((await p.request.get(api+"?document="+doc.id)).status(),404);
+  }finally{await p.close();await anonymous.close();await db.$disconnect();}
+});

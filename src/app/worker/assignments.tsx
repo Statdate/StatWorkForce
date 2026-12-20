@@ -11,7 +11,7 @@ import { localDate,shiftHours } from "@/lib/shift-time";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { activeMatches, signupIssue, clientSummary, demoId, shift, staffUser } from "@/lib/agency";
+import { activeMatches, signupIssue, clientSummary, demoId, shift, staffUser,dateOnly } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { availability, removeAvailability } from "../agency-actions";
 import { button, card, heading, Intro, line, type Query, small, StaffNav, subtle, Times } from "../portal-ui";
@@ -49,7 +49,17 @@ async function ShiftClock({workerId}: {workerId: string}) {
   </section>;
 }
 
-export async function Assignments({ query }: { query: Query }) {
+async function AssignmentHistory({workerId}:{workerId:string}){
+  const now=new Date();
+  const history=await prisma.agencyResponse.findMany({where:{workerId,OR:[{acceptedAt:{not:null},request:{OR:[{endsAt:{lt:now}},{closedAt:{not:null}}]}},{declinedAt:{not:null}}],request:{client:{isDemo:false}}},orderBy:{request:{startsAt:"desc"}},take:100,select:{acceptedAt:true,declinedAt:true,request:{select:{id:true,startsAt:true,endsAt:true,weeks:true,unit:true,specialty:true,client:{select:{facilityName:true,city:true,state:true}}}}}});
+  return <section className={card+" space-y-3"}><h2 className={heading}>Assignment history</h2><p className={small}>Previous offers and accepted assignments. Review recorded hours separately.</p>
+    {!history.length&&<p className={small}>No previous assignments to display.</p>}
+    {history.map(({request:r,declinedAt,acceptedAt})=><div key={r.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-slate-200 pt-3 text-sm"><div><p className="font-semibold">{r.client.facilityName} · {r.specialty}</p><p className={small}>{dateOnly(r.startsAt)} – {dateOnly(r.endsAt)} · {r.unit}</p><span className="text-xs font-semibold text-teal-800">{declinedAt?"Offer declined":"Previously accepted"}</span></div>{acceptedAt&&!declinedAt&&<Link className={subtle} href={"/worker/timecards?shift="+r.id}>Review timecard</Link>}</div>)}
+    <Link className={subtle} href="/worker/portal/resources#documents">View published contract documents</Link>
+  </section>;
+}
+
+export async function Assignments({ query, view="home" }: { query: Query;view?:"home"|"jobs"|"assignments" }) {
   const user = await staffUser();
   const demo = user.hospitalId === demoId, now = new Date();
   const profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
@@ -63,7 +73,7 @@ export async function Assignments({ query }: { query: Query }) {
   const requests = await prisma.agencyRequest.findMany({
       where: { OR:[{agencyListing:true},hospitalShifts(profile),{responses:{some:{workerId:user.id,OR:[{matchedAt:{not:null}},{interestedAt:{not:null}}]}}}], AND:[responseWindow(now),{OR:[{startsAt:{gt:now}},{responses:{none:{workerId:user.id,matchedAt:{not:null}}}}]}], closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-      select: { id: true, agencyListing:true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
+      select: { id: true, agencyListing:true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: {select:{...clientSummary.select,state:true}},
         responses: { where: { workerId: user.id }, select: { interestedAt:true, matchedAt: true, acceptedAt:true } },
         _count: { select: { responses: { where: { matchedAt: { not: null } } } } },
       },
@@ -82,7 +92,7 @@ export async function Assignments({ query }: { query: Query }) {
     const reason = signupIssue(profile,r);
     return {
       id: r.id, role: r.specialty + " " + r.nurseType, unit: r.unit, travel,
-      facility: r.client.facilityName, city: r.client.city || "",
+      facility: r.client.facilityName, city: r.client.city || "",state:r.client.state,
       date: (r.startsAt<=now?"In progress · Remaining hours only · ":"")+dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
       offer:mine?.matchedAt && !mine.acceptedAt ? mine.matchedAt.toISOString() : null,
@@ -93,16 +103,25 @@ export async function Assignments({ query }: { query: Query }) {
       available: !travel && !mine && !reason && profile.availability.some(a => a.startsAt <= r.startsAt && a.endsAt >= r.endsAt),
     };
   });
-  return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>
+  return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav active={view}/>}>
     <StaffingRefresh/>
-    <Intro title="Available assignments" subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} />
+    <Intro title={view==="assignments"?"My assignments":view==="jobs"?"Find jobs":"Available assignments"} subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} />
+    {view==="home"&&<section className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+      {[
+        ["Jobs",listings.filter(l=>!l.activity).length,"/worker/portal/jobs","Open opportunities"],
+        ["Assignments",listings.filter(l=>l.activity).length,"/worker/portal/assignments","Your current activity"],
+        ["Tasks",tasks.length,"/worker/portal/tasks","Dated items and forms"],
+        ["Skills",profile.assessments.filter(a=>!a.submittedAt).length,"/worker/skills","Checklists to finish"],
+      ].map(([title,count,url,desc])=><Link href={String(url)} key={String(title)} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:border-teal-600 sm:p-4"><p className="text-xs font-semibold text-slate-600">{title}</p><p className="my-1 text-2xl font-bold text-[#8b1020]">{count}</p><p className="text-xs text-slate-600">{desc}</p></Link>)}
+    </section>}
     <div className="mb-3 -mt-3 lg:hidden">
       <a href="#email-alerts" className={subtle}>Manage email alerts</a>
     </div>
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(19rem,1fr)]">
       <div className="min-w-0 space-y-4">
         {!demo && <ShiftClock workerId={user.id} />}
-        <AssignmentBoard listings={listings} />
+        <AssignmentBoard listings={listings} defaultTab={view==="assignments"?"activity":view==="jobs"?"travel":undefined}/>
+        {view==="assignments"&&<AssignmentHistory workerId={user.id}/> }
       </div>
       <aside className="min-w-0 space-y-5">
         {profile.agencyChecks.some(c=>isDeclination(c.key)&&!c.signedAt)&&<Link href="/worker/credentials" className="block rounded-xl bg-teal-900 p-4 font-semibold text-white">Occupational health · Review forms →</Link>}
@@ -131,7 +150,7 @@ export async function Assignments({ query }: { query: Query }) {
             {t.href?<Link className={subtle} href={t.href}>{t.name}</Link>:<span>{t.name}</span>}
             <span className={dueStyle(t.due,today)}>{dueLabel(t.due,today)}</span>
           </div>)}
-          <Link className={subtle} href="/worker/credentials">Manage credentials</Link>
+          <Link className={subtle} href="/worker/portal/tasks">Open full task center</Link>
         </section>
       </aside>
     </div>

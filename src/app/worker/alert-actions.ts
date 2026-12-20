@@ -21,6 +21,7 @@ export async function setJobAlert(kind: AssignmentKind, enabled: boolean) {
     }
   } catch { return false; }
   revalidatePath("/worker");
+  revalidatePath("/worker/portal/preferences");
   revalidatePath("/admin/staff");
   return true;
 }

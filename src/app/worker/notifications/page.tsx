@@ -1,6 +1,8 @@
 import { getCurrentUser } from "@/lib/dal";
 import { ensureCredentialExpiryNotifications, getMyNotifications } from "@/lib/data/notifications";
 import { DashboardShell } from "@/components/dashboard-shell";
+import {isStaff} from "@/lib/agency";
+import {StaffNav} from "../../portal-ui";
 import { WorkerNav } from "@/components/worker-nav";
 
 export default async function WorkerNotificationsPage() {
@@ -11,10 +13,11 @@ export default async function WorkerNotificationsPage() {
     getMyNotifications({ markRead: true }),
   ]);
 
-  const nav = <WorkerNav active="/worker/notifications" />;
+  const agency=isStaff(user.hospitalId);
+  const nav = agency?<StaffNav active="notifications"/>:<WorkerNav active="/worker/notifications" />;
 
   return (
-    <DashboardShell roleLabel="Worker" userName={`${user.firstName} ${user.lastName}`} nav={nav}>
+    <DashboardShell roleLabel={agency?"Agency staff":"Worker"} userName={`${user.firstName} ${user.lastName}`} nav={nav}>
       <h1 className="text-2xl font-semibold text-slate-900">Notifications</h1>
       <p className="mt-1 text-sm text-slate-500">
         Credential expiration reminders arrive here (and in the mobile app) starting 2 months

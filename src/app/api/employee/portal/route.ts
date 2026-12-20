@@ -1,0 +1,121 @@
+import { getApiUser,isAgencyAdmin } from "@/lib/dal";
+import { isStaff,staffId,team } from "@/lib/agency-scope";
+import { ownerEmail } from "@/lib/agency-owner";
+import { prisma } from "@/lib/prisma";
+import { detectFile } from "@/app/actions/credentials";
+import { dateFromInput,documentKinds,expenseCategories,expenseCents,nextStatuses,preferredShifts,rnSelfAssessment,statusLabels,supportCategories,workTypes } from "@/lib/employee-portal";
+import { latestRevision,skills,specialties } from "@/lib/skills";
+import { revalidatePath } from "next/cache";
+
+const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
+const error=(message:string,status=400)=>json({error:message},status);
+const maxFile=10*1024*1024;
+const archiveScope={hospitalId:staffId,accountType:"WORKER" as const};
+const scope=(id:string,admin:boolean)=>admin?{worker:archiveScope}:{workerId:id};
+function download(data:Uint8Array,mime:string,name:string){
+  return new Response(new Uint8Array(data),{headers:{"Content-Type":mime,"Content-Disposition":'attachment; filename="'+name+'"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox"}});
+}
+export async function GET(request:Request){
+  const user=await getApiUser();
+  if(!user)return error("Sign in.",401);
+  const admin=isAgencyAdmin(user);
+  if(!admin&&!(user.accountType==="WORKER"&&isStaff(user.hospitalId)))return error("Not available.",403);
+  const params=new URL(request.url).searchParams;
+  const doc=params.get("document"),receipt=params.get("receipt");
+  if(doc){
+    const row=await prisma.employeePortalDocument.findFirst({where:{id:doc,...(admin?{}:{archivedAt:null}),...scope(user.id,admin)},select:{data:true,documentDate:true}});
+    return row?download(row.data,"application/pdf","stat-workforce-"+row.documentDate.toISOString().slice(0,10)+".pdf"):error("Document unavailable.",404);
+  }
+  if(receipt){
+    const row=await prisma.employeePortalRequest.findFirst({where:{id:receipt,...scope(user.id,admin)},select:{receipt:true,receiptMime:true}});
+    const ext:Record<string,string>={"application/pdf":"pdf","image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/heic":"heic"};
+    return row?.receipt&&row.receiptMime&&ext[row.receiptMime]?download(row.receipt,row.receiptMime,"receipt."+ext[row.receiptMime]):error("Receipt unavailable.",404);
+  }
+  return error("Not found.",404);
+}
+
+async function attachment(form:FormData,pdfOnly:boolean){
+  const file=form.get("file");
+  if(!(file instanceof File)||!file.name||file.size<5||file.size>maxFile)return null;
+  const bytes=new Uint8Array(await file.arrayBuffer()),mime=detectFile(bytes);
+  if(!mime||(pdfOnly&&mime!=="application/pdf"))return null;
+  if(mime==="application/pdf"&&!(await file.slice(-1024).text()).trimEnd().endsWith("%%EOF"))return null;
+  return {bytes,mime};
+}
+export async function POST(request:Request){
+  const user=await getApiUser();
+  if(!user)return error("Sign in again.",401);
+  const admin=isAgencyAdmin(user),staff=user.accountType==="WORKER"&&isStaff(user.hospitalId);
+  if(!admin&&!staff)return error("Not available.",403);
+  const site=request.headers.get("sec-fetch-site");
+  if(request.headers.get("x-employee-portal")!=="1"||(site&&site!=="same-origin"&&site!=="none"))return error("Invalid request origin.",403);
+  if(Number(request.headers.get("content-length"))>maxFile+512*1024)return error("Maximum attachment size is 10 MB.",413);
+  try{
+    const f=await request.formData(),v=(k:string)=>typeof f.get(k)==="string"?String(f.get(k)).trim():"";
+    const op=v("action");
+    if(staff&&op==="request"){
+      const key=v("submissionKey"),kind=v("kind"),category=v("category"),subject=v("subject"),details=v("details");
+      if(!/^[a-f0-9-]{36}$/.test(key)||!subject||subject.length>120||!details||details.length>3000)return error("Enter a subject and a short description.");
+      const submissionKey=user.id+":"+key;
+      if(await prisma.employeePortalRequest.findUnique({where:{submissionKey},select:{id:true}}))return json({ok:true});
+      const reimbursement=kind==="REIMBURSEMENT";
+      if(!reimbursement&&kind!=="SUPPORT")return error("Choose a request type.");
+      if(!(reimbursement?expenseCategories:supportCategories).some(c=>c===category))return error("Choose a category.");
+      let amountCents:number|null=null,expenseDate:Date|null=null,assignmentId:string|null=null,receipt:Uint8Array<ArrayBuffer>|null=null,receiptMime:string|null=null;
+      if(reimbursement){
+        amountCents=expenseCents(v("amount"));expenseDate=dateFromInput(v("date"));assignmentId=v("assignment");
+        if(!amountCents||!expenseDate||expenseDate>new Date()||!assignmentId)return error("Check amount, date and assignment.");
+        if(!await prisma.agencyResponse.findFirst({where:{workerId:user.id,requestId:assignmentId,acceptedAt:{not:null},matchedAt:{not:null},declinedAt:null},select:{workerId:true}}))return error("Choose one of your accepted assignments.");
+        const file=await attachment(f,false);if(!file)return error("Attach a valid PDF or image receipt up to 10 MB.");
+        receipt=file.bytes;receiptMime=file.mime;
+      }
+      await prisma.$transaction(async tx=>{
+        const result=await tx.employeePortalRequest.createMany({skipDuplicates:true,data:[{workerId:user.id,submissionKey,kind,category,subject,details,assignmentId,amountCents,expenseDate,receipt,receiptMime}]});
+        if(result.count){
+          const email=ownerEmail();
+          const owner=email?await tx.user.findFirst({where:{email:{equals:email,mode:"insensitive"},isActive:true,accountType:"ADMIN"},select:{id:true}}):null;
+          if(owner)await tx.notification.create({data:{userId:owner.id,type:"GENERAL",title:reimbursement?"Expense request received":"Employee help request received",body:user.firstName+" "+user.lastName+" submitted a request. Review it in Employee portal."}});
+        }
+      });
+    }else if(staff&&op==="preferences"){
+      const location=v("location"),workType=v("workType"),shift=v("shift");
+      if(location.length>180||!workTypes.some(x=>x===workType)||!preferredShifts.some(x=>x===shift))return error("Check your work preferences.");
+      await prisma.user.update({where:{id:user.id},data:{portalPreferences:{location,workType,shift},pushRegistry:v("pushRegistry")==="yes",pushTravel:v("pushTravel")==="yes"}});
+    }else if(staff&&op==="assessment"){
+      const code=v("code");
+      const worker=await prisma.user.findUnique({where:{id:user.id},select:{nurseType:true}});
+      if(worker?.nurseType!=="RN"||!rnSelfAssessment(code)||!Object.hasOwn(specialties,code))return error("Choose an available nursing assessment.");
+      if(!await prisma.skillAssessment.findFirst({where:{workerId:user.id,specialty:code,closedAt:null},select:{id:true}})){
+        const revision=latestRevision(code);
+        await prisma.skillAssessment.createMany({skipDuplicates:true,data:[{workerId:user.id,specialty:code,revision,ratings:skills(code,revision).map(()=>-1),currentKey:user.id+":"+code,assignedBy:user.id}]});
+      }
+    }else if(admin&&op==="review"){
+      const id=v("id"),status=v("status"),note=v("note"),version=v("version");
+      const row=await prisma.employeePortalRequest.findFirst({where:{id,worker:team(false)},select:{workerId:true,kind:true,status:true,updatedAt:true}});
+      if(!row||row.updatedAt.toISOString()!==version||!nextStatuses(row.kind,row.status).includes(status)||note.length>1500)return error("Request changed or status is invalid. Refresh and try again.",409);
+      if((status==="DECLINED"||status==="PAID")&&!note)return error("Add the reason or payment reference.");
+      const updated=await prisma.$transaction(async tx=>{
+        const result=await tx.employeePortalRequest.updateMany({where:{id,updatedAt:row.updatedAt,worker:team(false)},data:{status,reviewNote:note||null,reviewedBy:user.id}});
+        if(result.count)await tx.notification.create({data:{userId:row.workerId,type:"GENERAL",title:"Your "+(row.kind==="SUPPORT"?"help":"expense")+" request was updated",body:statusLabels[status]+". Open your employee portal for details."}});
+        return result.count;
+      });
+      if(!updated)return error("Request changed. Refresh and try again.",409);
+    }else if(admin&&op==="publish"){
+      const workerId=v("workerId"),kind=v("kind"),title=v("title"),documentDate=dateFromInput(v("date"));
+      if(!title||title.length>120||!documentDate||!Object.hasOwn(documentKinds,kind))return error("Check document type, title and date.");
+      if(!await prisma.user.findFirst({where:{...team(false),id:workerId},select:{id:true}}))return error("Choose active agency staff.");
+      const file=await attachment(f,true);if(!file)return error("Select a valid PDF up to 10 MB.");
+      await prisma.$transaction(async tx=>{
+        await tx.employeePortalDocument.create({data:{workerId,kind,title,documentDate,data:file.bytes,publishedBy:user.id}});
+        await tx.notification.create({data:{userId:workerId,type:"GENERAL",title:"New employee document",body:"A document is available in your employee portal."}});
+      });
+    }else if(admin&&op==="archive"){
+      const result=await prisma.employeePortalDocument.updateMany({where:{id:v("id"),worker:team(false),archivedAt:null},data:{archivedAt:new Date()}});
+      if(!result.count)return error("Document already archived or unavailable.",409);
+    }else return error("Not permitted.",403);
+    for(const path of ["/worker","/worker/skills","/worker/portal","/admin/employee-portal","/admin"])revalidatePath(path,path==="/worker/portal"?"layout":"page");
+    return json({ok:true});
+  }catch{
+    return error("Could not confirm the change. Refresh and check before trying again.",500);
+  }
+}

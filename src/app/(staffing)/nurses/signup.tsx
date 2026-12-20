@@ -5,7 +5,7 @@ import { useState,useTransition,type ReactNode } from "react";
 import { NewPasswordFields,inputClass,submitClass } from "../../login/fields";
 import { applyForWork,type Outcome } from "../../enrollment";
 
-export function Signup({children}:{children:ReactNode}){
+export function Signup({children,referral}:{children:ReactNode;referral?:string}){
   const [state,set]=useState<Outcome>({});
   const [pending,run]=useTransition();
   if(state.message)return <div role="status" className="mt-5 space-y-4 rounded-xl bg-teal-50 p-5 text-sm leading-6 text-teal-950">
@@ -26,6 +26,7 @@ export function Signup({children}:{children:ReactNode}){
       <option value="Both">Registry & travel</option><option value="Registry">Registry shifts</option><option value="Travel">Travel contracts</option>
     </select></label>
     <label className="block">Experience & preferred location (optional)<textarea className={inputClass+" py-3 font-normal"} name="notes" rows={2} maxLength={600} placeholder="PACU, 3 years • Santa Clarita"/></label>
+    {referral&&<label className="block">Referral code (optional)<input name="referral" className={inputClass} maxLength={24} defaultValue={referral}/><span className="text-xs font-normal text-slate-600">Leave this blank if you don't wish to be counted as a referral. Only aggregate counts are shared.</span></label>}
     <input type="text" name="website" tabIndex={-1} autoComplete="off" hidden/>
     <NewPasswordFields/>
     <fieldset className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">

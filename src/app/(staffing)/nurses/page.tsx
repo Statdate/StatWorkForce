@@ -7,7 +7,9 @@ import styles from "../staffing.module.css";
 
 export const metadata: Metadata = { title: "For Nurses | Stat Workforce" };
 
-export default function Nurses() {
+export default async function Nurses({searchParams}:{searchParams:Promise<{ref?:string}>}) {
+  const ref=(await searchParams).ref;
+  const referral=typeof ref==="string"&&/^[a-f0-9]{24}$/.test(ref)?ref:"";
   return (
     <section className={`${styles.shell} ${styles.interior} ${styles.inquiryLayout}`}>
       <div>
@@ -23,7 +25,7 @@ export default function Nurses() {
       </div>
       <div id="signup" className={styles.panel}>
         <h2>Sign up for work opportunities</h2>
-        <Signup><RoleFields single={false} /><StaffSpecialties /></Signup>
+        <Signup referral={referral}><RoleFields single={false} /><StaffSpecialties /></Signup>
         <details id="inquiry" className="mt-6 border-t border-slate-200 pt-5">
           <summary className="text-sm font-semibold text-teal-900">Ask a question without signing up</summary>
           <InquiryForm type="NURSE" />

@@ -7,7 +7,7 @@ import { RefreshBoard } from "@/components/refresh-board";
 import { decideOffer, respond } from "../agency-actions";
 
 export type Listing = {
-  id: string; role: string; unit: string; travel: boolean; facility: string; city: string;
+  id: string; role: string; unit: string; travel: boolean; facility: string; city: string; state: string;
   date: string; hours: string; duration: string; status: string; reason: string;
   offer:string|null; activity: boolean; matched: boolean; available: boolean;
 };
@@ -19,13 +19,13 @@ const tabs = [
 ] as const;
 const group = (job: Listing) => job.activity ? "activity" : job.travel ? "travel" : "registry";
 
-export function AssignmentBoard({ listings }: { listings: Listing[] }) {
+export function AssignmentBoard({ listings,defaultTab }: { listings: Listing[];defaultTab?:"activity"|"travel" }) {
   const params = useSearchParams();
   const linked = params.get("job");
   const notice = params.get("notice");
   const target = listings.find(job => job.id === linked);
   const counts = tabs.map(t => listings.filter(job => group(job) === t.id).length);
-  const tab = tabs.find(t => t.id === (target ? group(target) : params.get("tab"))) ??
+  const tab = tabs.find(t => t.id === (target ? group(target) : params.get("tab")??defaultTab)) ??
     (listings.some(job=>job.matched) ? tabs[2] : tabs.find((_, i) => counts[i]) ?? tabs[2]);
   const jobs = listings.filter(job => group(job) === tab.id);
   if (target) jobs.unshift(...jobs.splice(jobs.indexOf(target), 1));
@@ -63,8 +63,11 @@ export function AssignmentBoard({ listings }: { listings: Listing[] }) {
 
 function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; linked?: string }) {
   const [search, setSearch] = useState("");
+  const [state,setState]=useState("");
+  const [specialty,setSpecialty]=useState("");
+  const states=[...new Set(jobs.map(j=>j.state).filter(Boolean))].sort(),roles=[...new Set(jobs.map(j=>j.role))].sort();
   const query = search.trim().toLowerCase();
-  const filtered = jobs.filter(job => [job.role, job.unit, job.facility, job.city, job.date, job.hours]
+  const filtered = jobs.filter(job => (!state||job.state===state)&&(!specialty||job.role===specialty)&&[job.role, job.unit, job.facility, job.city,job.state, job.date, job.hours]
     .join(" ").toLowerCase().includes(query));
   const viewport = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ up: false, down: false });
@@ -107,6 +110,7 @@ function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; link
       </label> : <div className="grow"/>}
       <RefreshBoard/>
     </div>
+    {jobs.length>0&&<div className="grid grid-cols-2 gap-2 px-3 pt-3 sm:px-5"><label className="text-xs font-semibold text-slate-600">Location<select aria-label="Job state" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" value={state} onChange={e=>setState(e.target.value)}><option value="">All states</option>{states.map(v=><option key={v}>{v}</option>)}</select></label><label className="text-xs font-semibold text-slate-600">Specialty<select aria-label="Job specialty" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" value={specialty} onChange={e=>setSpecialty(e.target.value)}><option value="">All specialties</option>{roles.map(v=><option key={v}>{v}</option>)}</select></label></div>}
     {jobs.length > 0 && <div className="flex min-h-12 items-center justify-between gap-1 px-3 py-1 sm:px-5">
       <p className="text-xs font-semibold text-slate-500" role="status">{filtered.length} {filtered.length === 1 ? "listing" : "listings"} · {linked && filtered[0]?.id === linked ? "Emailed opening shown first" : "Earliest first"}</p>
       {(edges.up || edges.down) && <div className="flex gap-2">
@@ -125,8 +129,8 @@ function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; link
       <div className="space-y-3 pb-3">
         {filtered.map(job => <JobCard key={job.id} job={job} featured={job.id === linked} />)}
         {!filtered.length && <div className="rounded-xl bg-slate-50 px-4 py-8 text-center">
-          <p className="text-sm font-semibold">{query ? "No matching assignments." : empty}</p>
-          {query && <button type="button" className="mt-2 p-2 text-sm font-bold text-teal-800 underline" onClick={() => setSearch("")}>Clear search</button>}
+          <p className="text-sm font-semibold">{query||state||specialty ? "No matching assignments." : empty}</p>
+          {(query||state||specialty) && <button type="button" className="mt-2 p-2 text-sm font-bold text-teal-800 underline" onClick={() => {setSearch("");setState("");setSpecialty("");}}>Clear search</button>}
         </div>}
       </div>
     </div>

@@ -54,9 +54,18 @@ export function ShiftInfo({ item }: { item: Pick<AgencyRequest,"startsAt"|"endsA
     {item.weeks && <p className={small}>{item.weeks} weeks · {item.weeklyHours} hours per week</p>}
   </div>;
 }
-export function StaffNav({active="assignments"}:{active?:"assignments"|"availability"|"credentials"|"skills"|"profile"|"timecards"}) {
-  return <nav aria-label="Staff navigation" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-center text-xs font-semibold sm:inline-flex sm:flex-wrap sm:gap-2 sm:text-sm">
-    {([["assignments","/worker","Assignments"],["timecards","/worker/timecards","Timecards"],["availability","/worker/availability","Availability"],["credentials","/worker/credentials","Credentials"],["skills","/worker/skills","Skills"],["profile","/worker/profile","Profile"]] as const).map(([id,href,name])=>
-      <Link key={id} href={href} aria-current={active===id?"page":undefined} className="rounded-lg px-1 py-3 text-slate-600 hover:bg-white/60 aria-[current=page]:bg-white aria-[current=page]:text-[#881629] aria-[current=page]:shadow-sm sm:px-3 lg:px-5">{name}</Link>)}
+export type StaffSection = "home"|"jobs"|"assignments"|"availability"|"tasks"|"credentials"|"skills"|"resources"|"timecards"|"pay"|"reimbursements"|"contacts"|"profile"|"preferences"|"referrals"|"help"|"notifications"|"catalog";
+const staffSections: {title:string;items:[StaffSection,string,string][]}[]=[
+  {title:"Work",items:[["home","/worker","Home"],["jobs","/worker/portal/jobs","Jobs"],["assignments","/worker/portal/assignments","Assignments"],["availability","/worker/availability","Availability"]]},
+  {title:"Readiness",items:[["tasks","/worker/portal/tasks","Task center"],["credentials","/worker/credentials","Credentials"],["skills","/worker/skills","Skills checklists"],["resources","/worker/portal/resources","Resources"]]},
+  {title:"Time & pay",items:[["timecards","/worker/timecards","Timecards"],["pay","/worker/portal/pay","Pay statements"],["reimbursements","/worker/portal/reimbursements","Reimbursements"]]},
+  {title:"Account & support",items:[["contacts","/worker/portal/contacts","Contacts"],["profile","/worker/profile","Profile"],["preferences","/worker/portal/preferences","Preferences"],["referrals","/worker/portal/referrals","Share & refer"],["help","/worker/portal/help","Help center"],["notifications","/worker/notifications","Notifications"]]},
+];
+export function StaffNav({active="home"}:{active?:StaffSection}) {
+  return <nav aria-label="Staff navigation" className="grid grid-cols-2 gap-x-3 gap-y-4 lg:grid-cols-1 lg:gap-y-4">
+    {staffSections.map(s=><section key={s.title} className="min-w-0 space-y-1">
+      <p className="px-2 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400">{s.title}</p>
+      {s.items.map(([id,href,name])=><Link key={id} href={href} aria-current={active===id||active==="catalog"&&id==="skills"?"page":undefined} className="block min-h-9 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-200 transition-colors hover:bg-white/10 aria-[current=page]:bg-white aria-[current=page]:font-bold aria-[current=page]:text-[#8b1020] lg:py-2.5">{name}</Link>)}
+    </section>)}
   </nav>;
 }

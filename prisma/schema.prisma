@@ -162,6 +162,11 @@ model JobType {
 
 model User {
   staffDocuments StaffDocument[]
+  portalRequests EmployeePortalRequest[]
+  portalDocuments EmployeePortalDocument[]
+  referrals EmployeeReferral[]
+  referralCode String? @unique
+  portalPreferences Json?
   assessments SkillAssessment[]
   agencyChecks AgencyCheck[]
   checklistMail ChecklistMail[]
@@ -915,4 +920,51 @@ model StaffDeadline {
   updatedBy String
   updatedAt DateTime @updatedAt
   @@id([workerId,item])
+}
+
+model EmployeePortalRequest {
+  id String @id @default(cuid())
+  workerId String
+  worker User @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  submissionKey String @unique
+  kind String
+  category String
+  subject String
+  details String
+  assignmentId String?
+  amountCents Int?
+  expenseDate DateTime? @db.Date
+  receipt Bytes?
+  receiptMime String?
+  status String @default("SUBMITTED")
+  reviewNote String?
+  reviewedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([workerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model EmployeePortalDocument {
+  id String @id @default(cuid())
+  workerId String
+  worker User @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  kind String
+  title String
+  documentDate DateTime @db.Date
+  data Bytes
+  publishedBy String
+  publishedAt DateTime @default(now())
+  archivedAt DateTime?
+  @@index([workerId, kind, documentDate])
+}
+
+model EmployeeReferral {
+  id String @id @default(cuid())
+  workerId String
+  worker User @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  applicationId String @unique
+  createdAt DateTime @default(now())
+  activatedAt DateTime?
+  @@index([workerId, createdAt])
 }

@@ -12,6 +12,7 @@ const sections = [
   ["/admin/hospitals", "Hospital CRM", "M5 21V3h14v18M2 21h20M12 6v6M9 9h6M10 21v-5h4v5"],
   ["/admin/staff", "Agency staff", "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 5a4 4 0 0 1 0 7M19 15q3 1 3 6"],
   ["/admin/staff?tab=due", "Expiring & tasks", "M8 5H4v16h16V5h-4M8 3h8v4H8zM8 14l3 3 5-6"],
+  ["/admin/employee-portal", "Employee portal", "M4 4h16v16H4z M8 9h8 M8 13h8 M8 17h4"],
   ["/admin/inquiries", "Inquiries", "M3 5h18v14H3zM3 6l9 7 9-7"],
   ["/admin/action-center", "Follow-ups", "M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M7 15l3 3 6-6"],
 ];
