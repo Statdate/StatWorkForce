@@ -50,13 +50,13 @@ test("branded HTML escapes input, keeps private links intact and has a text alte
 });
 
 import * as questionBank from "../src/lib/skills.ts";
-test("all ten skill sets are complete with eight questions per section and annual renewal",()=>{
+test("all ten original skill sets remain intact with eight questions per section and annual renewal",()=>{
   const {skills,sections,specialties,anniversary}=questionBank.default??questionBank;
   assert.equal(Object.keys(specialties).length,10);
   for(const key of Object.keys(specialties)){
-    assert.equal(skills(key).length,key==="PACU"?96:80);
-    assert.ok(sections(key).every(g=>g.items.length===8&&g.items.every(Boolean)));
-    assert.equal(new Set(skills(key)).size,skills(key).length);
+    assert.equal(skills(key,1).length,key==="PACU"?96:80);
+    assert.ok(sections(key,1).every(g=>g.items.length===8&&g.items.every(Boolean)));
+    assert.equal(new Set(skills(key,1)).size,skills(key,1).length);
   }
   assert.equal(anniversary("2028-02-29").toISOString().slice(0,10),"2029-02-28");
 });
@@ -90,3 +90,5 @@ test("new staff bundle uses valid, distinct review tasks and preserves custom cr
     assert.deepEqual(bundledCredentials({...p,credentialChecklist:["CCRN"]}),["CCRN",...want]);
   }
 });
+
+import "./icu-cvicu.mjs";
