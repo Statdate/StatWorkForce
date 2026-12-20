@@ -1492,3 +1492,32 @@ test("confirmed volunteers can clock in on the website and finish after shift en
   await p.close();
   await db.$disconnect();
 });
+
+test("staff profile saves specialties and leaves identity and approvals unchanged",async()=>{
+  const p=await page(375);
+  await login(p,"Staff",...staffAccess);
+  await role(p,"link","Profile").click();
+  await see(p,"My profile");
+  await see(p,staffAccess[0]);
+  const selected=p.locator('input[name=specialty]:checked');
+  const initial=await selected.evaluateAll(nodes=>nodes.map(n=>n.value));
+  for(const label of initial)await field(p,label).uncheck();
+  await button(p,"Save specialties").click();
+  await see(p,"Select at least one valid specialty.");
+  for(const label of initial)await field(p,label).check();
+  await field(p,"Endoscopy / GI").check();
+  await button(p,"Save specialties").click();
+  await see(p,"Specialties saved.");
+  await open(p,"/worker/profile");
+  assert.ok(await field(p,"Endoscopy / GI").isChecked());
+  await fits(p);
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const w=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]},include:{assessments:{where:{specialty:"GI",closedAt:null}}}});
+  assert.equal(w.accountType,"WORKER");
+  assert.equal(w.firstName,"Jamie");
+  assert.equal(w.assessments.length,1);
+  assert.equal(w.assessments[0].approvedAt,null);
+  await p.close();
+  await db.$disconnect();
+});

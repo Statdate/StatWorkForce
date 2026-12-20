@@ -54,9 +54,9 @@ export function ShiftInfo({ item }: { item: Pick<AgencyRequest,"startsAt"|"endsA
     {item.weeks && <p className={small}>{item.weeks} weeks · {item.weeklyHours} hours per week</p>}
   </div>;
 }
-export function StaffNav({active="assignments"}:{active?:"assignments"|"availability"|"credentials"|"skills"}) {
+export function StaffNav({active="assignments"}:{active?:"assignments"|"availability"|"credentials"|"skills"|"profile"}) {
   return <nav aria-label="Staff navigation" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-center text-xs font-semibold sm:inline-flex sm:gap-2 sm:text-sm">
-    {([["assignments","/worker","Assignments"],["availability","/worker/availability","Availability"],["credentials","/worker/credentials","Credentials"],["skills","/worker/skills","Skills"]] as const).map(([id,href,name])=>
-      <Link key={id} href={href} aria-current={active===id?"page":undefined} className="rounded-lg px-1 py-3 text-slate-600 hover:bg-white/60 aria-[current=page]:bg-white aria-[current=page]:text-[#881629] aria-[current=page]:shadow-sm sm:px-5">{name}</Link>)}
+    {([["assignments","/worker","Assignments"],["availability","/worker/availability","Availability"],["credentials","/worker/credentials","Credentials"],["skills","/worker/skills","Skills"],["profile","/worker/profile","Profile"]] as const).map(([id,href,name])=>
+      <Link key={id} href={href} aria-current={active===id?"page":undefined} className="rounded-lg px-1 py-3 text-slate-600 hover:bg-white/60 aria-[current=page]:bg-white aria-[current=page]:text-[#881629] aria-[current=page]:shadow-sm sm:px-3 lg:px-5">{name}</Link>)}
   </nav>;
 }
