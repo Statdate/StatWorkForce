@@ -10,7 +10,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{notice?
     prisma.agencyRequest.findMany({where:{agencyListing:true,closedAt:null,startsAt:{gt:new Date()},client:{isDemo:false,archivedAt:null}},include:{client:{select:{facilityName:true}}},orderBy:{startsAt:"asc"}})
   ]);
   return <AgencyShell name={user.firstName} current="/admin/openings">
-    <Intro title="Publish employee openings" subtitle="Hospital registry shifts already appear for matching staff. Use this page for additional openings." notice={(await searchParams).notice}/>
+    <Intro title="Publish employee openings" subtitle="Hospital shifts and travel assignments already appear for matching staff. Use this page for additional openings." notice={(await searchParams).notice}/>
     <div className="grid gap-4 lg:grid-cols-2"><form action={publishOpening} className={card+" grid grid-cols-2 gap-4 text-sm font-semibold"}>
       <label className="col-span-2">Approved facility<select required name="client" className={input}><option value="">Select facility</option>{clients.map(c=><option key={c.id} value={c.id}>{c.facilityName}</option>)}</select></label>
       <label>Type<select name="kind" className={input}><option value="registry">Registry shift</option><option value="travel">Travel contract</option></select></label>

@@ -73,7 +73,7 @@ export async function Overview({ query }: { query: Query }) {
           const fields = <><input type="hidden" name="version" value={requestVersion(r)}/><input type="hidden" name="client" value={query.client??""}/><input type="hidden" name="id" value={r.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
           const candidates = !expanded ? [] : nurses.map(n => {
             const answer = r.responses.find(a => a.workerId === n.id);
-            return { n, answer, fits: fit(n,r,true), available:fit(n,r,!!answer?.interestedAt) };
+            return { n, answer, fits: fit(n,r,true), available:fit(n,r,!r.weeks&&!!answer?.interestedAt) };
           }).filter(c => c.answer?.matchedAt || c.answer?.declinedAt || c.fits).sort((a,b) => Number(!!b.answer?.matchedAt) - Number(!!a.answer?.matchedAt) || Number(b.available)-Number(a.available));
           const nurseDetails = ({ n, answer, fits, available }:typeof candidates[number]) => <div className={line} key={n.id}>
                 <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? (answer.interestedAt&&!r.weeks&&!r.agencyListing?"Volunteer confirmed":"Offer accepted") : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : answer?.interestedAt ? (r.weeks?"Interested":"Volunteered") : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
@@ -120,11 +120,11 @@ export async function Overview({ query }: { query: Query }) {
             <div className="space-y-2 border-t border-slate-200 pt-3">
               {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
               {!r.agencyListing && remaining>0 && <p className="text-sm font-medium text-teal-900">
-                {r.weeks?"Private request. Match a nurse to send an offer.":"Visible to matching staff. Confirm a volunteer or send a direct offer."}
+                {r.weeks?"Visible in Travel jobs. Confirm the schedule before sending an offer.":"Visible to matching staff. Confirm a volunteer or send a direct offer."}
               </p>}
               {remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt).map(c=>({
                 id:c.n.id, name:c.n.firstName+" "+c.n.lastName+", "+c.n.nurseType,
-                volunteer:!!c.answer?.interestedAt&&!r.weeks&&!r.agencyListing, available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
+                interested:!!c.answer?.interestedAt&&!!r.weeks, volunteer:!!c.answer?.interestedAt&&!r.weeks&&!r.agencyListing, available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
               }))}/>}
             </div>
             <p className="text-xs leading-5 text-slate-600">Confirmed matches notify the hospital. Confirm clearance separately.</p>

@@ -26,7 +26,7 @@ export async function employeeJobs(id:string){
       client:{select:{facilityName:true,city:true,state:true}},responses:{where:{workerId:id},select:{interestedAt:true,matchedAt:true,acceptedAt:true}},
       _count:{select:{responses:{where:{matchedAt:{not:null}}}}}},
   });
-  return rows.filter(r=>r.responses[0]?.matchedAt || (r.agencyListing||!r.weeks) && (r.responses[0]?.interestedAt || r.quantity>r._count.responses))
+  return rows.filter(r=>r.responses[0]?.matchedAt || (r.responses[0]?.interestedAt || r.quantity>r._count.responses))
     .map(({quantity,_count,responses,...r})=>({...r,remaining:Math.max(0,quantity-_count.responses),response:responses[0]??null}));
 }
 export async function employeeSkills(id:string){

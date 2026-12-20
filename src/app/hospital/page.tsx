@@ -29,7 +29,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   ];
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
     <StaffingRefresh/>
-    <Intro title={client.facilityName} subtitle="Registry shifts go to matching staff. Stat Workforce confirms coverage. Travel requests go directly to the agency." notice={notice} />
+    <Intro title={client.facilityName} subtitle="Matching staff can see registry shifts and travel assignments. Stat Workforce confirms coverage." notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
       <section className={card}>
         <h2 className={heading}>{current ? "Edit request" : "Request staff"}</h2>

@@ -40,7 +40,7 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     const confirm=action==="confirm"&&!request.weeks&&!request.agencyListing&&!!response?.interestedAt&&!response.declinedAt;
     if ((action !== "match" && !confirm) || response?.matchedAt || request.responses.filter(r => r.matchedAt).length >= request.quantity) return "Check remaining openings.";
     const worker = await tx.user.findFirst({ where: { id: workerId, ...team(demo) }, select: rosterSelect(reviewedAt) });
-    if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || !!response?.interestedAt)) return "Check availability, role, specialty and other matches.";
+    if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (!request.weeks&&!!response?.interestedAt))) return "Check availability, role, specialty and other matches.";
     if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
     await tx.shiftNotice.deleteMany({where:key});
     if(confirm){

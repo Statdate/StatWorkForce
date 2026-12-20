@@ -457,9 +457,10 @@ test("travel inquiry, role boundaries, due tasks and retired demo access",async(
   await field(p,"Shift date").fill(day(40));await field(p,"Start").fill("07:00");await field(p,"End").fill("19:00");
   await button(p,"Submit staffing request").click();await see(p,"Request sent");
   await open(nurse,"/worker");await role(nurse,"tab","Travel jobs").click();
-  await see(nurse,"No travel jobs available");
-  assert.equal(await button(nurse,"Submit interest").count(),0);
+  await see(nurse,"PACU travel");await see(nurse,"13 weeks · 36 h/week");
+  await button(nurse,"Submit interest").click();await see(nurse,"Travel interest sent.");
   await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*PACU travel/}).click();
+  await agency.locator('optgroup[label="Interested in travel"] option').waitFor({state:"attached"});
   await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Match & send offer").click();await see(agency,"Match saved.");
@@ -574,6 +575,9 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await current.click();await see(client,"PACU travel");
   assert.equal(await past.getAttribute("aria-expanded"),"false");
   await client.setViewportSize({width:768,height:880});
+  const travel=client.locator("article").filter({hasText:"PACU travel"});
+  await travel.getByText("Cancel request",{exact:true}).click();
+  await button(travel,"Confirm cancellation").click();await travel.waitFor({state:"hidden"});
   await open(p,"/worker");await p.getByText("Remove",{exact:true}).click();
   await button(p,"Confirm removal").click();await see(p,"Availability removed.");
 });
@@ -844,13 +848,12 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
       }
       return request;
     }
-    assert.equal(queued,0);
-    // Exercise opt-in delivery separately using an independent agency listing fixture.
-    const {clientId,nurseType,quantity,startsAt,endsAt,weeks,weeklyHours}=request;
-    const listing=await db.agencyRequest.create({data:{agencyListing:true,unit:unit+" listing",clientId,nurseType,
-      specialty,quantity,startsAt,endsAt,weeks,weeklyHours}});
-    await queueJobAlerts(db,listing);
-    return listing;
+    if(unit==="Different specialty"){
+      assert.equal(queued,0);
+      await open(nurse,"/worker?job="+request.id);
+      await see(nurse,"That opening is no longer available");
+    }
+    return request;
   }
   try{
     await open(nurse,"/worker");
