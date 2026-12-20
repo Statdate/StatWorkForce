@@ -332,7 +332,15 @@ test("owner sets, changes and clears employee completion deadlines",async()=>{
   await button(agency,"Clear selected dates").click();
   await see(agency,"Deadlines cleared.");
   await open(nurse,"/worker");
-  assert.equal(await nurse.getByText(/Overdue ·|Due ·/).count(),0);
+  // Clearing requirements must leave the independently assigned manual task intact.
+  assert.equal(await nurse.getByText(/Overdue ·|Due ·/).count(),1);
+  await see(nurse,"Add BLS document");
+  assert.equal(await nurse.getByText("Due · "+date,{exact:true}).count(),0);
+  assert.equal(await nurse.getByText(/Overdue ·/).count(),0);
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  assert.equal(await db.staffDeadline.count({where:{worker:{email:staffAccess[0]}}}),0);
+  await db.$disconnect();
 });
 
 test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async()=>{
