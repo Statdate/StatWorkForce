@@ -48,6 +48,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <p className="mt-3 text-sm text-slate-200">{n.email||"No email on file"} · {n.phone||"No phone on file"}</p>
     </header>
     {notice && <p role="status" className="mb-4 rounded-lg bg-teal-50 p-3">{notice}</p>}
+    <Link href={"/admin/staff/"+id+"/training"} className={button+" mb-4 inline-block"}>Learning &amp; training →</Link>
     <Deadlines worker={id} items={deadlines.items} today={today}/>
     <details className="mb-3 rounded-xl border border-slate-200 bg-white p-4">
       <summary className="cursor-pointer font-bold">Skills &amp; competencies · {n.assessments.length} assigned</summary>

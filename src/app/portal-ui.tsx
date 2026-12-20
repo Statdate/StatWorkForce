@@ -54,10 +54,10 @@ export function ShiftInfo({ item }: { item: Pick<AgencyRequest,"startsAt"|"endsA
     {item.weeks && <p className={small}>{item.weeks} weeks · {item.weeklyHours} hours per week</p>}
   </div>;
 }
-export type StaffSection = "home"|"jobs"|"assignments"|"availability"|"tasks"|"credentials"|"skills"|"resources"|"timecards"|"pay"|"reimbursements"|"contacts"|"profile"|"preferences"|"referrals"|"help"|"notifications"|"catalog";
+export type StaffSection = "home"|"jobs"|"assignments"|"availability"|"tasks"|"credentials"|"skills"|"training"|"resources"|"timecards"|"pay"|"reimbursements"|"contacts"|"profile"|"preferences"|"referrals"|"help"|"notifications"|"catalog";
 const staffSections: {title:string;items:[StaffSection,string,string][]}[]=[
   {title:"Work",items:[["home","/worker","Home"],["jobs","/worker/portal/jobs","Jobs"],["assignments","/worker/portal/assignments","Assignments"],["availability","/worker/availability","Availability"]]},
-  {title:"Readiness",items:[["tasks","/worker/portal/tasks","Task center"],["credentials","/worker/credentials","Credentials"],["skills","/worker/skills","Skills checklists"],["resources","/worker/portal/resources","Resources"]]},
+  {title:"Readiness",items:[["tasks","/worker/portal/tasks","Task center"],["credentials","/worker/credentials","Credentials"],["skills","/worker/skills","Skills checklists"],["training","/worker/training","Learning & training"],["resources","/worker/portal/resources","Resources"]]},
   {title:"Time & pay",items:[["timecards","/worker/timecards","Timecards"],["pay","/worker/portal/pay","Pay statements"],["reimbursements","/worker/portal/reimbursements","Reimbursements"]]},
   {title:"Account & support",items:[["contacts","/worker/portal/contacts","Contacts"],["profile","/worker/profile","Profile"],["preferences","/worker/portal/preferences","Preferences"],["referrals","/worker/portal/referrals","Share & refer"],["help","/worker/portal/help","Help center"],["notifications","/worker/notifications","Notifications"]]},
 ];

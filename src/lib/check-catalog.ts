@@ -25,6 +25,8 @@ export const catalog: Record<string,string>[]=[
   },
   {
     SKILLS:"Observed specialty skills validation", KNOWLEDGE:"Clinical knowledge assessment", MANDATORY:"Mandatory education", REMEDIATE:"Remediation and reassessment", MEDICATION:"Medication competency", ANNUAL:"Annual competency assessment",
+    PRIVACY_AWARENESS:"Privacy and confidentiality awareness", HAND_HYGIENE_AWARENESS:"Hand hygiene awareness",
+    HARASSMENT:"Sexual harassment prevention", BLOODBORNE:"Bloodborne pathogens and exposure control training",
     HIPAA:"HIPAA training", OSHA:"OSHA training", INFECTION:"Infection prevention", FIRE:"Fire safety",
     VIOLENCE:"Workplace violence prevention",
   },

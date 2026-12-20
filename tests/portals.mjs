@@ -302,6 +302,43 @@ test("require staff email, create a single-use invitation, activate and sign in 
   await see(nurse,"Add BLS document");await fits(nurse);await nurse.waitForURL("**/worker");
 });
 
+test("learning center auto-scores only native awareness; external evidence remains pending",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {learningCourses}=load("../src/lib/training-catalog.ts",import.meta.url);
+  const worker=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]},select:{id:true}});
+  const privacy=await db.agencyCheck.findFirstOrThrow({where:{workerId:worker.id,key:"PRIVACY_AWARENESS",active:true}});
+  const hipaa=await db.agencyCheck.findFirstOrThrow({where:{workerId:worker.id,key:"HIPAA",active:true}});
+  const harassment=await db.agencyCheck.findFirstOrThrow({where:{workerId:worker.id,key:"HARASSMENT",active:true}});
+  const native=learningCourses.find(c=>c.key===privacy.key);
+  const correct=Object.fromEntries(native.questions.map((q,i)=>["answer"+i,String(q.correct)]));
+  const wrong=Object.fromEntries(native.questions.map((q,i)=>["answer"+i,String((q.correct+1)%q.choices.length)]));
+  const submit=(p,check,extra)=>p.request.post(url+"/api/employee/training",{headers:{"x-learning-action":"1"},multipart:{check,action:"quiz",revision:"1",attest:"yes",...extra}});
+  await open(nurse,"/worker/training");await fits(nurse);
+  await see(nurse,"Learning & training");
+  assert.equal((await submit(agency,privacy.id,correct)).status(),403);
+  assert.equal((await submit(client,privacy.id,correct)).status(),403);
+  assert.equal((await submit(nurse,"not-this-employee",correct)).status(),404);
+  assert.equal((await submit(nurse,privacy.id,{...correct,revision:"99"})).status(),400);
+  const failed=await submit(nurse,privacy.id,wrong);assert.equal(failed.status(),200);assert.equal((await failed.json()).passed,false);
+  assert.equal((await db.agencyCheck.findUniqueOrThrow({where:{id:privacy.id}})).completedOn,null);
+  const passed=await submit(nurse,privacy.id,correct);assert.equal(passed.status(),200);assert.equal((await passed.json()).passed,true);
+  assert.ok((await db.agencyCheck.findUniqueOrThrow({where:{id:privacy.id}})).completedOn);
+  assert.equal((await submit(nurse,privacy.id,correct)).status(),409);
+  assert.equal((await db.agencyCheck.findUniqueOrThrow({where:{id:hipaa.id}})).completedOn,null);
+  assert.equal((await submit(nurse,hipaa.id,correct)).status(),400);
+  const upload=await nurse.request.post(url+"/api/employee/training",{headers:{"x-learning-action":"1"},multipart:{check:harassment.id,action:"certificate",file:{name:"evidence.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\nsynthetic test fixture")}}});
+  assert.equal(upload.status(),200);
+  assert.equal((await db.agencyCheck.findUniqueOrThrow({where:{id:harassment.id}})).completedOn,null);
+  const evidence=await db.staffDocument.findFirstOrThrow({where:{workerId:worker.id,checkId:harassment.id}});
+  const privateLink=url+"/api/admin/staff/"+worker.id+"/documents?file="+evidence.id;
+  assert.equal((await nurse.request.get(privateLink)).status(),403);
+  assert.equal((await client.request.get(privateLink)).status(),403);
+  assert.equal((await agency.request.get(privateLink)).status(),200);
+  await open(agency,"/admin/staff/"+worker.id+"/training");await see(agency,"Latest knowledge checks");await fits(agency);
+  await db.$disconnect();
+});
+
 test("owner sets, changes and clears employee completion deadlines",async()=>{
   await open(agency,"/admin/staff");
   await role(agency,"link","Jamie Example, RN").click();
