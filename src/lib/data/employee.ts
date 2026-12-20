@@ -1,5 +1,6 @@
 import "server-only";
 import { getApiUser } from "@/lib/dal";
+import { hospitalShifts } from "@/lib/staff-openings";
 import { staffId } from "@/lib/agency-scope";
 import { getBearerToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -17,14 +18,15 @@ export async function employeeProfile(id:string){
 }
 export async function employeeJobs(id:string){
   const now=new Date();
+  const worker=await prisma.user.findUniqueOrThrow({where:{id},select:{nurseType:true,specialties:true}});
   const rows=await prisma.agencyRequest.findMany({
     where:{closedAt:null,startsAt:{gt:now},client:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}},
-      OR:[{agencyListing:true,client:{status:{in:["APPROVED","ACTIVE_CLIENT"]}}},{responses:{some:{workerId:id,matchedAt:{not:null}}}}]},
+      OR:[hospitalShifts(worker),{agencyListing:true,client:{status:{in:["APPROVED","ACTIVE_CLIENT"]}}},{responses:{some:{workerId:id,matchedAt:{not:null}}}}]},
     orderBy:{startsAt:"asc"},select:{id:true,agencyListing:true,specialty:true,nurseType:true,unit:true,startsAt:true,endsAt:true,weeks:true,weeklyHours:true,quantity:true,
       client:{select:{facilityName:true,city:true,state:true}},responses:{where:{workerId:id},select:{interestedAt:true,matchedAt:true,acceptedAt:true}},
       _count:{select:{responses:{where:{matchedAt:{not:null}}}}}},
   });
-  return rows.filter(r=>r.responses[0]?.matchedAt || r.agencyListing && (r.responses[0]?.interestedAt || r.quantity>r._count.responses))
+  return rows.filter(r=>r.responses[0]?.matchedAt || (r.agencyListing||!r.weeks) && (r.responses[0]?.interestedAt || r.quantity>r._count.responses))
     .map(({quantity,_count,responses,...r})=>({...r,remaining:Math.max(0,quantity-_count.responses),response:responses[0]??null}));
 }
 export async function employeeSkills(id:string){

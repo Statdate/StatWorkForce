@@ -7,7 +7,7 @@ export async function respondForUser(user: CurrentUser, form: FormData) {
   const requestId = value(form,"id"), workerId = user.id;
   return prisma.$transaction(async tx => {
     const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, agencyListing:true, client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
+      where: { id: requestId, OR:[{agencyListing:true},{weeks:null,client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
       include: { responses: true },
     });
     if (!request) return "That assignment is no longer open.";

@@ -64,6 +64,7 @@ export async function Overview({ query }: { query: Query }) {
           const matches = matched(r);
           const accepted=r.responses.filter(a=>a.acceptedAt).length;
           const waiting=matches-accepted, remaining=r.quantity-matches;
+          const volunteers=r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).length;
           const expanded=query.edit===r.id;
           const failed=r.responses.some(a=>a.matchedAt && a.notices.some(m=>!m.sentAt&&!m.nextAttemptAt));
           const declined=remaining>0 && r.responses.some(a=>a.declinedAt);
@@ -72,12 +73,12 @@ export async function Overview({ query }: { query: Query }) {
           const fields = <><input type="hidden" name="version" value={requestVersion(r)}/><input type="hidden" name="client" value={query.client??""}/><input type="hidden" name="id" value={r.id} /><input type="hidden" name="mode" value={demo ? "demo" : "live"} /></>;
           const candidates = !expanded ? [] : nurses.map(n => {
             const answer = r.responses.find(a => a.workerId === n.id);
-            return { n, answer, fits: fit(n,r,true), available:fit(n,r,r.agencyListing && !!answer?.interestedAt) };
+            return { n, answer, fits: fit(n,r,true), available:fit(n,r,!!answer?.interestedAt) };
           }).filter(c => c.answer?.matchedAt || c.answer?.declinedAt || c.fits).sort((a,b) => Number(!!b.answer?.matchedAt) - Number(!!a.answer?.matchedAt) || Number(b.available)-Number(a.available));
           const nurseDetails = ({ n, answer, fits, available }:typeof candidates[number]) => <div className={line} key={n.id}>
-                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? "Offer accepted" : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
+                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? "Offer accepted" : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : answer?.interestedAt ? (r.weeks?"Interested":"Volunteered") : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
                   {answer?.matchedAt && answer.notices.map(mail=><p key={mail.id} className={"text-xs font-semibold "+(mail.sentAt?"text-teal-800":mail.nextAttemptAt?"text-amber-800":"text-red-800")}>
-                    {mail.kind==="offer"?"Nurse":mail.kind==="admin"?"Admin":"Hospital"} email · {mail.sentAt?"Sent":mail.nextAttemptAt?"Queued":"Failed · check address"}
+                    {(mail.kind==="offer"||mail.kind==="confirmation")?"Nurse":mail.kind==="admin"?"Admin":"Hospital"} email · {mail.sentAt?"Sent":mail.nextAttemptAt?"Queued":"Failed · check address"}
                   </p>)}
                   {answer?.matchedAt && answer.notices.some(m=>!m.sentAt&&!m.nextAttemptAt) && <form action={manageRequest}>{fields}
                     <input type="hidden" name="worker" value={n.id}/><button name="action" value="retry" className={subtle}>Retry failed email</button>
@@ -90,7 +91,7 @@ export async function Overview({ query }: { query: Query }) {
                   <input type="hidden" name="accepted" value={answer?.acceptedAt?.toISOString()??""}/>
                   {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="coordinated" value="yes" required/>I’ve coordinated this cancellation</label>}
                   {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
-                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match & send offer"}</button>
+                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "confirm" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "Confirm volunteer" : "Match & send offer"}</button>
                 </form>}
               </div>;
           return <article key={r.id}>
@@ -98,6 +99,7 @@ export async function Overview({ query }: { query: Query }) {
               className={"grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-2 gap-y-1 rounded-xl px-4 py-3 hover:bg-slate-50 focus-visible:outline-teal-700 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_16px] sm:gap-x-5 sm:px-5 sm:py-4 "+(expanded?"bg-slate-50":"")}>
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-x-2 font-bold tracking-tight">{r.client.facilityName}
+                  {remaining>0&&volunteers>0&&<span className="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-900">{volunteers} {r.weeks?"interested":"volunteered"}</span>}
                   {!r.reviewedAt && <span className="text-xs font-semibold text-rose-800">New</span>}
                 </span>
                 <span className="block text-sm text-slate-600">{r.specialty} {r.nurseType}{r.unit.toLowerCase()!==r.specialty.toLowerCase()?" · "+r.unit:""}{r.weeks?" · Travel":""}</span>
@@ -112,20 +114,20 @@ export async function Overview({ query }: { query: Query }) {
             {expanded && <div className="space-y-3 px-4 pb-5 pt-3 sm:px-5">
             <div className={line}>
               <span className={pill}>{r.weeks ? "Travel · "+r.weeks+" weeks · "+r.weeklyHours+" h/week" : "Registry"} · {accepted} accepted · {waiting} pending · {remaining} open</span>
-              {!r.reviewedAt && <form action={manageRequest}>{fields}<button className={subtle} name="action" value="review">Mark reviewed only</button></form>}
+              {!r.reviewedAt && <form action={manageRequest}>{fields}<button className={subtle} name="action" value="review">Mark reviewed</button></form>}
             </div>
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
             <div className="space-y-2 border-t border-slate-200 pt-3">
               {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
-              {!r.agencyListing && remaining>0 && !matches && <p className="text-sm font-medium text-teal-900">
-                {r.reviewedAt ? "No active offer. " : "Reviewing keeps this request private. "}Only the nurse you match will see the offer in My activity.
+              {!r.agencyListing && remaining>0 && <p className="text-sm font-medium text-teal-900">
+                {r.weeks?"Private request. Match a nurse to send an offer.":"Visible to matching staff. Confirm a volunteer or send a direct offer."}
               </p>}
               {remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt).map(c=>({
                 id:c.n.id, name:c.n.firstName+" "+c.n.lastName+", "+c.n.nurseType,
-                available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
+                volunteer:!!c.answer?.interestedAt&&!r.weeks&&!r.agencyListing, available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
               }))}/>}
             </div>
-            <p className="text-xs leading-5 text-slate-600">Acceptance emails you and the hospital. Confirm clearance separately.</p>
+            <p className="text-xs leading-5 text-slate-600">Confirmed matches notify the hospital. Confirm clearance separately.</p>
             </div>}
           </article>;
         })}

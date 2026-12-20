@@ -10,7 +10,8 @@ async function queue(tx:Prisma.TransactionClient,workerId:string,job:Pick<Agency
   }
 }
 export async function queueEmployeeOpening(tx:Prisma.TransactionClient,job:AgencyRequest){
-  if(!job.agencyListing)return;
+  if(!job.agencyListing&&job.weeks)return;
+  if(!job.agencyListing&&!await tx.agencyHospital.findFirst({where:{id:job.clientId,portalHospitalId:{not:null},isDemo:false,archivedAt:null,status:{not:"INACTIVE"}},select:{id:true}}))return;
   const workers=await tx.user.findMany({where:{...team(false),nurseType:job.nurseType,specialties:{has:job.specialty},...(job.weeks?{pushTravel:true}:{pushRegistry:true})},select:{id:true}});
   for(const w of workers)await queue(tx,w.id,job,"opening");
 }
@@ -21,13 +22,13 @@ const pushUrl="https://exp.host/--/api/v2/push/send";
 async function send(id:string,sendRequest:typeof fetch){
   const now=new Date();
   if(!(await prisma.employeePush.updateMany({where:{id,acceptedAt:null,nextAttemptAt:{lte:now}},data:{attempts:{increment:1},nextAttemptAt:new Date(+now+300000)}})).count)return;
-  const row=await prisma.employeePush.findUnique({where:{id},include:{worker:{select:{id:true,hospitalId:true,accountType:true,isActive:true,nurseType:true,specialties:true,expoPushToken:true,pushRegistry:true,pushTravel:true}},request:{include:{client:{select:{isDemo:true,archivedAt:true,status:true}},responses:{select:{workerId:true,matchedAt:true,acceptedAt:true,declinedAt:true}}}}}});
+  const row=await prisma.employeePush.findUnique({where:{id},include:{worker:{select:{id:true,hospitalId:true,accountType:true,isActive:true,nurseType:true,specialties:true,expoPushToken:true,pushRegistry:true,pushTravel:true}},request:{include:{client:{select:{portalHospitalId:true,isDemo:true,archivedAt:true,status:true}},responses:{select:{workerId:true,matchedAt:true,acceptedAt:true,declinedAt:true}}}}}});
   if(!row)return;
   const {worker:w,request:j,attempts,event}=row;const mine=j.responses.find(r=>r.workerId===w.id);
   const offer=event.startsWith("offer:");
   const valid=w.hospitalId===team(false).hospitalId&&w.accountType==="WORKER"&&w.isActive&&!j.closedAt&&j.startsAt>now&&!j.client.isDemo&&!j.client.archivedAt&&j.client.status!=="INACTIVE"&&
     (offer?!!mine?.matchedAt&&event==="offer:"+mine.matchedAt.toISOString()&&!mine.acceptedAt&&!mine.declinedAt:
-      j.agencyListing&&["APPROVED","ACTIVE_CLIENT"].includes(j.client.status)&&w.nurseType===j.nurseType&&w.specialties.includes(j.specialty)&&(j.weeks?w.pushTravel:w.pushRegistry)&&!mine?.matchedAt&&j.responses.filter(r=>r.matchedAt).length<j.quantity);
+      (j.agencyListing?["APPROVED","ACTIVE_CLIENT"].includes(j.client.status):!j.weeks&&!!j.client.portalHospitalId)&&w.nurseType===j.nurseType&&w.specialties.includes(j.specialty)&&(j.weeks?w.pushTravel:w.pushRegistry)&&!mine&&j.responses.filter(r=>r.matchedAt).length<j.quantity);
   if(!valid||!w.expoPushToken||attempts>4){await prisma.employeePush.updateMany({where:{id,attempts},data:{nextAttemptAt:null}});return;}
   let accepted=false,permanent=false;
   try{

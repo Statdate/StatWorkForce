@@ -22,7 +22,7 @@ async function sendOne(id:string,deliver:Deliver){
   const {response,kind,attempts}=row;
   const {worker,request:r}=response;
   const c=r.client;
-  const offer=kind==="offer";
+  const offer=kind==="offer",confirmed=kind==="confirmation";
   const live=team(false);
   if(c.isDemo||c.archivedAt||c.status==="INACTIVE"||r.closedAt||r.startsAt<=new Date()||
     !response.matchedAt||response.declinedAt||offer===!!response.acceptedAt||
@@ -32,11 +32,11 @@ async function sendOne(id:string,deliver:Deliver){
   }
   const users=c.portalHospital?.users;
   const hospitalEmail=c.staffingContactEmail?.trim()||(users?.length===1?users[0].email:null);
-  const email=offer?worker.email:kind==="admin"?(process.env.AGENCY_ADMIN_EMAIL?.trim()||"anthony@statworkforce.com"):hospitalEmail;
+  const email=offer||confirmed?worker.email:kind==="admin"?(process.env.AGENCY_ADMIN_EMAIL?.trim()||"anthony@statworkforce.com"):hospitalEmail;
   const label=r.weeks?"travel assignment":"shift";
-  const subject=offer?"New "+r.specialty+" "+label+" offer | Stat Workforce":"Nurse accepted your "+label+" | Stat Workforce";
+  const subject=confirmed?"Your shift was confirmed | Stat Workforce":offer?"New "+r.specialty+" "+label+" offer | Stat Workforce":"Nurse accepted your "+label+" | Stat Workforce";
   const text=[
-    offer?"Hi "+worker.firstName+", please review this "+label+" and accept or decline in your staff portal.":
+    confirmed?"Hi "+worker.firstName+", Stat Workforce confirmed you for the shift you volunteered for.":offer?"Hi "+worker.firstName+", please review this "+label+" and accept or decline in your staff portal.":
       worker.firstName+" "+worker.lastName+" accepted the following "+label+".",
     [c.facilityName,c.city].filter(Boolean).join(" · "),
     r.specialty+" "+r.nurseType+" · "+r.unit,
@@ -44,7 +44,7 @@ async function sendOne(id:string,deliver:Deliver){
     r.weeks?r.weeks+" weeks · "+r.weeklyHours+" hours per week":"",
     offer?"Sign in with your staff email. Only you can respond to this offer.":
       "Stat Workforce will confirm final clearance and reporting instructions separately.",
-    site+(offer?"/worker?job="+encodeURIComponent(r.id):kind==="admin"?"/admin?view=offers":"/hospital"),
+    site+(offer||confirmed?"/worker?job="+encodeURIComponent(r.id):kind==="admin"?"/admin?view=offers":"/hospital"),
     offer?"Wait for final confirmation from Stat Workforce before reporting.":""
   ].filter(Boolean).join("\n\n");
   const sent=email && await deliver(email,subject,text).catch(()=>"failed")==="accepted";

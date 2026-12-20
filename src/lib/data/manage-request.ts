@@ -19,9 +19,7 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     const reviewedAt = new Date();
     if (action === "review") {
       await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
-      return request.agencyListing || request.responses.some(r=>r.matchedAt)
-        ? "Request reviewed."
-        : "Request reviewed. No offer sent. Choose a nurse to send a private offer.";
+      return request.weeks || request.agencyListing ? "Request reviewed." : "Request reviewed. Matching staff can already volunteer.";
     }
     const key = { requestId, workerId };
     const response = request.responses.find(r => r.workerId === workerId);
@@ -39,11 +37,18 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
       else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });
       return "Match removed. You can select another nurse.";
     }
-    if (action !== "match" || response?.matchedAt || request.responses.filter(r => r.matchedAt).length >= request.quantity) return "Check remaining openings.";
+    const confirm=action==="confirm"&&!request.weeks&&!request.agencyListing&&!!response?.interestedAt&&!response.declinedAt;
+    if ((action !== "match" && !confirm) || response?.matchedAt || request.responses.filter(r => r.matchedAt).length >= request.quantity) return "Check remaining openings.";
     const worker = await tx.user.findFirst({ where: { id: workerId, ...team(demo) }, select: rosterSelect(reviewedAt) });
-    if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (request.agencyListing && !!response?.interestedAt))) return "Check availability, role, specialty and other matches.";
+    if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || !!response?.interestedAt)) return "Check availability, role, specialty and other matches.";
     if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
     await tx.shiftNotice.deleteMany({where:key});
+    if(confirm){
+      await tx.agencyResponse.update({where:{requestId_workerId:key},data:{matchedAt:reviewedAt,acceptedAt:reviewedAt}});
+      await tx.shiftNotice.createMany({data:["confirmation","hospital","admin"].map(kind=>({...key,kind}))});
+      await tx.agencyRequest.update({where:{id:requestId},data:{reviewedAt}});
+      return "Volunteer confirmed. Confirmation emails queued.";
+    }
     await tx.agencyResponse.upsert({ where:{requestId_workerId:key}, create:{...key,matchedAt:reviewedAt},
       update:{matchedAt:reviewedAt,acceptedAt:null,declinedAt:null} });
     if(!demo){await tx.shiftNotice.create({data:{...key,kind:"offer"}});await queueEmployeeOffer(tx,workerId,request,reviewedAt);}

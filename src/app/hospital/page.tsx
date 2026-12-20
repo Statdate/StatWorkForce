@@ -29,7 +29,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   ];
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
     <StaffingRefresh/>
-    <Intro title={client.facilityName} subtitle="Your requests go directly to Stat Workforce for private matching." notice={notice} />
+    <Intro title={client.facilityName} subtitle="Registry shifts go to matching staff. Stat Workforce confirms coverage. Travel requests go directly to the agency." notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
       <section className={card}>
         <h2 className={heading}>{current ? "Edit request" : "Request staff"}</h2>
@@ -48,7 +48,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
             <p className="col-span-2 text-teal-800">Enter the first shift of the contract below.</p>
           </>}
           <Times slot={current} />
-          <label className="col-span-2">Notes for Stat Workforce (optional)<textarea className={input} name="notes" defaultValue={current?.notes ?? ""} maxLength={500} placeholder="Coverage requirements only. No patient information." /></label>
+          <label className="col-span-2">Private notes for Stat Workforce (optional)<textarea className={input} name="notes" defaultValue={current?.notes ?? ""} maxLength={500} placeholder="Coverage requirements only. No patient information." /></label>
           <button className={button + " col-span-2"}>{current ? "Save changes" : "Submit staffing request"}</button>
         </SaveForm>
       </section>

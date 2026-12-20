@@ -3,9 +3,10 @@
 import { respondForUser, decideOfferForUser } from "@/lib/data/agency-responses";
 import { changeRequest } from "@/lib/data/manage-request";
 import { alertOwner } from "@/lib/mobile-owner";
-import { processEmployeePushes } from "@/lib/employee-push";
+import { queueJobAlerts } from "@/lib/job-alerts";
+import { queueEmployeeOpening, processEmployeePushes } from "@/lib/employee-push";
 import { after } from "next/server";
-import { dispatchShiftNotices } from "@/lib/staff-mail";
+import { dispatchJobAlerts, dispatchShiftNotices } from "@/lib/staff-mail";
 import { choices } from "@/lib/credential-tracker";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -60,21 +61,37 @@ export async function submitRequest(form: FormData) {
       }, select: {id:true}});
       if (existing) return "This shift is already listed. Change its headcount instead of submitting a duplicate.";
       if (edit) {
+        const prior=await tx.agencyRequest.findFirst({where:{id:edit,clientId:client.id,agencyListing:false},
+          include:{responses:{where:{interestedAt:{not:null}},select:{workerId:true}}}});
+        if(!prior)return "Request unavailable.";
+        const revised=prior.specialty!==specialty||prior.nurseType!==nurseType||prior.unit!==unit||
+          +prior.startsAt!==+slot.startsAt||+prior.endsAt!==+slot.endsAt||prior.weeks!==data.weeks;
+        if(revised&&prior.responses.length)return "Staff volunteered for these hours. Cancel and repost to change shift details.";
         const changed = await tx.agencyRequest.updateMany({
           where: {id:edit, agencyListing:false, clientId: client.id, closedAt:null, startsAt:{gt:new Date()}, responses:{none:{matchedAt:{not:null}}}},
           data: {...data, reviewedAt: null},
         });
         if (!changed.count) return "This request has changed or received a response. Refresh to see its status.";
+        if(revised&&!travel){
+          const job=await tx.agencyRequest.findUniqueOrThrow({where:{id:edit}});
+          await queueJobAlerts(tx,job);
+          await queueEmployeeOpening(tx,job);
+        }
         await alertOwner(tx,"Hospital request updated",client.facilityName+" · "+unit,edit);
       } else {
         const r=await tx.agencyRequest.create({data:{...data,agencyListing:false}});
+        if(!travel){
+          await queueJobAlerts(tx,r);
+          await queueEmployeeOpening(tx,r);
+        }
         await alertOwner(tx,"New hospital request",client.facilityName+" · "+unit,r.id);
       }
       return null;
     }, { isolationLevel: "Serializable" });
   } catch { return { error: "Couldn’t confirm the request. Check your request list before retrying." }; }
   if (problem) return { error: problem };
-  finish("/hospital", edit ? "Request updated and sent for review." : "Request sent to Stat Workforce. Track it below.");
+  if(!travel)after(async()=>{await Promise.allSettled([dispatchJobAlerts(),processEmployeePushes()]);});
+  finish("/hospital", edit ? "Request updated and sent for review." : travel?"Request sent to Stat Workforce. Track it below.":"Request sent to matching staff. Stat Workforce confirms coverage.");
 }
 
 export async function cancelRequest(form: FormData) {
