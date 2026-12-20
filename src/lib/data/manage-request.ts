@@ -1,4 +1,5 @@
 import "server-only";
+import { responseWindow } from "@/lib/staff-openings";
 import { createHash } from "node:crypto";
 import { team,fit,rosterSelect,value } from "@/lib/agency";
 import { queueEmployeeOffer } from "@/lib/employee-push";
@@ -11,7 +12,7 @@ export function requestVersion(r:AgencyRequest & {responses:AgencyResponse[]}){
 export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     const requestId=value(form,"id"),workerId=value(form,"worker"),action=value(form,"action"),demo=false;
     const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, client: { isDemo: demo, archivedAt: null,status:{not:"INACTIVE"} }, closedAt: null, startsAt: { gt: new Date() } },
+      where: { id: requestId, client: { isDemo: demo, archivedAt: null,status:{not:"INACTIVE"} }, closedAt: null, AND:action==="confirm"?responseWindow(new Date()):{startsAt:{gt:new Date()}} },
       include: { responses: true },
     });
     if (!request) return "That request is no longer open.";

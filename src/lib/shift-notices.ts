@@ -25,7 +25,9 @@ async function sendOne(id:string,deliver:Deliver){
   const interest=kind==="interest";
   const offer=kind==="offer",confirmed=kind==="confirmation";
   const live=team(false);
-  if(c.isDemo||c.archivedAt||c.status==="INACTIVE"||r.closedAt||r.startsAt<=new Date()||
+  const started=r.startsAt<=now;
+  const remaining=started&&!r.weeks&&!r.agencyListing&&!!response.interestedAt&&!offer;
+  if(c.isDemo||c.archivedAt||c.status==="INACTIVE"||r.closedAt||r.endsAt<=now||(started&&!remaining)||
     response.declinedAt||(interest ? !response.interestedAt || !!response.matchedAt : !response.matchedAt || offer===!!response.acceptedAt)||
     !worker.isActive||worker.hospitalId!==live.hospitalId||worker.accountType!==live.accountType){
     await prisma.shiftNotice.deleteMany({where:{id}});
@@ -50,6 +52,7 @@ async function sendOne(id:string,deliver:Deliver){
     confirmed?"Hi "+worker.firstName+", your shift is confirmed.":
       offer?"Hi "+worker.firstName+", please review this "+label+" and accept or decline in your staff portal.":headline+".",
     details,
+    remaining?"This shift is underway. Coverage is for the remaining hours only.":"",
     interest?"Review the nurse and the request before confirming a match.":
       offer?"Sign in with your staff email. Only you can respond to this offer.":
       "Stat Workforce will confirm final clearance and reporting instructions separately.",

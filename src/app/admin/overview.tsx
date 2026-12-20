@@ -59,8 +59,17 @@ export async function Overview({ query }: { query: Query }) {
       {started.map(r=><article key={r.id} className="border-t border-slate-100 pt-2 text-sm">
         <p className="font-semibold">{r.client.facilityName} · {r.unit} · {r.specialty} {r.nurseType}</p>
         <p className={small}>{shift(r)}</p>
+        {!r.weeks&&!r.agencyListing&&matched(r)<r.quantity&&<p className="font-semibold text-teal-800">{r.quantity-matched(r)} open · Remaining hours only</p>}
         {r.responses.filter(a=>!a.declinedAt&&(a.matchedAt||a.interestedAt)).map(a=>
-          <p key={a.workerId}>{a.worker.firstName} {a.worker.lastName} · {a.punches.length?"Clocked out":a.acceptedAt?"Confirmed":a.matchedAt?"Offer pending":r.weeks?"Interested":"Volunteered"}</p>)}
+          <div className={line} key={a.workerId}><p>{a.worker.firstName} {a.worker.lastName} · {a.punches.length?"Clocked out":a.acceptedAt?"Confirmed":a.matchedAt?"Offer pending":r.weeks?"Interested":"Volunteered"}</p>
+            {!r.weeks&&!r.agencyListing&&!a.matchedAt&&a.interestedAt&&matched(r)<r.quantity&&
+              <form action={manageRequest}>
+                <input type="hidden" name="id" value={r.id}/>
+                <input type="hidden" name="version" value={requestVersion(r)}/>
+                <input type="hidden" name="worker" value={a.workerId}/>
+                <button className={button} name="action" value="confirm">Confirm remaining hours</button>
+              </form>}
+          </div>)}
       </article>)}
       <Link className={subtle} href="/admin/timecards">View timecards</Link>
     </section>}

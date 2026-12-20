@@ -1,3 +1,4 @@
+import { responseWindow } from "@/lib/staff-openings";
 import { after } from "next/server";
 import { dispatchShiftNotices } from "@/lib/staff-mail";
 import { shift } from "@/lib/shift-time";
@@ -10,7 +11,7 @@ export async function respondForUser(user: CurrentUser, form: FormData) {
   const requestId = value(form,"id"), workerId = user.id;
   return prisma.$transaction(async tx => {
     const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, startsAt: { gt: new Date() } },
+      where: { id: requestId, OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, AND:responseWindow(new Date()) },
       include: { responses: true, client:{select:{facilityName:true}} },
     });
     if (!request) return "That assignment is no longer open.";

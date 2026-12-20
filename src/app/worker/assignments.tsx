@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { punchForUser, timecards } from "@/lib/data/agency-clock";
 import { StaffingRefresh } from "@/app/staffing-refresh";
-import { hospitalShifts } from "@/lib/staff-openings";
+import { hospitalShifts, responseWindow } from "@/lib/staff-openings";
 import { checkSelect, isDeclination } from "@/lib/check-catalog";
 import { daysLeft, checklist } from "@/lib/credential-tracker";
 import { AssignmentBoard, type Listing } from "./assignment-board";
@@ -60,7 +60,7 @@ export async function Assignments({ query }: { query: Query }) {
       agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" } },
     } });
   const requests = await prisma.agencyRequest.findMany({
-      where: { OR:[{agencyListing:true},hospitalShifts(profile),{responses:{some:{workerId:user.id,OR:[{matchedAt:{not:null}},{interestedAt:{not:null}}]}}}], startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
+      where: { OR:[{agencyListing:true},hospitalShifts(profile),{responses:{some:{workerId:user.id,OR:[{matchedAt:{not:null}},{interestedAt:{not:null}}]}}}], AND:[responseWindow(now),{OR:[{startsAt:{gt:now}},{responses:{none:{workerId:user.id,matchedAt:{not:null}}}}]}], closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       select: { id: true, agencyListing:true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
         responses: { where: { workerId: user.id }, select: { interestedAt:true, matchedAt: true, acceptedAt:true } },
@@ -79,7 +79,7 @@ export async function Assignments({ query }: { query: Query }) {
     return {
       id: r.id, role: r.specialty + " " + r.nurseType, unit: r.unit, travel,
       facility: r.client.facilityName, city: r.client.city || "",
-      date: dates.format(r.startsAt), hours: shiftHours(r),
+      date: (r.startsAt<=now?"In progress · Remaining hours only · ":"")+dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
       offer:mine?.matchedAt && !mine.acceptedAt ? mine.matchedAt.toISOString() : null,
       status: mine?.acceptedAt ? (!travel && mine.matchedAt ? "Confirmed · Clock in at shift start":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :

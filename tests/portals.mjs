@@ -1439,6 +1439,8 @@ test("employee mobile API: private requests, profile, competencies and simulated
   }
 });
 
+const loginStaffForCoverage=p=>login(p,"Staff",...staffAccess);
+
 test("accepted shift clock is scoped, sequential, server-timed and append only",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
@@ -1470,6 +1472,23 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
   await see(agency,"Started shifts");
   await see(agency,"Jamie Example · Clocked out");
   await db.agencyRequest.delete({where:{id:next.id}});
+  const hospital=await db.agencyHospital.findFirstOrThrow({where:{portalHospitalId:{not:null},isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}});
+  const late=await db.agencyRequest.create({data:{clientId:hospital.id,unit:"Remaining coverage",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:new Date(Date.now()-300000),endsAt:new Date(Date.now()+3600000)}});
+  try{
+    const staffPage=await page(375);
+    await loginStaffForCoverage(staffPage);
+    await open(staffPage,"/worker?job="+late.id);
+    await see(staffPage,"Remaining hours only");
+    await button(staffPage.locator("article").filter({hasText:"Remaining coverage"}),"Volunteer for this shift").click();
+    await see(staffPage,"You volunteered");
+    await open(agency,"/admin");
+    await button(agency.locator("article").filter({hasText:"Remaining coverage"}),"Confirm remaining hours").click();
+    await see(agency,"Volunteer confirmed.");
+    await open(staffPage,"/worker");
+    await button(staffPage.locator("article").filter({hasText:"Remaining coverage"}),"Clock in").waitFor();
+    await staffPage.close();
+  }finally{await db.agencyRequest.delete({where:{id:late.id}});}
   assert.equal(await punch("IN",5),409);
   const events=await db.agencyPunch.findMany({where:key,orderBy:{sequence:"asc"}});
   assert.equal(events.length,4);assert.ok(events.every(e=>Math.abs(Date.now()-e.recordedAt)<120000));
