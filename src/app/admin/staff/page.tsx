@@ -150,7 +150,7 @@ async function Subscribers() {
     ...p, kinds: p.jobSubscriptions.filter(s => s.email === p.email).map(s => s.kind),
   })).filter(p => p.kinds.length);
   const failed = await prisma.jobAlert.count({
-    where: { nextAttemptAt: null, acceptedAt: null, request: { OR:[{agencyListing:true},{weeks:null,client:{portalHospitalId:{not:null}}}], closedAt: null, startsAt: { gt: new Date() } } },
+    where: { nextAttemptAt: null, acceptedAt: null, request: { OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], closedAt: null, startsAt: { gt: new Date() } } },
   });
   return <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm open:col-span-full" id="subscribers">
     <summary className="font-semibold">Job alert subscribers ({list.length}){failed > 0 &&

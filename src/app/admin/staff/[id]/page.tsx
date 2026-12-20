@@ -2,6 +2,7 @@ import {CredentialBadges} from "@/app/credential-badges";
 import { SkillButton } from "../skill-button";
 import { specialties } from "@/lib/skills";
 import { categories,catalog,license,isDeclination } from "@/lib/check-catalog";
+import { StaffDocuments } from "../staff-documents";
 import { CheckForm, Reminder, RequestList } from "../check-controls";
 import { AvailabilityPlanner } from "../../../worker/availability/planner";
 import Link from "next/link";
@@ -20,7 +21,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
   const {id}=await params, {notice}=await searchParams;
   const demo=false, now=new Date(), base=rosterSelect(now);
   const n=await prisma.user.findFirst({where:{...team(demo),id},select:{
-    ...base,checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
+    ...base,staffDocuments:{where:{removedAt:null},select:{id:true,label:true,uploadedAt:true},orderBy:{uploadedAt:"desc"}},checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
   }});
   if(!n) notFound();
   const {rows,totals}=checklist(n,now), required=requiredFor(n);
@@ -79,6 +80,11 @@ export default async function Profile({params,searchParams}:PageProps & {params:
         </div>
         <p className={small}>Verify active California RN licenses at the primary source. License uploads are optional. Changes require a new review.</p>
 
+        <StaffDocuments key={id} worker={id} name={n.firstName+" "+n.lastName}
+          records={n.credentials.map(c=>({id:c.id,type:c.type,customName:c.customName,expiration:c.expirationDate.toISOString().slice(0,10),
+            issuer:c.issuingBody??"",number:c.credentialNumber??"",version:c.updatedAt.toISOString(),hasFile:!!c.fileName}))}
+          checks={rows.flatMap(r=>r.check?[{id:r.check.id,name:r.name}]:[])}
+          files={n.staffDocuments.map(f=>({id:f.id,label:f.label,date:localDate(f.uploadedAt)}))}/>
         {!demo&&!n.email&&<p className="mt-2 text-sm text-amber-900">Use Switch badge login to email in Agency staff to enable reminders.</p>}
         {n.email&&<RequestList worker={id} email={n.email} items={requests.filter(r=>!n.checklistMail.some(m=>m.item===r.id))}/>}
         {categories.map((title,index)=>{

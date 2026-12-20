@@ -42,7 +42,7 @@ export async function GET(){
     candidates:staff.flatMap(w=>{
       const a=r.responses.find(x=>x.workerId===w.id);
       if(!a?.matchedAt&&!fit(w,r,true))return [];
-      return [{worker:w.id,available:fit(w,r,!!a?.interestedAt),interested:!!a?.interestedAt,
+      return [{worker:w.id,available:fit(w,r,!r.weeks&&!!a?.interestedAt),interested:!!a?.interestedAt,
         clearance:clearanceSummary(w,r,now),declined:!!a?.declinedAt,offer:a?.matchedAt??null,accepted:a?.acceptedAt??null,
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];
     }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.available)-Number(a.available))

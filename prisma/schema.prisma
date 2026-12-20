@@ -161,6 +161,7 @@ model JobType {
 // ---------------------------------------------------------------------------
 
 model User {
+  staffDocuments StaffDocument[]
   assessments SkillAssessment[]
   agencyChecks AgencyCheck[]
   checklistMail ChecklistMail[]
@@ -434,6 +435,7 @@ model CredentialReminder {
 }
 
 model Credential {
+  fileUploadedBy String?
   reviewStatus String @default("pending")
   reviewedAt DateTime?
   reviewedBy String?
@@ -768,7 +770,24 @@ model VaccineDeclination {
   @@id([checkId,revision])
 }
 
+model StaffDocument {
+  id String @id @default(cuid())
+  workerId String
+  worker User @relation(fields:[workerId],references:[id],onDelete:Restrict)
+  checkId String?
+  check AgencyCheck? @relation(fields:[checkId],references:[id],onDelete:Restrict)
+  label String
+  mime String
+  data Bytes
+  uploadedBy String
+  uploadedAt DateTime @default(now())
+  removedAt DateTime?
+  removedBy String?
+  @@index([workerId,removedAt])
+}
+
 model AgencyCheck {
+  staffDocuments StaffDocument[]
   revision Int @default(1)
   signedAt DateTime?
   declarations VaccineDeclination[]

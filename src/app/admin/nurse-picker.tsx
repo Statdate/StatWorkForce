@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 type Choice = {
   id: string;
   name: string;
+  interested: boolean;
   available: boolean;
   declined: boolean;
   details: ReactNode;
@@ -14,8 +15,9 @@ export function NursePicker({ choices }: { choices: Choice[] }) {
   const [id, select] = useState("");
   const current = choices.find(n => n.id === id);
   const groups = [
+    { label: "Interested in travel", items: choices.filter(n => n.interested) },
     { label: "Available for this shift", items: choices.filter(n => n.available && !n.declined) },
-    { label: "Confirm availability first", items: choices.filter(n => !n.available && !n.declined) },
+    { label: "Confirm availability first", items: choices.filter(n => !n.interested && !n.available && !n.declined) },
     { label: "Previously declined", items: choices.filter(n => n.declined) },
   ];
   if (!choices.length) return <p className="text-sm text-slate-600">No other staff match the role and specialty without a scheduling conflict.</p>;

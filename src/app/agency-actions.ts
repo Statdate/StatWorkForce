@@ -56,7 +56,7 @@ export async function submitRequest(form: FormData) {
   try {
     problem = await prisma.$transaction(async tx=>{
       const existing = await tx.agencyRequest.findFirst({where: {
-        ...(travel?{agencyListing:false}:{}), clientId: client.id, ...slot, unit: { equals: unit, mode: "insensitive" }, specialty, nurseType,
+        clientId: client.id, ...slot, unit: { equals: unit, mode: "insensitive" }, specialty, nurseType,
         weeks: data.weeks, closedAt: null, id: { not: edit },
       }, select: {id:true}});
       if (existing) return "This shift is already listed. Change its headcount instead of submitting a duplicate.";
@@ -65,14 +65,14 @@ export async function submitRequest(form: FormData) {
           include:{responses:{where:{interestedAt:{not:null}},select:{workerId:true}}}});
         if(!prior)return "Request unavailable.";
         const revised=prior.specialty!==specialty||prior.nurseType!==nurseType||prior.unit!==unit||
-          +prior.startsAt!==+slot.startsAt||+prior.endsAt!==+slot.endsAt||prior.weeks!==data.weeks;
-        if(revised&&prior.responses.length)return "Staff volunteered for these hours. Cancel and repost to change shift details.";
+          +prior.startsAt!==+slot.startsAt||+prior.endsAt!==+slot.endsAt||prior.weeks!==data.weeks||prior.weeklyHours!==data.weeklyHours;
+        if(revised&&prior.responses.length)return "Staff have responded. Cancel and repost to change shift details.";
         const changed = await tx.agencyRequest.updateMany({
           where: {id:edit, agencyListing:false, clientId: client.id, closedAt:null, startsAt:{gt:new Date()}, responses:{none:{matchedAt:{not:null}}}},
           data: {...data, reviewedAt: null},
         });
         if (!changed.count) return "This request has changed or received a response. Refresh to see its status.";
-        if(revised&&!travel){
+        if(revised){
           const job=await tx.agencyRequest.findUniqueOrThrow({where:{id:edit}});
           await queueJobAlerts(tx,job);
           await queueEmployeeOpening(tx,job);
@@ -80,18 +80,16 @@ export async function submitRequest(form: FormData) {
         await alertOwner(tx,"Hospital request updated",client.facilityName+" · "+unit,edit);
       } else {
         const r=await tx.agencyRequest.create({data:{...data,agencyListing:false}});
-        if(!travel){
-          await queueJobAlerts(tx,r);
-          await queueEmployeeOpening(tx,r);
-        }
+        await queueJobAlerts(tx,r);
+        await queueEmployeeOpening(tx,r);
         await alertOwner(tx,"New hospital request",client.facilityName+" · "+unit,r.id);
       }
       return null;
     }, { isolationLevel: "Serializable" });
   } catch { return { error: "Couldn’t confirm the request. Check your request list before retrying." }; }
   if (problem) return { error: problem };
-  if(!travel)after(async()=>{await Promise.allSettled([dispatchJobAlerts(),processEmployeePushes()]);});
-  finish("/hospital", edit ? "Request updated and sent for review." : travel?"Request sent to Stat Workforce. Track it below.":"Request sent to matching staff. Stat Workforce confirms coverage.");
+  after(async()=>{await Promise.allSettled([dispatchJobAlerts(),processEmployeePushes()]);});
+  finish("/hospital", edit ? "Request updated and sent for review." : "Request sent to matching staff. Stat Workforce confirms coverage.");
 }
 
 export async function cancelRequest(form: FormData) {
