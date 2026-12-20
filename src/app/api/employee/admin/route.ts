@@ -1,3 +1,5 @@
+import {deadlineList,deadlineSelect} from "@/lib/staff-deadlines";
+import {checklist} from "@/lib/credential-tracker";
 import { responseWindow } from "@/lib/staff-openings";
 import { applyCheck } from "@/lib/data/checks";
 import { catalog,categoryOf,checkName } from "@/lib/check-catalog";
@@ -7,7 +9,7 @@ import { z } from "zod";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { mobileOwner, ownerInterestPushEnabled } from "@/lib/mobile-owner";
-import { fit,roster,shift } from "@/lib/agency";
+import { fit,roster,shift,team } from "@/lib/agency";
 import { clearanceSummary } from "@/lib/credential-tracker";
 import { changeRequest,requestVersion } from "@/lib/data/manage-request";
 import { dispatchShiftNotices } from "@/lib/staff-mail";
@@ -20,20 +22,22 @@ export async function GET(){
   const u=await mobileOwner();
   if(!u)return json({error:"Sign in as agency owner."},401);
   const now=new Date();
-  const [staff,rows,alerts]=await Promise.all([
+  const [staff,rows,alerts,deadlines]=await Promise.all([
     roster(false),
     prisma.agencyRequest.findMany({
       where:{closedAt:null,AND:responseWindow(now),client:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}},
       include:{client:{select:{facilityName:true,city:true,clearanceKeys:true}},responses:{include:{notices:true,worker:{select:{firstName:true,lastName:true}}}}},
       orderBy:{startsAt:"asc"}
     }),
-    prisma.notification.findMany({where:{userId:u.id,type:"GENERAL"},orderBy:{sentAt:"desc"},take:75,select:{id:true,title:true,body:true,sentAt:true,payload:true}})
+    prisma.notification.findMany({where:{userId:u.id,type:"GENERAL"},orderBy:{sentAt:"desc"},take:75,select:{id:true,title:true,body:true,sentAt:true,payload:true}}),
+    prisma.user.findMany({where:team(false),select:{id:true,deadlines:deadlineSelect}})
   ]);
-  const workers=staff.map(w=>({id:w.id,name:w.firstName+" "+w.lastName,phone:w.phone,role:w.nurseType,specialties:w.specialties,hours:w.availability.map(shift),checks:w.agencyChecks.filter(c=>[1,2].includes(categoryOf(c.key))).map(c=>({
+  const dates=new Map(deadlines.map(w=>[w.id,w.deadlines]));
+  const workers=staff.map(w=>({tasks:deadlineList(checklist(w,now).rows,w.assessments,dates.get(w.id)??[]).items,id:w.id,name:w.firstName+" "+w.lastName,phone:w.phone,role:w.nurseType,specialties:w.specialties,hours:w.availability.map(shift),checks:w.agencyChecks.filter(c=>[1,2].includes(categoryOf(c.key))).map(c=>({
     id:c.id,name:checkName(c),key:c.key,version:c.updatedAt,completed:c.completedOn,expires:c.expires,facility:!!c.facilityId
   }))}));
   const requests=rows.map(r=>({
-    id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.unit,
+    confirmedNames:r.responses.filter(a=>a.acceptedAt&&a.matchedAt&&!a.declinedAt).map(a=>a.worker.firstName+" "+a.worker.lastName),id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.unit,
     role:r.nurseType,specialty:r.specialty,when:shift(r),weeks:r.weeks,weeklyHours:r.weeklyHours,
     notes:[...r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).flatMap(a=>{
       const w=staff.find(w=>w.id===a.workerId);

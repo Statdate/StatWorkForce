@@ -1,3 +1,5 @@
+import {MyTasks} from "@/components/tasks";
+import {Portal} from "@/components/portal";
 import {Timecards} from "@/components/timecards";
 import {useLocalSearchParams,router} from "expo-router";
 import { Availability } from "@/components/availability";
@@ -9,10 +11,11 @@ const day=(d:string)=>new Date(d).toLocaleDateString('en-US',{weekday:'short',mo
 const time=(d:string)=>new Date(d).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles'});
 export default function Work(){
   const {data,busy,error,load}=useEmployee(true);
-  const {job}=useLocalSearchParams<{job?:string}>();
+  const {job,portal}=useLocalSearchParams<{job?:string;portal?:string}>();
   const [hours,setHours]=useState(false);
   const [tab,setTab]=useState('registry'),[message,setMessage]=useState(''),[saving,setSaving]=useState(false);
   if(!data)return <Loading error={error} load={load}/>;
+  if(portal&&!job)return <Screen><Btn secondary title="‹ My work" onPress={()=>router.setParams({portal:""})}/><Portal/></Screen>;
   if(hours&&!job)return <Availability back={()=>{setHours(false);void load();}}/>;
   const activity=(j:EmployeeJob)=>!!(j.response?.interestedAt||j.response?.matchedAt);
   const offers=data.jobs.filter(j=>j.response?.matchedAt&&!j.response?.acceptedAt);
@@ -30,6 +33,8 @@ export default function Work(){
     <Heading title={'Hi, '+data.profile.firstName} subtitle="Find your next assignment."/>
     <Btn title={active.length?"Time clock · "+active.length+" active":"Time clock & completed shifts"} secondary={!active.length} onPress={()=>setTab("clock")}/>
     {tab==="clock"?<><Timecards cards={data.cards} reload={load}/><Btn secondary title="Back to openings" onPress={()=>setTab("registry")}/></>:null}
+    {tab!=="clock"?<><MyTasks tasks={data.tasks??[]} today={data.today??""}/>
+      <Btn secondary title="Documents, expenses & help" onPress={()=>router.setParams({portal:"open"})}/></>:null}
     <Btn title="Add availability" onPress={()=>setHours(true)}/>
     {offers.length>0&&tab!=='activity'?<Card><Tag text="Response needed" tone="warn"/><Txt bold size={20}>{offers.length} new assignment {offers.length===1?'offer':'offers'}</Txt><Btn title="Review offers" onPress={()=>setTab('activity')}/></Card>:null}
     <View style={{flexDirection:'row',backgroundColor:'#e7ebef',borderRadius:13,padding:4,gap:3}}>

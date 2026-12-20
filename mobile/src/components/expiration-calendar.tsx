@@ -8,7 +8,7 @@ export function expirationLabel(iso:string) {
   return iso ? month+'-'+day+'.'+year : 'MM-DD.YYYY';
 }
 
-export function ExpirationCalendar({value,onChange}:{value:string;onChange:(iso:string)=>void}) {
+export function ExpirationCalendar({value,onChange,label="Expiration date"}:{label?:string;value:string;onChange:(iso:string)=>void}) {
   const [month,setMonth]=useState<Date|null>(null);
   const close=()=>setMonth(null);
   const open=()=>{
@@ -27,8 +27,8 @@ export function ExpirationCalendar({value,onChange}:{value:string;onChange:(iso:
     </Pressable>
   );
   return <View style={{gap:5}}>
-    <Txt bold size={13}>Expiration date</Txt>
-    <Pressable accessibilityRole="button" accessibilityLabel={'Expiration date, '+expirationLabel(value)}
+    <Txt bold size={13}>{label}</Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel={label+', '+expirationLabel(value)}
       onPress={open} style={[s.input,{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}]}>
       <Txt muted={!value}>{expirationLabel(value)}</Txt><Text style={{color:palette.teal,fontWeight:'700'}}>Calendar</Text>
     </Pressable>
@@ -36,7 +36,7 @@ export function ExpirationCalendar({value,onChange}:{value:string;onChange:(iso:
       <SafeAreaView style={{flex:1,backgroundColor:'#071b30aa'}}>
         <ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',alignItems:'center',padding:6}}>
           <View accessibilityViewIsModal style={[s.card,{width:'100%',maxWidth:410,padding:10,gap:6}]}>
-            <Txt bold size={18}>Expiration date</Txt>
+            <Txt bold size={18}>{label}</Txt>
             <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
               {arrow(-12,'Previous year','«')}{arrow(-1,'Previous month','‹')}
               <Text accessibilityLiveRegion="polite" style={{color:palette.navy,fontSize:16,fontWeight:'700',textAlign:'center',flex:1}}>

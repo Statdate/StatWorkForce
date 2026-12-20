@@ -1,3 +1,5 @@
+import {WorkerTasks} from "@/components/tasks";
+import {Portal} from "@/components/portal";
 import {Timecards} from "@/components/timecards";
 import {ReviewChecks} from "@/components/review-checks";
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -146,14 +148,14 @@ export default function Admin(){
         {!requests.length?<Txt muted>{pending?"All caught up.":"No upcoming requests."}</Txt>:null}
         {requests.map(r=><Card key={r.id}>
           <View style={s.row}><Tag text={r.listing?"Agency posting":"Hospital request"}/><Tag text={r.started?"Remaining hours":r.reviewed?"Reviewed":"Needs review"} tone={r.reviewed&&!r.started?"good":"warn"}/></View>
-          <Txt bold size={19}>{r.facility}</Txt><Txt>{r.unit} · {r.role} · {r.weeks?r.weeks+" weeks":"Registry"}</Txt>
+          <Txt bold size={19}>{r.facility}</Txt>{r.confirmedNames?.length?<Txt bold>Confirmed · {r.confirmedNames.join(", ")}</Txt>:null}<Txt>{r.unit} · {r.role} · {r.weeks?r.weeks+" weeks":"Registry"}</Txt>
           <Txt>{r.when}</Txt><Txt muted>{r.remaining} open · {r.candidates.filter(c=>c.accepted).length} accepted · {r.candidates.filter(c=>c.offer&&!c.accepted).length} pending</Txt>
           <VolunteerList key={r.version} request={r} busy={saving||!!error} approve={worker=>void submit(r,{action:"confirm",worker})}/>
           <Btn title="View request" secondary onPress={()=>{select(r.id);tell("");}}/>
         </Card>)}</>:null}
       {tab==="Requests"&&selected?<><Btn title={fromAlert?"‹ Alerts":"‹ All requests"} secondary onPress={()=>{if(fromAlert)show("Alerts");markAlert(false);select("");tell("");}}/>
         {opening?<Txt muted>Opening request…</Txt>:error?<Btn title="Retry request" onPress={load}/>:!detail?<Message text="This request is no longer open. No action was taken."/>:<Card>
-          <Txt bold size={21}>{detail.facility}</Txt><Txt>{[detail.city,detail.unit,detail.specialty,detail.role].filter(Boolean).join(" · ")}</Txt>
+          <Txt bold size={21}>{detail.facility}</Txt>{detail.confirmedNames?.length?<Txt bold>Confirmed · {detail.confirmedNames.join(", ")}</Txt>:null}<Txt>{[detail.city,detail.unit,detail.specialty,detail.role].filter(Boolean).join(" · ")}</Txt>
           <Txt bold>{detail.when}</Txt>
           {detail.weeks?<Txt>{detail.weeks} weeks · {detail.weeklyHours} hrs/week</Txt>:null}
           <Txt>{detail.remaining} of {detail.quantity} open</Txt>
@@ -174,31 +176,35 @@ export default function Admin(){
         </Card>}
       </>:null}
       {board&&tab==="Workers"?<>
-        <Btn title="View shift timecards" secondary onPress={()=>show("Timecards")}/>
+        <Btn secondary title="Employee requests & documents" onPress={()=>show("Portal")}/>
+        <Btn title={"Shift timecards · "+board.cards.filter(c=>c.corrections?.some(v=>v.approved===null)).length+" pending"} secondary onPress={()=>show("Timecards")}/>
         <Field label="Find workers" placeholder="Name, specialty or phone" value={query} onChangeText={search}/>
         <Txt muted>{workers.length} active workers</Txt>
         {workers.map(w=><Card key={w.id}>
           <Txt bold size={19}>{w.name} · {w.role}</Txt><Txt muted>{w.specialties.join(" · ")}</Txt><Call worker={w}/>
           {w.hours.length?<Btn secondary title={selected===w.id?"Hide hours":"Availability ("+w.hours.length+")"} onPress={()=>select(selected===w.id?"":w.id)}/>:<Txt muted>No upcoming hours</Txt>}
+          <WorkerTasks worker={w} today={board.today} load={load}/>
           <ReviewChecks worker={w} board={board} load={load}/>
           {selected===w.id?w.hours.map(h=><Txt key={h}>{h}</Txt>):null}
         </Card>)}
       </>:null}
-      {board&&tab==="Timecards"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards}/></>:null}
+      {board&&tab==="Timecards"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards} reviewReload={load}/></>:null}
+      {board&&tab==="Portal"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Portal workers={board.workers}/></>:null}
       {board&&tab==="Alerts"?<>
         <Txt bold size={22}>Staffing activity</Txt>
         <Btn secondary title="Notification settings" onPress={()=>{show("Settings");tell("");}}/>
         {!board.alerts.length?<Txt>No recent activity.</Txt>:null}
         {board.alerts.map(a=>{
           const id=a.payload?.requestId;
+          const portal=/expense request|employee help request/i.test(a.title);
           const content=<Card>
             <Txt bold>{a.title}</Txt>{a.body?<Txt>{a.body}</Txt>:null}
             <Txt muted size={13}>{new Date(a.sentAt).toLocaleString()}</Txt>
-            {id?<Txt bold size={14}>View request ›</Txt>:null}
+            {id||portal?<Txt bold size={14}>View request ›</Txt>:null}
           </Card>;
-          return id?<Pressable key={a.id} accessibilityRole="button"
+          return id||portal?<Pressable key={a.id} accessibilityRole="button"
             accessibilityLabel={[a.title,a.body,"View request"].filter(Boolean).join(". ")}
-            onPress={()=>openAlert(id)} style={({pressed})=>({opacity:pressed?0.65:1})}>
+            onPress={()=>id?openAlert(id):show("Portal")} style={({pressed})=>({opacity:pressed?0.65:1})}>
             {content}
           </Pressable>:<View key={a.id}>{content}</View>;
         })}

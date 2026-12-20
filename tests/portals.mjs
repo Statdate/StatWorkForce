@@ -1513,6 +1513,21 @@ test("employee mobile API: private requests, profile, competencies and simulated
   const post=async(body)=>fetch(api,{method:"POST",headers,body:JSON.stringify(body)});
   assert.equal((await fetch(api)).status,401);
   const original=await get();
+  assert.ok(Array.isArray(original.tasks));
+  assert.match(original.today,/^\d{4}-\d{2}-\d{2}$/);
+  const summary=await fetch(api+"/portal?summary=1",{headers});
+  assert.equal(summary.status,200);
+  const portal=await summary.json();
+  assert.ok(portal.documents.every(d=>d.workerId===staff.id&&!Object.hasOwn(d,"data")));
+  assert.ok(portal.requests.every(r=>!r.next.length&&!Object.hasOwn(r,"receipt")));
+  assert.equal((await fetch(api+"/portal?summary=1")).status,401);
+  const sendWorkspace=body=>fetch(api+"/workspace",{method:"POST",headers,body:JSON.stringify(body)});
+  for(const body of [{action:"onboarding",worker:staff.id},{action:"reviewLate",id:"missing",approve:true},
+    {action:"deadlines",worker:staff.id,items:[{id:"test",due:""}],due:null}]){
+    assert.equal((await sendWorkspace(body)).status,401);
+  }
+  assert.equal((await sendWorkspace({action:"late",worker:staff.id,requestId:"invalid",reason:"test"})).status,400);
+  assert.equal((await sendWorkspace({action:"late",requestId:"invalid",reason:"test",clockIn:"invalid"})).status,409);
   // Exercise the versioned mobile wire contract against a disposable draft.
   const {skills}=load("../src/lib/skills.ts",import.meta.url);
   const mobileDraft=await db.skillAssessment.create({data:{workerId:staff.id,assignedBy:staff.id,specialty:"PACU",revision:2,ratings:skills("PACU",2).map((_,i)=>i===0?2:-1)}});
@@ -1798,6 +1813,20 @@ test("employee portal requests, private publication and authorization",async()=>
   const p=await page(375),anonymous=await page(375);
   const worker=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
   const api=url+"/api/employee/portal",headers={"x-employee-portal":"1"};
+  // The browser sends its Secure session on trusted loopback. The standalone
+  // HTTP test client may omit that cookie over the local CI server's HTTP URL.
+  const post=(page,values)=>page.evaluate(async({api,headers,values})=>{
+    const body=new FormData();
+    for(const [key,value] of Object.entries(values)){
+      if(key==="file")body.append(key,new File([value],"fixture.pdf",{type:"application/pdf"}));
+      else body.append(key,value);
+    }
+    return (await fetch(api,{method:"POST",headers,body})).status;
+  },{api,headers,values});
+  const readDocument=id=>p.evaluate(async path=>{
+    const response=await fetch(path);
+    return {status:response.status,bytes:Array.from(new Uint8Array(await response.arrayBuffer()))};
+  },api+"?document="+id);
   const subject="Portal test "+randomUUID();
   try{
     await login(p,"Staff",...staffAccess);
@@ -1805,25 +1834,25 @@ test("employee portal requests, private publication and authorization",async()=>
       await open(p,"/worker/portal/"+section);await fits(p);
     }
     const body={action:"request",kind:"SUPPORT",category:"Technical support",subject,details:"Disposable test request",submissionKey:randomUUID()};
-    assert.equal((await p.request.post(api,{multipart:body,headers})).status(),200);
-    assert.equal((await p.request.post(api,{multipart:body,headers})).status(),200);
+    assert.equal(await post(p,body),200);
+    assert.equal(await post(p,body),200);
     const rows=await db.employeePortalRequest.findMany({where:{workerId:worker.id,subject}});
     assert.equal(rows.length,1);
     const row=rows[0];
-    assert.equal((await p.request.post(api,{multipart:{action:"review",id:row.id,status:"RESOLVED",version:row.updatedAt.toISOString()},headers})).status(),403);
+    assert.equal(await post(p,{action:"review",id:row.id,status:"RESOLVED",version:row.updatedAt.toISOString()}),403);
     assert.equal((await anonymous.request.get(api+"?receipt="+row.id)).status(),401);
     await open(agency,"/admin/employee-portal");
     await see(agency,subject);
-    assert.equal((await agency.request.post(api,{multipart:{action:"review",id:row.id,status:"RESOLVED",note:"Fixture resolved",version:row.updatedAt.toISOString()},headers})).status(),200);
+    assert.equal(await post(agency,{action:"review",id:row.id,status:"RESOLVED",note:"Fixture resolved",version:row.updatedAt.toISOString()}),200);
     await open(p,"/worker/portal/help");await see(p,"Resolved");
     const title="Portal fixture document "+randomUUID();
     const data=Buffer.from("%PDF-1.4\n%%EOF\n");
-    assert.equal((await agency.request.post(api,{multipart:{action:"publish",workerId:worker.id,kind:"PAY_STATEMENT",title,date:day(0),file:{name:"fixture.pdf",mimeType:"application/pdf",buffer:data}},headers})).status(),200);
+    assert.equal(await post(agency,{action:"publish",workerId:worker.id,kind:"PAY_STATEMENT",title,date:day(0),file:data.toString()}),200);
     const doc=await db.employeePortalDocument.findFirstOrThrow({where:{workerId:worker.id,title}});
     await open(p,"/worker/portal/pay");await see(p,title);
-    const result=await p.request.get(api+"?document="+doc.id);assert.equal(result.status(),200);assert.deepEqual(await result.body(),data);
+    const result=await readDocument(doc.id);assert.equal(result.status,200);assert.deepEqual(Buffer.from(result.bytes),data);
     assert.equal((await anonymous.request.get(api+"?document="+doc.id)).status(),401);
-    assert.equal((await agency.request.post(api,{multipart:{action:"archive",id:doc.id},headers})).status(),200);
-    assert.equal((await p.request.get(api+"?document="+doc.id)).status(),404);
+    assert.equal(await post(agency,{action:"archive",id:doc.id}),200);
+    assert.equal((await readDocument(doc.id)).status,404);
   }finally{await p.close();await anonymous.close();await db.$disconnect();}
 });

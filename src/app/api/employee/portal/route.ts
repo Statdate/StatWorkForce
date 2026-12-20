@@ -1,3 +1,7 @@
+import {mobileOwner} from "@/lib/mobile-owner";
+import {getEmployee} from "@/lib/data/employee";
+import {shift} from "@/lib/shift-time";
+import {randomUUID,randomBytes} from "node:crypto";
 import { getApiUser,isAgencyAdmin } from "@/lib/dal";
 import { isStaff,staffId,team } from "@/lib/agency-scope";
 import { ownerEmail } from "@/lib/agency-owner";
@@ -16,7 +20,7 @@ function download(data:Uint8Array,mime:string,name:string){
   return new Response(new Uint8Array(data),{headers:{"Content-Type":mime,"Content-Disposition":'attachment; filename="'+name+'"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox"}});
 }
 export async function GET(request:Request){
-  const user=await getApiUser();
+  const user=request.headers.has("authorization")?(await mobileOwner()??await getEmployee()):await getApiUser();
   if(!user)return error("Sign in.",401);
   const admin=isAgencyAdmin(user);
   if(!admin&&!(user.accountType==="WORKER"&&isStaff(user.hospitalId)))return error("Not available.",403);
@@ -31,6 +35,28 @@ export async function GET(request:Request){
     const ext:Record<string,string>={"application/pdf":"pdf","image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/heic":"heic"};
     return row?.receipt&&row.receiptMime&&ext[row.receiptMime]?download(row.receipt,row.receiptMime,"receipt."+ext[row.receiptMime]):error("Receipt unavailable.",404);
   }
+  if(params.get("summary")==="1"&&request.headers.has("authorization")){
+    const where=admin?{worker:team(false)}:{workerId:user.id};
+    const requests=await prisma.employeePortalRequest.findMany({where,orderBy:{updatedAt:"desc"},
+      select:{id:true,kind:true,category:true,subject:true,details:true,status:true,reviewNote:true,updatedAt:true,
+        receiptMime:true,amountCents:true,expenseDate:true,assignmentId:true,worker:{select:{firstName:true,lastName:true}}}});
+    const documents=await prisma.employeePortalDocument.findMany({where:{...where,archivedAt:null},orderBy:{documentDate:"desc"},
+      select:{id:true,title:true,documentDate:true,kind:true,workerId:true}});
+    const assignments=await prisma.agencyResponse.findMany({where:admin?{worker:team(false),requestId:{in:requests.flatMap(r=>r.assignmentId?[r.assignmentId]:[])}}:
+      {workerId:user.id,acceptedAt:{not:null},matchedAt:{not:null},declinedAt:null},select:{requestId:true,request:{select:{startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}});
+    const options=Array.from(new Map(assignments.map(({requestId,request:r})=>[requestId,r.client.facilityName+" · "+r.unit+" · "+shift(r)])).entries());
+    const profile=admin?null:await prisma.user.findUnique({where:{id:user.id},select:{referralCode:true,portalPreferences:true,nurseType:true,assessments:{where:{closedAt:null},select:{specialty:true}}}});
+    const catalog=profile?.nurseType==="RN"?Object.entries(specialties).filter(([code])=>rnSelfAssessment(code)&&!profile.assessments.some(a=>a.specialty===code)):[];
+    const referralScope=admin?{worker:team(false)}:{workerId:user.id};
+    const [applications,activated,preferencesByWorker]=await Promise.all([
+      prisma.employeeReferral.count({where:referralScope}),
+      prisma.employeeReferral.count({where:{...referralScope,activatedAt:{not:null}}}),
+      admin?prisma.user.findMany({where:team(false),select:{id:true,portalPreferences:true}}):[]
+    ]);
+    return json({referral:{code:profile?.referralCode,applications,activated},preferencesByWorker,catalog,documents,options,documentKinds,preferredShifts,workTypes,preferences:profile?.portalPreferences,
+      supportCategories,expenseCategories,submissionKey:randomUUID(),statusLabels,
+      requests:requests.map(({worker,...r})=>({...r,name:worker.firstName+" "+worker.lastName,next:admin?nextStatuses(r.kind,r.status):[]}))});
+  }
   return error("Not found.",404);
 }
 
@@ -43,7 +69,7 @@ async function attachment(form:FormData,pdfOnly:boolean){
   return {bytes,mime};
 }
 export async function POST(request:Request){
-  const user=await getApiUser();
+  const user=request.headers.has("authorization")?(await mobileOwner()??await getEmployee()):await getApiUser();
   if(!user)return error("Sign in again.",401);
   const admin=isAgencyAdmin(user),staff=user.accountType==="WORKER"&&isStaff(user.hospitalId);
   if(!admin&&!staff)return error("Not available.",403);
@@ -53,7 +79,9 @@ export async function POST(request:Request){
   try{
     const f=await request.formData(),v=(k:string)=>typeof f.get(k)==="string"?String(f.get(k)).trim():"";
     const op=v("action");
-    if(staff&&op==="request"){
+    if(staff&&op==="referral"){
+      await prisma.user.updateMany({where:{id:user.id,referralCode:null},data:{referralCode:randomBytes(12).toString("hex")}});
+    }else if(staff&&op==="request"){
       const key=v("submissionKey"),kind=v("kind"),category=v("category"),subject=v("subject"),details=v("details");
       if(!/^[a-f0-9-]{36}$/.test(key)||!subject||subject.length>120||!details||details.length>3000)return error("Enter a subject and a short description.");
       const submissionKey=user.id+":"+key;
@@ -80,7 +108,7 @@ export async function POST(request:Request){
     }else if(staff&&op==="preferences"){
       const location=v("location"),workType=v("workType"),shift=v("shift");
       if(location.length>180||!workTypes.some(x=>x===workType)||!preferredShifts.some(x=>x===shift))return error("Check your work preferences.");
-      await prisma.user.update({where:{id:user.id},data:{portalPreferences:{location,workType,shift},pushRegistry:v("pushRegistry")==="yes",pushTravel:v("pushTravel")==="yes"}});
+      await prisma.user.update({where:{id:user.id},data:{portalPreferences:{location,workType,shift},...(v("keepAlerts")==="yes"?{}:{pushRegistry:v("pushRegistry")==="yes",pushTravel:v("pushTravel")==="yes"})}});
     }else if(staff&&op==="assessment"){
       const code=v("code");
       const worker=await prisma.user.findUnique({where:{id:user.id},select:{nurseType:true}});
