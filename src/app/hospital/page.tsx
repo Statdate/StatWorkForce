@@ -1,3 +1,4 @@
+import { RequestGroup } from "./request-group";
 import { StaffingRefresh } from "@/app/staffing-refresh";
 import { RefreshBoard } from "@/components/refresh-board";
 import { SaveForm } from "../save-form";
@@ -22,10 +23,13 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r.responses.length);
   const travel = current ? !!current.weeks : tab === "travel";
   const active = (r:typeof requests[number])=>!r.closedAt && r.startsAt>now;
-  const ordered=[...requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt), ...requests.filter(r=>!active(r))];
+  const groups = [
+    { past: false, items: requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt) },
+    { past: true, items: requests.filter(r=>!active(r)) },
+  ];
   return <DashboardShell roleLabel="Hospital" userName={user.firstName}>
     <StaffingRefresh/>
-    <Intro title={client.facilityName} subtitle="Your requests go directly to Stat Workforce for private matching." notice={notice} />
+    <Intro title={client.facilityName} subtitle="Registry shifts go to matching staff. Stat Workforce confirms coverage. Travel requests go directly to the agency." notice={notice} />
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.05fr]">
       <section className={card}>
         <h2 className={heading}>{current ? "Edit request" : "Request staff"}</h2>
@@ -44,28 +48,32 @@ export default async function HospitalPage({ searchParams }: PageProps) {
             <p className="col-span-2 text-teal-800">Enter the first shift of the contract below.</p>
           </>}
           <Times slot={current} />
-          <label className="col-span-2">Notes for Stat Workforce (optional)<textarea className={input} name="notes" defaultValue={current?.notes ?? ""} maxLength={500} placeholder="Coverage requirements only. No patient information." /></label>
+          <label className="col-span-2">Private notes for Stat Workforce (optional)<textarea className={input} name="notes" defaultValue={current?.notes ?? ""} maxLength={500} placeholder="Coverage requirements only. No patient information." /></label>
           <button className={button + " col-span-2"}>{current ? "Save changes" : "Submit staffing request"}</button>
         </SaveForm>
       </section>
       <section className="space-y-4">
         <div className={line}><h2 className={heading}>Your requests</h2><RefreshBoard/></div>
         {!requests.length && <div className={card}><b>No requests yet</b><p className={small}>Your first submission will appear here with a status and staffing count.</p></div>}
-        {ordered.map(r => {
-          const count = r._count.responses;
-          const accepted=r.responses.filter(a=>a.acceptedAt).length;
-          const status = r.closedAt ? "Cancelled" : r.startsAt <= now ? "Past start" : count ? accepted+" of "+r.quantity+" accepted"+(count>accepted?" · "+(count-accepted)+" pending":"") : r.reviewedAt ? "Under review" : "Submitted";
-          return <article key={r.id} className={card + " space-y-3"}>
-            <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={active(r)?pill:"rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"}>{status}</span></div>
-            <ShiftInfo item={r} />
-            {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
-            {!r.closedAt && !r.responses.length && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
-            {!r.closedAt && !!r.responses.length && r.startsAt > now && <p className={small}>Stat Workforce has matched staff. Contact us to change the shift.</p>}
-            {!r.closedAt && !count && r.startsAt > now && <details><summary className={subtle}>Cancel request</summary>
-              <form action={cancelRequest} className="mt-3"><button className={button} name="id" value={r.id}>Confirm cancellation</button></form>
-            </details>}
-          </article>;
-        })}
+        {requests.length > 0 && groups.map(({ past, items }) => (
+          <RequestGroup key={past ? "past" : "current"} past={past} count={items.length}>
+            {items.map(r => {
+              const count = r._count.responses;
+              const accepted=r.responses.filter(a=>a.acceptedAt).length;
+              const status = r.closedAt ? "Cancelled" : r.startsAt <= now ? "Past start" : count ? accepted+" of "+r.quantity+" accepted"+(count>accepted?" · "+(count-accepted)+" pending":"") : r.reviewedAt ? "Under review" : "Submitted";
+              return <article key={r.id} className={card + " space-y-3"}>
+                <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={active(r)?pill:"rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"}>{status}</span></div>
+                <ShiftInfo item={r} />
+                {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
+                {!r.closedAt && !r.responses.length && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
+                {!r.closedAt && !!r.responses.length && r.startsAt > now && <p className={small}>Stat Workforce has matched staff. Contact us to change the shift.</p>}
+                {!r.closedAt && !count && r.startsAt > now && <details><summary className={subtle}>Cancel request</summary>
+                  <form action={cancelRequest} className="mt-3"><button className={button} name="id" value={r.id}>Confirm cancellation</button></form>
+                </details>}
+              </article>;
+            })}
+          </RequestGroup>
+        ))}
         <p className={small}>Matches are preliminary. Stat Workforce confirms coverage separately. For changes, call <a href="tel:+16612353941" className={subtle}>(661) 235-3941</a>.</p>
       </section>
     </div>

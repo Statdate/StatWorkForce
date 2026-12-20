@@ -150,6 +150,7 @@ function JobCard({ job, featured }: { job: Listing; featured: boolean }) {
         {job.duration && <p className="mt-1 font-semibold text-teal-800">{job.duration}</p>}
         {job.available && <p className="mt-1 font-semibold text-teal-800">Fits your availability</p>}
       </div>
+      {!job.travel&&!job.activity&&!job.reason&&<p className="w-full text-xs text-slate-600">Volunteer if you can work these hours. Stat Workforce may confirm you directly. Wait for confirmation before reporting.</p>}
       {job.offer && <form action={decideOffer} className="w-full border-t border-slate-200 pt-3">
         <input type="hidden" name="id" value={job.id}/>
         <input type="hidden" name="offer" value={job.offer}/>
