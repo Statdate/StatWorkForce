@@ -848,6 +848,9 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
       }
       return request;
     }
+    const publicJobs=await fetch(url+"/jobs");
+    assert.equal(publicJobs.status,200);
+    assert.ok(!(await publicJobs.text()).includes(request.id));
     if(unit==="Different specialty"){
       assert.equal(queued,0);
       await open(nurse,"/worker?job="+request.id);
@@ -1065,15 +1068,19 @@ test("agency owner uploads credentials and keeps screening documents private",as
   await upload(doc);await submit();await see(agency,"Credential saved.");
   const c=await db.credential.findFirstOrThrow({where:{userId:worker.id,type:"CCRN",deletedAt:null}});
   assert.equal(c.reviewStatus,"pending");assert.ok(c.fileUploadedBy&&c.fileUploadedBy!==worker.id);
+  const readFileAs=(page,path)=>page.evaluate(async path=>{
+    const response=await fetch(path);
+    return {status:response.status,text:await response.text()};
+  },path);
   const link="/api/credentials/"+c.id+"/file";
-  assert.equal(await (await nurse.request.get(url+link)).text(),doc);
-  assert.equal((await client.request.get(url+link)).status(),404);
+  assert.equal((await readFileAs(nurse,url+link)).text,doc);
+  assert.equal((await readFileAs(client,url+link)).status,404);
   await button(agency,"Upload document").click();
   await agency.locator('select[name="choice"]').selectOption(c.id);
   await upload(doc+"\n");
   agency.once("dialog",d=>d.accept());
   await button(agency,"Replace file").click();await see(agency,"Credential saved.");
-  assert.equal(await (await nurse.request.get(url+link)).text(),doc+"\n");
+  assert.equal((await readFileAs(nurse,url+link)).text,doc+"\n");
   const check=await db.agencyCheck.findFirstOrThrow({where:{workerId:worker.id,key:"TB",active:true}});
   const privateForm=async()=>{
     await button(agency,"Upload document").click();
@@ -1087,15 +1094,18 @@ test("agency owner uploads credentials and keeps screening documents private",as
   const checkNow=await db.agencyCheck.findUniqueOrThrow({where:{id:check.id}});
   assert.equal(+checkNow.updatedAt,+check.updatedAt);
   const path=url+endpoint+"?file="+file.id;
-  assert.equal(await (await agency.request.get(path)).text(),secret);
+  assert.equal((await readFileAs(agency,path)).text,secret);
   for(const p of [client,nurse]){
-    assert.equal((await p.request.get(path)).status(),403);
-    assert.equal((await p.request.post(url+endpoint,{headers:{"x-staff-document":"1"},multipart:{target:"archive",document:file.id}})).status(),403);
+    assert.equal((await readFileAs(p,path)).status,403);
+    assert.equal(await p.evaluate(async({endpoint,id})=>{
+      const body=new FormData();body.set("target","archive");body.set("document",id);
+      return (await fetch(endpoint,{method:"POST",headers:{"x-staff-document":"1"},body})).status;
+    },{endpoint,id:file.id}),403);
   }
   await privateForm();await see(agency,"already in the private folder");
   await agency.getByText("Private records · 1",{exact:true}).click();
   agency.once("dialog",d=>d.accept());await button(agency,"Archive").click();await see(agency,"File archived.");
-  assert.equal((await agency.request.get(path)).status(),404);
+  assert.equal((await readFileAs(agency,path)).status,404);
   await db.staffDocument.delete({where:{id:file.id}});
   await db.credential.delete({where:{id:c.id}});
   await db.$disconnect();
