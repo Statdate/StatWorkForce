@@ -326,7 +326,7 @@ test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async(
   await button(p,"Restore").click();await see(p,"Credential restored.");await fits(p);
 });
 
-test("private registry request, admin review, provisional match, release and cancellation",async()=>{
+test("staff-visible registry request, admin review, provisional match, release and cancellation",async()=>{
   const p=client;
   await open(p,"/hospital");
   await field(p,"Unit").fill("Phase I");
@@ -378,26 +378,28 @@ test("private registry request, admin review, provisional match, release and can
   await see(p,"18:30–07:00 (+1 day) PT");
   assert.equal((await action(original,{action:"review"})).status,409);
   await open(nurse,"/worker");
-  assert.equal(await nurse.getByText("Phase I",{exact:false}).count(),0);
-  await role(nurse,"tab","Registry shifts").click();await see(nurse,"No registry shifts available");
-  assert.equal(await button(nurse,"Volunteer for this shift").count(),0);
+  await role(nurse,"tab","Registry shifts").click();await see(nurse,"Phase I");
+  await button(nurse,"Volunteer for this shift").waitFor();
+  assert.ok((await staffState()).jobs.some(j=>j.id===original.id));
   await open(agency,"/admin");await see(agency,"18:30–07:00 (+1 day) PT");
   const row=agency.getByRole("link",{name:/Example Recovery Center.*Phase I/});
   assert.equal(await row.getAttribute("aria-expanded"),"false");
-  assert.equal(await button(agency,"Match").count(),0);
+  assert.equal(await button(agency,"Match & send offer").count(),0);
   await agency.setViewportSize({width:375,height:820});await fits(agency);
   await row.click();
   const picker=role(agency,"combobox","Choose a nurse");
-  await picker.waitFor();assert.equal(await button(agency,"Match").count(),0);
-  await picker.selectOption({label:"Jamie Example, RN"});await button(agency,"Match").waitFor();await fits(agency);
-  await row.click();await button(agency,"Match").waitFor({state:"detached"});
+  await picker.waitFor();assert.equal(await button(agency,"Match & send offer").count(),0);
+  await picker.selectOption({label:"Jamie Example, RN"});await button(agency,"Match & send offer").waitFor();await fits(agency);
+  await row.click();await button(agency,"Match & send offer").waitFor({state:"detached"});
   await agency.getByRole("link",{name:/Staff available/}).click();await see(agency,"Nurse availability");
   await agency.setViewportSize({width:1366,height:880});
   await open(agency,"/admin");await row.click();
-  await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed.");
+  await agency.getByRole("button",{name:/Mark reviewed/}).click();await see(agency,"Request reviewed. Matching staff can already volunteer.");
+  await open(nurse,"/worker");
+  await see(nurse,"Phase I");
   await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
-  await button(agency,"Match").click();await see(agency,"Match saved.");
+  await button(agency,"Match & send offer").click();await see(agency,"Match saved.");
   await open(p,"/hospital");await see(p,"0 of 1 accepted · 1 pending");
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
@@ -410,6 +412,7 @@ test("private registry request, admin review, provisional match, release and can
   assert.match(deliveries[0].text,/Example Recovery Center/);
   assert.match(deliveries[0].text,/18:30–07:00 .* PT/);
   const link=deliveries[0].text.match(/\/worker[?]job=[a-z0-9]+/)[0];
+  await open(nurse,"/worker");await see(nurse,"Response needed");
   await open(nurse,link);await see(nurse,"Response needed");await fits(nurse);
   await button(nurse,"Decline").click();await button(nurse,"Confirm decline").click();
   await see(nurse,"Offer declined.");await processShiftNotices(capture);
@@ -441,8 +444,8 @@ test("private registry request, admin review, provisional match, release and can
   await open(agency,"/admin");await row.click();await see(agency,"Offer accepted");
   await field(agency,"I’ve coordinated this cancellation").check();
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
-  await open(nurse,"/worker");await see(nurse,"No upcoming assignments yet.");
-  assert.equal(await nurse.getByText("Phase I",{exact:false}).count(),0);
+  await open(nurse,"/worker");
+  await see(nurse,"Phase I");
   await open(p,"/hospital");await p.getByText("Cancel request",{exact:true}).click();
   await button(p,"Confirm cancellation").click();await see(p,"Request cancelled.");
 });
@@ -459,7 +462,7 @@ test("travel inquiry, role boundaries, due tasks and retired demo access",async(
   await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*PACU travel/}).click();
   await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
-  await button(agency,"Match").click();await see(agency,"Match saved.");
+  await button(agency,"Match & send offer").click();await see(agency,"Match saved.");
   await open(nurse,"/worker");await see(nurse,"13 weeks · 36 h/week");
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
   await open(agency,"/admin/staff");await field(agency,"Find staff").fill("Jamie");
@@ -536,10 +539,41 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   const choices=role(agency,"combobox","Choose a nurse");
   await choices.locator('optgroup[label="Available for this shift"] option').waitFor({state:"attached"});
   await choices.selectOption({label:"Jamie Example, RN"});
-  await button(agency,"Match").waitFor();
+  await button(agency,"Match & send offer").waitFor();
   assert.equal(await field(agency,"Availability confirmed with nurse").count(),0);
+  await open(p,"/worker?tab=registry");
+  await button(p.locator("article").filter({hasText:"Night coverage"}),"Volunteer for this shift").click();
+  await see(p,"You volunteered for this shift.");
+  await open(agency,"/admin");await agency.getByRole("link",{name:/Night coverage/}).click();
+  await choices.locator('optgroup[label="Volunteers"] option').waitFor({state:"attached"});
+  await choices.selectOption({label:"Jamie Example, RN"});
+  await button(agency,"Confirm volunteer").click();await see(agency,"Volunteer confirmed.");
+  await open(p,"/worker");await see(p,"Confirmed · awaiting clearance");
+  assert.equal(await button(p,"Accept offer").count(),0);
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
+  const deliveries=[];
+  await processShiftNotices(async(to,subject)=>{deliveries.push({to,subject});return "accepted";});
+  assert.equal(deliveries.length,3);
+  assert.ok(deliveries.some(d=>d.to===staffAccess[0]&&d.subject.includes("confirmed")));
+  await field(agency,"I’ve coordinated this cancellation").check();
+  await button(agency,"Remove match").click();await see(agency,"Match removed.");
+  await open(client,"/hospital");
   const night=client.locator("article").filter({hasText:"Night coverage"});
   await night.getByText("Cancel request",{exact:true}).click();await button(night,"Confirm cancellation").click();await see(client,"Request cancelled.");
+  const current=client.getByRole("button",{name:/Current requests/});
+  const past=client.getByRole("button",{name:/Past requests/});
+  await client.setViewportSize({width:375,height:820});
+  assert.equal(await current.getAttribute("aria-expanded"),"true");
+  assert.equal(await past.getAttribute("aria-expanded"),"false");
+  assert.equal(await night.isVisible(),false);
+  await past.click();await see(night,"Cancelled");await fits(client);
+  await current.click();await see(night,"Cancelled");
+  assert.equal(await current.getAttribute("aria-expanded"),"false");
+  await past.click();await night.waitFor({state:"hidden"});
+  await current.click();await see(client,"PACU travel");
+  assert.equal(await past.getAttribute("aria-expanded"),"false");
+  await client.setViewportSize({width:768,height:880});
   await open(p,"/worker");await p.getByText("Remove",{exact:true}).click();
   await button(p,"Confirm removal").click();await see(p,"Availability removed.");
 });
@@ -798,17 +832,19 @@ test("matching opt-in only, no duplicate alerts, private job link, retry, unsubs
     await button(client,"Submit staffing request").click();await see(client,"Request sent");
     const request=await db.agencyRequest.findFirstOrThrow({where:{unit}});
     assert.equal(request.agencyListing,false);
-    assert.equal(await db.jobAlert.count({where:{requestId:request.id}}),0);
+    const queued=await db.jobAlert.count({where:{requestId:request.id}});
     await queueJobAlerts(db,request);
-    assert.equal(await db.jobAlert.count({where:{requestId:request.id}}),0);
-    if(unit==="Recovery east"){
-      await open(nurse,"/worker?job="+request.id);
-      await see(nurse,"That opening is no longer available");
-      assert.equal(await nurse.getByText(unit,{exact:false}).count(),0);
-      const sub=await db.jobSubscription.findFirstOrThrow({where:{kind:"REGISTRY"}});
-      await db.jobAlert.create({data:{requestId:request.id,subscriptionId:sub.id}});
-      await processJobAlerts(capture);assert.equal(sent.length,0);
+    assert.equal(await db.jobAlert.count({where:{requestId:request.id}}),queued);
+    if(!travel){
+      if(unit==="Recovery east"){
+        assert.equal(queued,1);
+        await open(nurse,"/worker?job="+request.id);
+        await see(nurse,unit);
+        assert.doesNotMatch(await nurse.locator("body").innerText(),/Private note for agency only/);
+      }
+      return request;
     }
+    assert.equal(queued,0);
     // Exercise opt-in delivery separately using an independent agency listing fixture.
     const {clientId,nurseType,quantity,startsAt,endsAt,weeks,weeklyHours}=request;
     const listing=await db.agencyRequest.create({data:{agencyListing:true,unit:unit+" listing",clientId,nurseType,

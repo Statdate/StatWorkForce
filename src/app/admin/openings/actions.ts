@@ -20,7 +20,7 @@ export async function publishOpening(form:FormData){
     const client=await tx.agencyHospital.findFirst({where:{id:clientId,isDemo:false,archivedAt:null,status:{in:["APPROVED","ACTIVE_CLIENT"]}},select:{id:true}});
     if(!client)return "Choose an approved facility.";
     const data={...slot,clientId,unit,specialty,nurseType,quantity,weeks:travel?weeks:null,weeklyHours:travel?weeklyHours:null,agencyListing:true};
-    const duplicate=await tx.agencyRequest.findFirst({where:{...data,closedAt:null},select:{id:true}});
+    const duplicate=await tx.agencyRequest.findFirst({where:{...data,...(!travel?{agencyListing:undefined,quantity:undefined,unit:{equals:unit,mode:"insensitive" as const}}:{}),closedAt:null},select:{id:true}});
     if(duplicate)return "An identical opening already exists.";
     const job=await tx.agencyRequest.create({data});
     await alertOwner(tx,travel?"Travel contract posted":"Registry shift posted",specialty+" · "+unit,job.id);

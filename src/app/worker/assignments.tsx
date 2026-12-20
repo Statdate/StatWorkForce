@@ -1,4 +1,5 @@
 import { StaffingRefresh } from "@/app/staffing-refresh";
+import { hospitalShifts } from "@/lib/staff-openings";
 import { checkSelect, isDeclination } from "@/lib/check-catalog";
 import { daysLeft, checklist } from "@/lib/credential-tracker";
 import { AssignmentBoard, type Listing } from "./assignment-board";
@@ -15,29 +16,27 @@ import { button, card, heading, Intro, line, type Query, small, StaffNav, subtle
 export async function Assignments({ query }: { query: Query }) {
   const user = await staffUser();
   const demo = user.hospitalId === demoId, now = new Date();
-  const [profile, requests] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
+  const profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
       jobSubscriptions: { where: { email: user.email ?? "" }, select: { kind: true } },
       assessments:{where:{closedAt:null},select:{submittedAt:true,approvedAt:true,expires:true}},
       nurseType: true, specialties: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true,
       credentials:{where:{deletedAt:null},select:{type:true,customName:true,reviewStatus:true,fileName:true,expirationDate:true}}, availability: { where: { endsAt: { gt: now } }, orderBy: { startsAt: "asc" } },
       agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" } },
-    } }),
-    prisma.agencyRequest.findMany({
-      where: { OR:[{agencyListing:true},{responses:{some:{workerId:user.id,matchedAt:{not:null}}}}], startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
+    } });
+  const requests = await prisma.agencyRequest.findMany({
+      where: { OR:[{agencyListing:true},hospitalShifts(profile),{responses:{some:{workerId:user.id,matchedAt:{not:null}}}}], startsAt: { gt: now }, closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-      select: { id: true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
-        responses: { where: { workerId: user.id }, select: { matchedAt: true, acceptedAt:true } },
+      select: { id: true, agencyListing:true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: clientSummary,
+        responses: { where: { workerId: user.id }, select: { interestedAt:true, matchedAt: true, acceptedAt:true } },
         _count: { select: { responses: { where: { matchedAt: { not: null } } } } },
       },
-    }),
-  ]);
+    });
   const {red,yellow}=checklist(profile,now).totals;
   const editing = profile.availability.find(a => a.id === query.edit);
   const matches = requests.filter(r => r.responses[0]?.matchedAt);
   const dates = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric" });
-  const listings: Listing[] = requests.filter(r => r.responses.length || r.quantity > r._count.responses).map(r => {
-    const mine = r.responses[0];
+  const listings: Listing[] = requests.filter(r => r.responses[0]?.matchedAt || r.responses[0]?.interestedAt || r.quantity > r._count.responses).map(r => {
+    const mine = r.responses[0]?.matchedAt || r.responses[0]?.interestedAt ? r.responses[0] : undefined;
     const travel = !!r.weeks;
     const open = r.quantity - r._count.responses;
     const eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
@@ -48,7 +47,7 @@ export async function Assignments({ query }: { query: Query }) {
       date: dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
       offer:mine?.matchedAt && !mine.acceptedAt ? mine.matchedAt.toISOString() : null,
-      status: mine?.acceptedAt ? "Accepted · awaiting final confirmation" : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
+      status: mine?.acceptedAt ? (!r.agencyListing&&mine.interestedAt?"Confirmed · awaiting clearance":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
         mine ? travel ? "Interest sent" : "Volunteered" : open + " open",
       activity: !!mine, matched: !!mine?.matchedAt,
       reason: !eligible ? "Contact Stat Workforce to update your role or specialty." : overlap ? "Overlaps one of your matches." : "",

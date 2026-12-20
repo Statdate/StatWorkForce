@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 type Choice = {
   id: string;
   name: string;
+  volunteer: boolean;
   available: boolean;
   declined: boolean;
   details: ReactNode;
@@ -14,7 +15,8 @@ export function NursePicker({ choices }: { choices: Choice[] }) {
   const [id, select] = useState("");
   const current = choices.find(n => n.id === id);
   const groups = [
-    { label: "Available for this shift", items: choices.filter(n => n.available && !n.declined) },
+    { label: "Volunteers", items: choices.filter(n => n.volunteer) },
+    { label: "Available for this shift", items: choices.filter(n => !n.volunteer && n.available && !n.declined) },
     { label: "Confirm availability first", items: choices.filter(n => !n.available && !n.declined) },
     { label: "Previously declined", items: choices.filter(n => n.declined) },
   ];
