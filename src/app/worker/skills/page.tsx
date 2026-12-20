@@ -3,8 +3,8 @@ import {DashboardShell} from "@/components/dashboard-shell";
 import {staffUser,dateOnly,localDate} from "@/lib/agency";
 import {prisma} from "@/lib/prisma";
 import {daysLeft} from "@/lib/credential-tracker";
-import {specialties,sections,ratingLabel,isExpandedPacu,readPacuDetails} from "@/lib/skills";
-import {upgradeUnstartedPacu} from "@/lib/data/agency-skills";
+import {assessmentTitle,sections,ratingLabel,isExpandedPacu,readPacuDetails} from "@/lib/skills";
+import {upgradeUnstartedAssessments} from "@/lib/data/agency-skills";
 import {PacuDetailsSummary} from "@/components/pacu-details-summary";
 import {StaffNav,card,button} from "../../portal-ui";
 import {Assessment} from "./assessment";
@@ -12,7 +12,7 @@ import {renewSkills} from "./actions";
 
 export default async function MySkills(){
   const user=await staffUser(),name=user.firstName+" "+user.lastName;
-  await upgradeUnstartedPacu(user.id);
+  await upgradeUnstartedAssessments(user.id);
   const items=await prisma.skillAssessment.findMany({where:{workerId:user.id,OR:[{closedAt:null},{submittedAt:{not:null}}]},orderBy:{assignedAt:"desc"}});
   const dates=await prisma.staffDeadline.findMany({where:{workerId:user.id,item:{startsWith:"skill:"}}});
   const today=localDate(new Date());
@@ -24,7 +24,7 @@ export default async function MySkills(){
       {items.map(a=>{
         const due=!a.submittedAt&&!a.closedAt&&dates.find(d=>d.item==="skill:"+a.id)?.due.toISOString().slice(0,10);
         return <details key={a.id} className={card}>
-        <summary className="cursor-pointer font-semibold">{specialties[a.specialty]}{a.specialty==="PACU"&&a.revision===1&&<span className="ml-2 text-xs font-normal text-slate-500">Original version</span>}
+        <summary className="cursor-pointer font-semibold">{assessmentTitle(a.specialty,a.revision)}{a.specialty==="PACU"&&a.revision===1&&<span className="ml-2 text-xs font-normal text-slate-500">Original version</span>}
           <span className="ml-2 inline-block rounded-lg bg-teal-50 px-2 py-1 text-xs text-teal-900">{a.closedAt?"History":a.approvedAt?"Self-assessment approved":a.submittedAt?"Awaiting review":a.ratings.filter(v=>v>=0).length+" / "+a.ratings.length+" · Open"}</span>
           {due&&<span className={dueStyle(due,today)}>{dueLabel(due,today)}</span>}
           {a.expires&&<p className="mt-2 text-sm">{daysLeft(a.expires,new Date())<0?"Expired":"Renew by"} · {dateOnly(a.expires)}</p>}
