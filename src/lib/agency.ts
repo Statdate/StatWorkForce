@@ -3,7 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
-import { makeWindow, type Window } from "@/lib/shift-time";
+import { makeWindow, shift, type Window } from "@/lib/shift-time";
 export { localDate, day, shift, type Window } from "@/lib/shift-time";
 
 import { isStaff, team } from "./agency-scope";
@@ -40,21 +40,34 @@ export const workerSelect = {
   assessments:{where:{closedAt:null},select:{id:true,specialty:true,submittedAt:true,approvedAt:true,expires:true}},
   agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" }, select: { id: true, title: true, dueAt: true } },
 } as const;
+export function activeMatches(now:Date) {
+  return {
+    where:{matchedAt:{not:null},declinedAt:null,punches:{none:{kind:"OUT"}},
+      request:{closedAt:null,endsAt:{gt:now},client:{archivedAt:null,status:{not:"INACTIVE"}}}},
+    select:{acceptedAt:true,request:{select:{id:true,unit:true,startsAt:true,endsAt:true}}}
+  } as const;
+}
 export function rosterSelect(now: Date) {
   return {
     ...workerSelect,
     availability: { where: { endsAt: { gt: now } }, orderBy: { startsAt: "asc" } },
-    responses: { where: { matchedAt: { not: null }, request: { closedAt: null, endsAt: { gt: now } } },
-      select: { request: { select: { id: true, startsAt: true, endsAt: true } } } },
+    responses: activeMatches(now),
   } as const;
 }
 export const roster = (demo: boolean) => prisma.user.findMany({
   where: team(demo), select: rosterSelect(new Date()), orderBy: { lastName: "asc" },
 });
 export type Nurse = Awaited<ReturnType<typeof roster>>[number];
-export function fit(nurse: Nurse, request: Window & { id: string; nurseType: string; specialty: string; weeks: number | null }, confirmed: boolean) {
-  if (nurse.nurseType !== request.nurseType || !nurse.specialties.includes(request.specialty)) return false;
-  if (nurse.responses.some(({ request: other }) => other.id !== request.id && other.startsAt < request.endsAt && other.endsAt > request.startsAt)) return false;
+type Opening = Window & {id:string;nurseType:string;specialty:string;weeks:number|null};
+export function signupIssue(nurse:Pick<Nurse,"nurseType"|"specialties"|"responses">, request:Opening) {
+  if (nurse.nurseType !== request.nurseType) return "This opening requires "+request.nurseType+". Your profile lists "+nurse.nurseType+".";
+  if (!nurse.specialties.includes(request.specialty)) return "This opening requires "+request.specialty+". Review your specialties in Profile.";
+  const conflict=nurse.responses.find(({request:other})=>other.id!==request.id && other.startsAt<request.endsAt && other.endsAt>request.startsAt);
+  if (!conflict) return "";
+  return "Schedule conflict with "+(conflict.acceptedAt?"a confirmed shift":"a pending offer")+" · "+conflict.request.unit+" · "+shift(conflict.request)+".";
+}
+export function fit(nurse: Nurse, request: Opening, confirmed: boolean) {
+  if (signupIssue(nurse,request)) return false;
   return confirmed || (!request.weeks && nurse.availability.some(a => a.startsAt <= request.startsAt && a.endsAt >= request.endsAt));
 }
 export const clientSummary = { select: { facilityName: true, city: true, isDemo: true } } as const;

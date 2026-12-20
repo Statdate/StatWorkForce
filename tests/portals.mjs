@@ -1340,7 +1340,8 @@ test("owner email recovery, private response, expiry, password change and replay
   await field(p,"Password").fill(next);
   await button(p,"Sign in").click();
   await p.waitForURL("**/admin");
-  await p.close();
+  await agency.close();
+  agency=p;
 });
 
 test("employee mobile API: private requests, profile, competencies and simulated push",async()=>{
@@ -1459,7 +1460,16 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
   assert.equal(await punch("MEAL_START",2),200);
   assert.equal(await punch("OUT",3),409);
   assert.equal(await punch("MEAL_END",3),200);
+  const next=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Later coverage",agencyListing:true,
+    specialty:"PACU",nurseType:"RN",quantity:1,startsAt:new Date(Date.now()+1800000),endsAt:new Date(Date.now()+7200000)}});
+  const volunteer=async()=>await (await fetch(api,{headers,method:"POST",body:JSON.stringify({action:"interest",id:next.id,withdraw:false})})).json();
+  assert.match((await volunteer()).message,/Schedule conflict.*Clock fixture/);
   assert.equal(await punch("OUT",4),200);
+  assert.match((await volunteer()).message,/You volunteered/);
+  await open(agency,"/admin");
+  await see(agency,"Started shifts");
+  await see(agency,"Jamie Example · Clocked out");
+  await db.agencyRequest.delete({where:{id:next.id}});
   assert.equal(await punch("IN",5),409);
   const events=await db.agencyPunch.findMany({where:key,orderBy:{sequence:"asc"}});
   assert.equal(events.length,4);assert.ok(events.every(e=>Math.abs(Date.now()-e.recordedAt)<120000));

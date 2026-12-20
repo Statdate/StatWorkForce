@@ -5,7 +5,7 @@ import "server-only";
 import { alertOwner } from "@/lib/mobile-owner";
 import type {CurrentUser} from "@/lib/dal";
 import {prisma} from "@/lib/prisma";
-import {demoId,fit,rosterSelect,team,value} from "@/lib/agency";
+import {demoId,signupIssue,rosterSelect,team,value} from "@/lib/agency";
 export async function respondForUser(user: CurrentUser, form: FormData) {
   const requestId = value(form,"id"), workerId = user.id;
   return prisma.$transaction(async tx => {
@@ -22,7 +22,8 @@ export async function respondForUser(user: CurrentUser, form: FormData) {
     }
     if (request.responses.filter(r => r.matchedAt).length >= request.quantity) return "All openings are matched.";
     const worker = await tx.user.findUniqueOrThrow({ where: { id: workerId }, select: rosterSelect(new Date()) });
-    if (!fit(worker, request, true)) return "Check your specialty, role and existing matches with Stat Workforce.";
+    const issue=signupIssue(worker,request);
+    if(issue)return issue;
     if (!mine) await tx.agencyResponse.create({ data: { requestId, workerId, interestedAt: new Date() } });
     else if (!mine.interestedAt) await tx.agencyResponse.update({where:{requestId_workerId:{requestId,workerId}},data:{interestedAt:new Date(),declinedAt:null}});
     if(!mine?.interestedAt && user.hospitalId!==demoId){

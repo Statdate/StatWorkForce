@@ -21,7 +21,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
   const {id}=await params, {notice}=await searchParams;
   const demo=false, now=new Date(), base=rosterSelect(now);
   const n=await prisma.user.findFirst({where:{...team(demo),id},select:{
-    ...base,staffDocuments:{where:{removedAt:null},select:{id:true,label:true,uploadedAt:true},orderBy:{uploadedAt:"desc"}},checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
+    ...base,staffDocuments:{where:{removedAt:null},select:{id:true,label:true,uploadedAt:true},orderBy:{uploadedAt:"desc"}},checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{acceptedAt:true,request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
   }});
   if(!n) notFound();
   const {rows,totals}=checklist(n,now), required=requiredFor(n);

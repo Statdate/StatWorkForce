@@ -10,7 +10,7 @@ import { shiftHours } from "@/lib/shift-time";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { clientSummary, dateOnly, demoId, shift, staffUser } from "@/lib/agency";
+import { activeMatches, signupIssue, clientSummary, dateOnly, demoId, shift, staffUser } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { availability, removeAvailability } from "../agency-actions";
 import { button, card, heading, Intro, line, type Query, small, StaffNav, subtle, Times } from "../portal-ui";
@@ -52,6 +52,7 @@ export async function Assignments({ query }: { query: Query }) {
   const user = await staffUser();
   const demo = user.hospitalId === demoId, now = new Date();
   const profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
+      responses: activeMatches(now),
       jobSubscriptions: { where: { email: user.email ?? "" }, select: { kind: true } },
       assessments:{where:{closedAt:null},select:{submittedAt:true,approvedAt:true,expires:true}},
       nurseType: true, specialties: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true,
@@ -68,14 +69,13 @@ export async function Assignments({ query }: { query: Query }) {
     });
   const {red,yellow}=checklist(profile,now).totals;
   const editing = profile.availability.find(a => a.id === query.edit);
-  const matches = requests.filter(r => r.responses[0]?.matchedAt);
+
   const dates = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const listings: Listing[] = requests.filter(r => r.responses[0]?.matchedAt || r.responses[0]?.interestedAt || r.quantity > r._count.responses).map(r => {
     const mine = r.responses[0]?.matchedAt || r.responses[0]?.interestedAt ? r.responses[0] : undefined;
     const travel = !!r.weeks;
     const open = r.quantity - r._count.responses;
-    const eligible = profile.nurseType === r.nurseType && profile.specialties.includes(r.specialty);
-    const overlap = matches.some(m => m.id !== r.id && m.startsAt < r.endsAt && m.endsAt > r.startsAt);
+    const reason = signupIssue(profile,r);
     return {
       id: r.id, role: r.specialty + " " + r.nurseType, unit: r.unit, travel,
       facility: r.client.facilityName, city: r.client.city || "",
@@ -85,8 +85,8 @@ export async function Assignments({ query }: { query: Query }) {
       status: mine?.acceptedAt ? (!travel && mine.matchedAt ? "Confirmed · Clock in at shift start":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
         mine ? travel ? "Interest sent" : "Volunteered" : open + " open",
       activity: !!mine, matched: !!mine?.matchedAt,
-      reason: !eligible ? "Review your specialties in Profile or contact Stat Workforce about your role." : overlap ? "Overlaps one of your matches." : "",
-      available: !travel && !mine && eligible && !overlap && profile.availability.some(a => a.startsAt <= r.startsAt && a.endsAt >= r.endsAt),
+      reason,
+      available: !travel && !mine && !reason && profile.availability.some(a => a.startsAt <= r.startsAt && a.endsAt >= r.endsAt),
     };
   });
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav />}>

@@ -14,12 +14,14 @@ import { Employee, work } from "./employee";
 export async function Overview({ query }: { query: Query }) {
   const user = await requireAgencyAdmin();
   const demo = false, now = new Date();
-  const [requests, nurses, applicants] = await Promise.all([
+  const [rows, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
-      where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
-      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true,worker:{select:{firstName:true,lastName:true}}}} }, orderBy: { startsAt: "asc" },
+      where: { closedAt: null, endsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
+      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true,punches:{where:{kind:"OUT"},select:{id:true}},worker:{select:{firstName:true,lastName:true}}}} }, orderBy: { startsAt: "asc" },
     }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null,declinedAt:null}}),
   ]);
+  const requests=rows.filter(r=>r.startsAt>now);
+  const started=rows.filter(r=>r.startsAt<=now);
   const available = nurses.filter(n => n.availability.length);
   const needs = nurses.filter(n => work(n,now).length > 0).length;
   const suffix = "";
@@ -52,6 +54,16 @@ export async function Overview({ query }: { query: Query }) {
           {label}<span className={"rounded-md px-1.5 py-0.5 text-xs tabular-nums "+(tab===id?"bg-white/15":id==="new"&&count?"bg-rose-100 text-rose-900":"bg-slate-200/80")}>{count}</span>
         </Link>)}
     </nav>
+    {started.length>0 && !tab && <section className={card+" mb-4 space-y-2"}>
+      <h2 className="font-bold">Started shifts</h2>
+      {started.map(r=><article key={r.id} className="border-t border-slate-100 pt-2 text-sm">
+        <p className="font-semibold">{r.client.facilityName} · {r.unit} · {r.specialty} {r.nurseType}</p>
+        <p className={small}>{shift(r)}</p>
+        {r.responses.filter(a=>!a.declinedAt&&(a.matchedAt||a.interestedAt)).map(a=>
+          <p key={a.workerId}>{a.worker.firstName} {a.worker.lastName} · {a.punches.length?"Clocked out":a.acceptedAt?"Confirmed":a.matchedAt?"Offer pending":r.weeks?"Interested":"Volunteered"}</p>)}
+      </article>)}
+      <Link className={subtle} href="/admin/timecards">View timecards</Link>
+    </section>}
     {query.client && <Link className={subtle + " mb-4 inline-block"} href={"/admin"+suffix}>Show all facilities</Link>}
     {tab!=="available" ? <section aria-label="Upcoming requests" className="min-w-0 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white shadow-sm">
         {!requests.length && <div className={card + " space-y-3"}>
