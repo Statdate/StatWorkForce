@@ -42,7 +42,7 @@ export const workerSelect = {
 } as const;
 export function activeMatches(now:Date) {
   return {
-    where:{matchedAt:{not:null},declinedAt:null,punches:{none:{kind:"OUT"}},
+    where:{matchedAt:{not:null},declinedAt:null,punches:{none:{kind:"OUT"}},corrections:{none:{approved:true,clockOut:{not:null}}},
       request:{closedAt:null,endsAt:{gt:now},client:{archivedAt:null,status:{not:"INACTIVE"}}}},
     select:{acceptedAt:true,request:{select:{id:true,unit:true,startsAt:true,endsAt:true}}}
   } as const;

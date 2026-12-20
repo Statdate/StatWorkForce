@@ -17,7 +17,7 @@ export async function Overview({ query }: { query: Query }) {
   const [rows, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
       where: { closedAt: null, endsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
-      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true,punches:{where:{kind:"OUT"},select:{id:true}},worker:{select:{firstName:true,lastName:true}}}} }, orderBy: { startsAt: "asc" },
+      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true,corrections:{where:{approved:true,clockOut:{not:null}},select:{id:true}},punches:{where:{kind:"OUT"},select:{id:true}},worker:{select:{firstName:true,lastName:true}}}} }, orderBy: { startsAt: "asc" },
     }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null,declinedAt:null}}),
   ]);
   const requests=rows.filter(r=>r.startsAt>now);
@@ -61,7 +61,7 @@ export async function Overview({ query }: { query: Query }) {
         <p className={small}>{shift(r)}</p>
         {!r.weeks&&!r.agencyListing&&matched(r)<r.quantity&&<p className="font-semibold text-teal-800">{r.quantity-matched(r)} open · Remaining hours only</p>}
         {r.responses.filter(a=>!a.declinedAt&&(a.matchedAt||a.interestedAt)).map(a=>
-          <div className={line} key={a.workerId}><p>{a.worker.firstName} {a.worker.lastName} · {a.punches.length?"Clocked out":a.acceptedAt?"Confirmed":a.matchedAt?"Offer pending":r.weeks?"Interested":"Volunteered"}</p>
+          <div className={line} key={a.workerId}><p>{a.worker.firstName} {a.worker.lastName} · {a.punches.length||a.corrections.length?"Clocked out":a.acceptedAt?"Confirmed":a.matchedAt?"Offer pending":r.weeks?"Interested":"Volunteered"}</p>
             {!r.weeks&&!r.agencyListing&&!a.matchedAt&&a.interestedAt&&matched(r)<r.quantity&&
               <form action={manageRequest}>
                 <input type="hidden" name="id" value={r.id}/>

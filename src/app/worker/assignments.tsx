@@ -31,7 +31,7 @@ async function ShiftClock({workerId}: {workerId: string}) {
   if (!active.length && !completed) return null;
   const working = active.some(c => c.punches.length);
   return <section aria-label="Time clock" className={card + " mb-4 space-y-3"}>
-    <h2 className={heading}>Time clock</h2>
+    <div className={line}><h2 className={heading}>Time clock</h2><Link className={subtle} href="/worker/timecards">View timecards</Link></div>
     {active.map(c => <article key={c.requestId} className="space-y-2 border-t border-slate-200 pt-3">
       <h3 className="font-bold">{c.facility} · {c.unit}</h3>
       <p className={small}>{c.when}</p>

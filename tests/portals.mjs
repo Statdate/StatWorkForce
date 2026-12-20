@@ -1558,3 +1558,47 @@ test("staff profile saves specialties and leaves identity and approvals unchange
   await p.close();
   await db.$disconnect();
 });
+
+test("staff weekly form and reviewed late punches preserve original records",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const worker=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
+  const facility=await db.agencyHospital.create({data:{facilityName:"Weekly form fixture",status:"APPROVED"}});
+  const date=day(-14);
+  const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Late coverage",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:new Date(date+"T14:00:00Z"),endsAt:new Date(date+"T23:00:00Z"),
+    responses:{create:{workerId:worker.id,matchedAt:new Date(),acceptedAt:new Date()}}}});
+  const p=await page(375);
+  await login(p,"Staff",...staffAccess);
+  await role(p,"link","Timecards").click();
+  await see(p,"My timecards");
+  await p.getByRole("link",{name:/Weekly form fixture/}).click();
+  await see(p,"Weekly timesheet");
+  await button(p,"Print / Save PDF").waitFor();
+  await p.locator("summary").first().click();
+  await field(p,"Clock in").fill(date+"T07:00");
+  await field(p,"Lunch out").fill(date+"T11:00");
+  await field(p,"Lunch in").fill(date+"T11:30");
+  await field(p,"Clock out").fill(date+"T15:30");
+  await field(p,"Reason for late punch").fill("   ");
+  await button(p,"Submit for review").click();
+  await see(p,"Explain the missed punch");
+  await field(p,"Reason for late punch").fill("Time clock was offline");
+  await button(p,"Submit for review").click();
+  await see(p,"Pending review");
+  await see(p,"Total hours · 00:00:00");
+  await fits(p);
+  await open(agency,"/admin/timecards");
+  await agency.locator("summary").filter({hasText:"Weekly form fixture"}).first().click();
+  await see(agency,"Time clock was offline");
+  await button(agency,"Approve late punches").click();
+  await agency.getByText(/Late punches awaiting review/).waitFor({state:"hidden"});
+  await open(p,"/worker/timecards?shift="+job.id);
+  await see(p,"Total hours · 08:00:00");
+  assert.equal(await db.agencyPunch.count({where:{requestId:job.id}}),0);
+  assert.equal(await db.latePunch.count({where:{requestId:job.id,approved:true}}),1);
+  await p.emulateMedia({media:"print"});
+  await see(p,"Manager signature");
+  await see(p,"Employee certification");
+  await p.close();await db.$disconnect();
+});
