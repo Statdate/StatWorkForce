@@ -34,9 +34,11 @@ async function sendOne(id:string,deliver:Deliver){
   const hospitalEmail=c.staffingContactEmail?.trim()||(users?.length===1?users[0].email:null);
   const email=offer||confirmed?worker.email:kind==="admin"?(process.env.AGENCY_ADMIN_EMAIL?.trim()||"anthony@statworkforce.com"):hospitalEmail;
   const label=r.weeks?"travel assignment":"shift";
-  const subject=confirmed?"Your shift was confirmed | Stat Workforce":offer?"New "+r.specialty+" "+label+" offer | Stat Workforce":"Nurse accepted your "+label+" | Stat Workforce";
+  const volunteer=!r.weeks&&!r.agencyListing&&!!response.interestedAt&&!!response.acceptedAt;
+  const subject=confirmed?"Your shift was confirmed | Stat Workforce":volunteer?"Volunteer confirmed for your shift | Stat Workforce":offer?"New "+r.specialty+" "+label+" offer | Stat Workforce":"Nurse accepted your "+label+" | Stat Workforce";
   const text=[
     confirmed?"Hi "+worker.firstName+", Stat Workforce confirmed you for the shift you volunteered for.":offer?"Hi "+worker.firstName+", please review this "+label+" and accept or decline in your staff portal.":
+      volunteer?"Stat Workforce confirmed "+worker.firstName+" "+worker.lastName+" for the following shift.":
       worker.firstName+" "+worker.lastName+" accepted the following "+label+".",
     [c.facilityName,c.city].filter(Boolean).join(" · "),
     r.specialty+" "+r.nurseType+" · "+r.unit,

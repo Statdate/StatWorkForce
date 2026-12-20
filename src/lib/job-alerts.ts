@@ -6,7 +6,9 @@ import { shift } from "./shift-time";
 const kindOf = (job: Pick<AgencyRequest, "weeks">) => job.weeks ? "TRAVEL" : "REGISTRY";
 
 export async function queueJobAlerts(tx: Prisma.TransactionClient, job: AgencyRequest) {
-  if (!job.agencyListing && job.weeks) return;
+  if (!job.agencyListing && (job.weeks || !await tx.agencyHospital.findFirst({
+    where:{id:job.clientId,portalHospitalId:{not:null},isDemo:false,archivedAt:null,status:{not:"INACTIVE"}},select:{id:true}
+  }))) return;
   const subscriptions = await tx.jobSubscription.findMany({
     where: {
       kind: kindOf(job),

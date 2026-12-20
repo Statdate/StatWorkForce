@@ -33,7 +33,7 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
         return "The offer changed. Review the latest status before removing it.";
       if(response.acceptedAt&&value(form,"coordinated")!=="yes")return "Coordinate cancellation first.";
       await tx.shiftNotice.deleteMany({where:key});
-      if (response.interestedAt) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
+      if (response.interestedAt && (request.weeks || request.agencyListing)) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
       else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });
       return "Match removed. You can select another nurse.";
     }

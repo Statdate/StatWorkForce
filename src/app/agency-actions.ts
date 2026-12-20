@@ -56,7 +56,7 @@ export async function submitRequest(form: FormData) {
   try {
     problem = await prisma.$transaction(async tx=>{
       const existing = await tx.agencyRequest.findFirst({where: {
-        agencyListing:false, clientId: client.id, ...slot, unit: { equals: unit, mode: "insensitive" }, specialty, nurseType,
+        ...(travel?{agencyListing:false}:{}), clientId: client.id, ...slot, unit: { equals: unit, mode: "insensitive" }, specialty, nurseType,
         weeks: data.weeks, closedAt: null, id: { not: edit },
       }, select: {id:true}});
       if (existing) return "This shift is already listed. Change its headcount instead of submitting a duplicate.";
