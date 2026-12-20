@@ -2,7 +2,7 @@
 export const levels=["No experience","Limited experience · Requires assistance","Performs with minimal assistance","Performs independently","Expert · Can teach others"];
 export const declaration="I attest that these ratings accurately describe my own experience. They are not independent validation of my clinical skills.";
 export const specialties:Record<string,string>={
-  RN:"General RN",PACU:"PACU · Phase I & II",PREOP:"Preoperative nursing",ICU:"ICU / Critical care",
+  RN:"General RN",PACU:"PACU · Phase I & II",PREOP:"Preoperative nursing",ICU:"ICU / Critical care · CVICU",
   TELE:"Telemetry / Progressive care",MEDSURG:"Medical-surgical nursing",ED:"Emergency department",
   OR:"Operating room",GI:"Endoscopy / GI",ASC:"Ambulatory surgery",
 };
@@ -110,11 +110,53 @@ Emergency readiness|Code response roles|Emergency supplies review|Malignant hype
 Discharge|Medication instructions|Activity restriction teaching|Wound care teaching|Fall prevention education|Return precautions|Caregiver teach-back|Follow-up appointments|Safe departure documentation
 Quality and operations|Postoperative calls|Escalation of reported symptoms|Infection surveillance|Adverse event reporting|Medication reconciliation audits|Controlled substance accountability|Turnover readiness|End-of-day safety checks`,
 };
-export const sections=(code:string)=>(questionnaires[code]??"").split("\n").filter(Boolean).map(line=>{
-  const [title,...items]=line.split("|");
-  return {title,items};
-});
-export const skills=(code:string)=>sections(code).flatMap(s=>s.items);
+// Revision 2 expands ICU to include cardiovascular ICU competencies.
+// Keep revision 1 unchanged for existing ratings and signed reports.
+const icuRevision2=`Critical assessment and escalation|Head-to-toe assessment of critically ill patients|Recognition of acute clinical deterioration|Trend vital signs and tissue perfusion|Interpret and escalate critical laboratory results|Arterial blood gas and acid-base interpretation|Daily fluid balance and intake/output review|Organ dysfunction and multisystem organ failure|Critical care transport and handoff
+Resuscitation and circulatory collapse|Cardiac and respiratory arrest response (ACLS team roles)|Electrical cardioversion and defibrillation assistance|Sepsis recognition and septic shock care|Management of cardiogenic shock|Management of hemorrhagic or hypovolemic shock|Management of anaphylaxis and allergic shock|Management of neurogenic shock|Trauma resuscitation and stabilization|Rapid infuser and massive transfusion protocol|Malignant hyperthermia response
+Hemodynamics and rhythm surveillance|Continuous ECG and dysrhythmia recognition|Interpret 12-lead ECG findings|Acute coronary syndrome and myocardial infarction care|Recognition of cardiac tamponade|Arterial catheter leveling, zeroing and waveform assessment|Central venous pressure measurement|Pulmonary artery catheter assessment|Cardiac output and index monitoring|Noninvasive venous oxygen saturation monitoring (SvO2)|Temporary and permanent pacemaker care|Epicardial pacing wire assessment|Femoral or arterial sheath removal and site monitoring
+Cardiothoracic surgery and transplant|Receive immediate open-heart postoperative patient directly from OR|Manage open-heart postoperative patient following initial stabilization|Recognize and respond to emergency open-chest conditions|Monitor mediastinal drains and postoperative cardiac bleeding|Care following thoracic surgery|Chest trauma assessment|Heart transplant postoperative care|Lung transplant postoperative care|Recognition and escalation of transplant rejection
+Mechanical circulatory support|Intra-aortic balloon pump (IABP) management|Left ventricular assist device (LVAD) care|Right ventricular assist device (RVAD) care|Biventricular assist device (BiVAD) care|Percutaneous ventricular support (Impella)|ECMO patient management without circuit responsibilities|ECMO circuit monitoring and management within authorized role
+Respiratory support and pulmonary emergencies|Acute respiratory distress syndrome (ARDS) care|Invasive mechanical ventilation and alarm assessment|Endotracheal tube monitoring and airway suction|Ventilator weaning and extubation support|CPAP and bilevel noninvasive ventilation|Heated high-flow oxygen systems (including AIRVO)|End-tidal carbon dioxide monitoring|Inhaled nitric oxide monitoring|New tracheostomy care|Established tracheostomy maintenance|Pneumothorax and hemothorax surveillance|Chest tube insertion assistance and drainage system management|Pulmonary embolism care including prescribed thrombolytic therapy|Safe prone positioning of critically ill patients|Early mobility in patients receiving respiratory support
+Neurocritical care|Neurological assessment including pupils and Glasgow Coma Scale|NIH Stroke Scale (NIHSS) assessment|Acute ischemic and hemorrhagic stroke care|Stroke-related alteplase therapy and monitoring|Stroke-related tenecteplase therapy and monitoring|Traumatic brain injury care|Spinal cord injury and spinal precautions|Intracranial pressure monitoring|External ventricular drain care|Lumbar cerebrospinal fluid drain care|Post-craniotomy surveillance|Seizure and status epilepticus monitoring|Targeted temperature management and fever control|Brain death evaluation support and organ donation referral
+Renal support, GI and endocrine care|Acute kidney injury and hourly urine output monitoring|Continuous renal replacement therapy (CRRT) and equipment management|Hemodialysis access care and treatment support|Peritoneal dialysis patient care|Ultrafiltration monitoring|Nephrostomy tube care|Enteral nutrition and abdominal tube/drain management|Rectal tube or fecal management system care|Bariatric postoperative nursing|Liver transplant patient care|Pancreas transplant patient care|Diabetic ketoacidosis, hyperosmolar states and hypoglycemia|Continuous IV insulin protocol management|Electrolyte replacement and monitoring
+Infusion and medication competencies|Titrate and monitor IV antiarrhythmics|Anticoagulant therapy (oral, subcutaneous and IV)|Antihypertensive medication monitoring|Continuous IV vasoactive infusions and authorized IV push administration|IV nitrate therapy titration|Continuous IV sedation and analgesia|Procedural sedation administration and monitoring within scope|Continuous neuromuscular blocking agent monitoring|Train-of-four assessment|Administration of antineoplastic chemotherapy within verified competency|High-alert medication checks and infusion compatibility|Blood product administration and reaction surveillance
+Vascular access and procedures|Peripheral intravenous catheter placement and care|Venipuncture and phlebotomy|PICC dressing and catheter maintenance|Central venous catheter maintenance|Assist with central venous access insertion|Arterial blood sampling|Smart pump programming and infusion safety|Sterile bedside procedure assistance and time-out
+Infection, skin and wound prevention|Transmission-based isolation and protective environments including HEPA precautions|Care of patients with communicable infections|Prevention and recognition of healthcare-associated infections|Central line-associated bloodstream infection prevention (CLABSI)|Ventilator-associated pneumonia prevention (VAP)|Catheter-associated urinary tract infection prevention (CAUTI)|Care of immunosuppressed and neutropenic patients|Pressure injury risk assessment and prevention|Burn wound care|Burn surface area assessment and resuscitation monitoring|Inhalation injury recognition and care|Negative-pressure wound therapy
+Comfort, cognition and safety|Spontaneous awakening trials and sedation safety|Richmond Agitation-Sedation Scale (RASS)|Critical-Care Pain Observation Tool (CPOT)|ICU delirium assessment using ICDSC|Alcohol or substance withdrawal and overdose monitoring|Suicide risk precautions and observation|Safe physical restraints and medication-related restraint monitoring|Patient and family education|Goals of care and end-of-life support|Charge nurse responsibilities and escalation
+Population-specific nursing|Neonatal and infant care|Toddler and preschool-age care|School-age pediatric care|Adolescent care|Young and middle-aged adult care|Older adult and geriatric care
+Electronic charting systems|Epic EHR|Oracle Health / Cerner|McKesson clinical systems|MEDITECH EHR|Allscripts / Altera clinical systems|GE clinical charting systems|Other electronic health record platforms|Barcode medication administration`;
+export const latestRevision=(code:string)=>code==="ICU"?2:1;
+export const supportsRevision=(code:string,revision:number)=>
+  Object.hasOwn(questionnaires,code)&&(revision===1||code==="ICU"&&revision===2);
+export function assessmentTitle(code:string,revision=latestRevision(code)){
+  return code==="ICU"&&revision===1?"ICU / Critical care (original)":specialties[code]??code;
+}
+export const sections=(code:string,revision=latestRevision(code))=>
+  (supportsRevision(code,revision)?code==="ICU"&&revision===2?icuRevision2:questionnaires[code]:"")
+  .split("\n").filter(Boolean).map(line=>{
+    const [title,...items]=line.split("|");
+    return {title,items};
+  });
+export const skills=(code:string,revision=latestRevision(code))=>sections(code,revision).flatMap(s=>s.items);
+export const newSkillAssessment=(code:string)=>{
+  const revision=latestRevision(code);
+  return {revision,ratings:skills(code,revision).map(()=>-1)};
+};
+// Sections can contain different numbers of items; offsets must follow actual sizes.
+type SkillSection={title:string;items:string[]};
+export const sectionStart=(groups:SkillSection[],index:number)=>
+  groups.slice(0,index).reduce((total,g)=>total+g.items.length,0);
+export function sectionForItem(groups:SkillSection[],item:number){
+  if(!groups.length)return 0;
+  if(item<0)return groups.length-1;
+  let offset=0;
+  for(let i=0;i<groups.length;i++){
+    offset+=groups[i].items.length;
+    if(item<offset)return i;
+  }
+  return groups.length-1;
+}
 export function anniversary(date:string){
   const d=new Date(date);
   d.setUTCFullYear(d.getUTCFullYear()+1);
