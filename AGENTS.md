@@ -79,6 +79,9 @@ Before any `tsc`/build after touching `mobile/`, and before touching
   `ManagerUnitScheduleView`) rather than conditionally hiding pieces of one
   component.
 
+
+- **Skill questionnaire revisions are immutable**: PACU revision 2 uses 97 competencies on a 1–4 scale and optional supplemental context; revision 1 and other specialties retain their original 0–4 format. Always pass the persisted revision when rendering or validating ratings. Assignments and renewals use `latestRevision`; only untouched open PACU drafts can be upgraded in place. The released mobile API uses the legacy 0–4 presentation; translate ratings at the API boundary, never change historical stored values. Certification responses are self-reported, not credential verification.
+
 ## Known local quirks
 
 - **Prisma client staleness**: after editing `prisma/schema.prisma` and
