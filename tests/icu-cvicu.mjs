@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {skills,sections,latestRevision,supportsRevision,newSkillAssessment,assessmentTitle,sectionStart,sectionForItem,specialties} from "../src/lib/skills.ts";
+import * as questionBank from "../src/lib/skills.ts";
+const {skills,sections,latestRevision,supportsRevision,newSkillAssessment,assessmentTitle,sectionStart,sectionForItem,specialties}=questionBank.default??questionBank;
 const original=skills("ICU",1);
 assert.equal(original.length,80);
 assert.equal(original[0],"Organ system assessment");
