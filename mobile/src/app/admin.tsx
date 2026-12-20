@@ -1,11 +1,13 @@
 import {Timecards} from "@/components/timecards";
 import {ReviewChecks} from "@/components/review-checks";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Linking,Platform,View} from "react-native";
+import {Linking,Platform,Pressable,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 import {useAuth} from "@/lib/auth-context";
-import {registerForPushNotificationsAsync} from "@/lib/push-notifications";
+import {AdminPreferences} from "@/components/admin-preferences";
+import {getItem,setItem} from "@/lib/storage";
+import {CompactUI} from "@/components/employee-ui";
 import {ApiError,getBoard,manageShift,type Board,type Worker,type Candidate,type StaffingRequest} from "@/lib/api";
 import {Btn,Card,Field,Message,Screen,Tag,Txt,palette,s,useSync} from "@/components/employee-ui";
 
@@ -36,22 +38,82 @@ function Match({r,c,w,submit,busy}:{r:StaffingRequest;c:Candidate;w:Worker;submi
   </View>;
 }
 
+function volunteers(r:StaffingRequest){
+  return !r.weeks&&r.remaining>0?r.volunteers??[]:[];
+}
+function VolunteerList({request,busy,approve}:{request:StaffingRequest;busy:boolean;approve:(id:string)=>void}){
+  const [review,choose]=useState("");
+  const people=volunteers(request);
+  if(!people.length)return null;
+  return <View style={{gap:8,padding:10,borderRadius:10,backgroundColor:"#eaf6f2"}}>
+    <Txt bold>{people.length===1?"Volunteer":people.length+" volunteers"}</Txt>
+    {people.map(v=>{
+      const eligible=request.candidates.find(c=>c.worker===v.worker&&c.interested&&!c.offer&&!c.declined);
+      return <View key={v.worker} style={{gap:5,borderTopWidth:1,borderColor:palette.line,paddingTop:6}}>
+        <Txt bold size={17}>{v.name}</Txt>
+        <Txt muted>{eligible?.clearance??"Check active status, specialty or schedule conflict."}</Txt>
+        {eligible?review===v.worker?<View style={{gap:6}}>
+          <Txt>Confirm {v.name} for {request.started?"remaining hours at ":""}{request.facility} · {request.when}? This notifies the nurse and hospital. Verify clearance separately.</Txt>
+          <Btn title={request.started?"Confirm remaining hours":"Confirm assignment"} disabled={busy} onPress={()=>{choose("");approve(v.worker);}}/>
+          <Btn title="Cancel" secondary disabled={busy} onPress={()=>choose("")}/>
+        </View>:<Btn title="Approve" disabled={busy} onPress={()=>choose(v.worker)}/>:null}
+      </View>;
+    })}
+  </View>;
+}
+
 export default function Admin(){
   const {signOut}=useAuth();
+  const [compact,setCompact]=useState(true),[pending,filterPending]=useState(false);
+  useEffect(()=>{void getItem("admin_text").then(v=>setCompact(v!=="standard")).catch(()=>{});},[]);
+  async function resize(value:boolean){
+    await setItem("admin_text",value?"compact":"standard");
+    setCompact(value);
+  }
   const [board,setBoard]=useState<Board|null>(null),[tab,show]=useState("Requests"),[selected,select]=useState("");
   const [query,search]=useState(""),[message,tell]=useState(""),[error,fail]=useState(""),[saving,busy]=useState(false);
+  const [fromAlert,markAlert]=useState(false),[opening,setOpening]=useState(false);
+  const lastTap=useRef("");
   const seq=useRef(0);
   const load=useCallback(async()=>{
     const n=++seq.current;
     try{const fresh=await getBoard();if(n===seq.current){setBoard(fresh);fail("");}}
     catch(e){if(n!==seq.current)return;if(e instanceof ApiError&&e.status===401){setBoard(null);await signOut();}else fail("Updates paused. Pull down to retry.");}
+    finally{if(n===seq.current)setOpening(false);}
   },[signOut]);
   useSync(load);
+  const openAlert=useCallback((id?:string)=>{
+    tell("");search("");filterPending(false);
+    markAlert(!!id);select(id||"");show(id?"Requests":"Alerts");
+    setOpening(!!id);void load();
+  },[load]);
   useEffect(()=>{
     if(Platform.OS==="web")return;
-    const sub=Notifications.addNotificationResponseReceivedListener(()=>{show("Alerts");void load();});
-    return ()=>sub.remove();
-  },[load]);
+    const open=(response:Notifications.NotificationResponse)=>{
+      const {identifier,content}=response.notification.request;
+      const data=content.data;
+      // Previous releases only sent requestId. Resolve it against the owner board.
+      const id=typeof data?.requestId==="string"?data.requestId.trim():"";
+      if(!id&&data?.admin!==true)return;
+      if(lastTap.current===identifier)return;
+      lastTap.current=identifier;
+      openAlert(id);
+    };
+    const sub=Notifications.addNotificationResponseReceivedListener(open);
+    const incoming=Notifications.addNotificationReceivedListener(notification=>{
+      const data=notification.request.content.data;
+      if(data?.admin===true||typeof data?.requestId==="string")void load();
+    });
+    const last=Notifications.getLastNotificationResponse();
+    if(last)open(last);
+    return ()=>{sub.remove();incoming.remove();};
+  },[openAlert]);
+  useEffect(()=>{
+    if(Platform.OS==="web"||opening||!board||!lastTap.current)return;
+    // Leave the tap pending if the biometric lock interrupts navigation.
+    if(Notifications.getLastNotificationResponse()?.notification.request.identifier===lastTap.current)
+      Notifications.clearLastNotificationResponse();
+  },[board,opening]);
   async function submit(r:StaffingRequest,body:object){
     if(saving||error)return;
     busy(true);tell("");
@@ -60,38 +122,55 @@ export default function Admin(){
     finally{await load();busy(false);}
   }
   const detail=board?.requests.find(r=>r.id===selected);
+  const urgent=board?.requests.find(r=>r.started&&volunteers(r).length>0);
   const workers=board?.workers.filter(w=>[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
-  return <SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
-    <View style={{padding:12,gap:8}}>
+  const requests=board?.requests.filter(r=>!pending||!r.reviewed||volunteers(r).length>0)??[];
+  return <CompactUI.Provider value={compact}><SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
+    <View style={{paddingHorizontal:12,paddingVertical:6,gap:5}}>
       <View style={[s.row,{justifyContent:"space-between"}]}><Txt bold size={20}>Stat Workforce Admin</Txt><Btn title="Sign out" secondary onPress={signOut}/></View>
-      <View style={{flexDirection:"row",gap:4}}>{["Requests","Workers","Alerts"].map(t=><View key={t} style={{flex:1}}><Btn title={t} secondary={tab!==t} onPress={()=>{show(t);select("");tell("");search("");void load();}}/></View>)}</View>
+      <View style={{flexDirection:"row",gap:4}}>{["Requests","Workers","Alerts","Settings"].map(t=><View key={t} style={{flex:1}}><Btn title={t} secondary={(tab==="Timecards"?"Workers":tab)!==t} onPress={()=>{markAlert(false);show(t);select("");tell("");search("");void load();}}/></View>)}</View>
+      {urgent&&!error&&!(tab==="Requests"&&selected===urgent.id)?<Pressable accessibilityRole="button"
+        accessibilityLiveRegion="polite" onPress={()=>openAlert(urgent.id)}
+        style={{backgroundColor:"#fff2d6",borderRadius:10,paddingHorizontal:12,paddingVertical:8,minHeight:44}}>
+        <Txt bold>Remaining hours · Review request ›</Txt>
+        <Txt>{volunteers(urgent)[0].name} · {urgent.facility}</Txt>
+      </Pressable>:null}
       {error||message?<Message text={error||message}/>:null}
     </View>
-    <Screen key={tab+(tab==="Requests"?selected:"")} refresh={load}>
-      {!board?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
-      {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Upcoming requests ({board.requests.length})</Txt>
-        {!board.requests.length?<Txt muted>No upcoming requests.</Txt>:null}
-        {board.requests.map(r=><Card key={r.id}>
-          <View style={s.row}><Tag text={r.listing?"Agency posting":"Hospital request"}/><Tag text={r.reviewed?"Reviewed":"Needs review"} tone={r.reviewed?"good":"warn"}/></View>
+    <Screen key={tab+(tab==="Requests"?selected:"")} refresh={tab==="Settings"?undefined:load}>
+      {tab==="Settings"?<AdminPreferences compact={compact} resize={resize}/>:null}
+      {!board&&tab!=="Settings"?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
+      {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Staffing requests ({requests.length})</Txt>
+        <View style={s.row}><Btn title="All requests" secondary={pending} onPress={()=>filterPending(false)}/>
+          <Btn title={"Needs review ("+board.requests.filter(r=>!r.reviewed||volunteers(r).length>0).length+")"} secondary={!pending} onPress={()=>filterPending(true)}/></View>
+        {!requests.length?<Txt muted>{pending?"All caught up.":"No upcoming requests."}</Txt>:null}
+        {requests.map(r=><Card key={r.id}>
+          <View style={s.row}><Tag text={r.listing?"Agency posting":"Hospital request"}/><Tag text={r.started?"Remaining hours":r.reviewed?"Reviewed":"Needs review"} tone={r.reviewed&&!r.started?"good":"warn"}/></View>
           <Txt bold size={19}>{r.facility}</Txt><Txt>{r.unit} · {r.role} · {r.weeks?r.weeks+" weeks":"Registry"}</Txt>
           <Txt>{r.when}</Txt><Txt muted>{r.remaining} open · {r.candidates.filter(c=>c.accepted).length} accepted · {r.candidates.filter(c=>c.offer&&!c.accepted).length} pending</Txt>
+          <VolunteerList key={r.version} request={r} busy={saving||!!error} approve={worker=>void submit(r,{action:"confirm",worker})}/>
           <Btn title="View request" secondary onPress={()=>{select(r.id);tell("");}}/>
         </Card>)}</>:null}
-      {tab==="Requests"&&selected?<><Btn title="‹ All requests" secondary onPress={()=>{select("");tell("");}}/>
-        {!detail?<Message text="This request is no longer open."/>:<Card>
+      {tab==="Requests"&&selected?<><Btn title={fromAlert?"‹ Alerts":"‹ All requests"} secondary onPress={()=>{if(fromAlert)show("Alerts");markAlert(false);select("");tell("");}}/>
+        {opening?<Txt muted>Opening request…</Txt>:error?<Btn title="Retry request" onPress={load}/>:!detail?<Message text="This request is no longer open. No action was taken."/>:<Card>
           <Txt bold size={21}>{detail.facility}</Txt><Txt>{[detail.city,detail.unit,detail.specialty,detail.role].filter(Boolean).join(" · ")}</Txt>
           <Txt bold>{detail.when}</Txt>
           {detail.weeks?<Txt>{detail.weeks} weeks · {detail.weeklyHours} hrs/week</Txt>:null}
           <Txt>{detail.remaining} of {detail.quantity} open</Txt>
-          {detail.notes?<Txt>{detail.notes}</Txt>:null}
+          {detail.started?<Tag text="Shift underway · Remaining hours only" tone="warn"/>:null}
+          {detail.weeks&&detail.notes?<Txt>{detail.notes}</Txt>:detail.shiftNotes?<Txt>{detail.shiftNotes}</Txt>:null}
+          {fromAlert&&!detail.weeks&&!volunteers(detail).length?<Txt muted>{detail.remaining?"No volunteers are waiting for approval.":"This shift is filled."}</Txt>:null}
+          <VolunteerList key={detail.version} request={detail} busy={saving||!!error} approve={worker=>void submit(detail,{action:"confirm",worker})}/>
+          {!detail.started?<>
           {detail.reviewed?<Tag text="Reviewed" tone="good"/>:<Btn title="Mark reviewed" disabled={saving||!!error} onPress={()=>void submit(detail,{action:"review"})}/>}
-          <Txt muted>Reviewing keeps hospital requests private. Choose a nurse to approve a match and send an offer.</Txt>
+          <Txt muted>Marking a request reviewed does not assign a nurse. Approve a volunteer or send a direct offer.</Txt>
           <Txt bold size={18}>Nurses and offers</Txt>
           {!detail.candidates.length?<Txt muted>No eligible nurses found.</Txt>:null}
-          {detail.candidates.map(c=>{
+          {detail.candidates.filter(c=>!volunteers(detail).some(v=>v.worker===c.worker)).map(c=>{
             const w=board?.workers.find(w=>w.id===c.worker);
             return w?<Match key={detail.version+c.worker+String(c.available)+c.clearance} w={w} c={c} r={detail} busy={saving||!!error} submit={body=>void submit(detail,body)}/>:null;
           })}
+          </>:null}
         </Card>}
       </>:null}
       {board&&tab==="Workers"?<>
@@ -108,13 +187,22 @@ export default function Admin(){
       {board&&tab==="Timecards"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards}/></>:null}
       {board&&tab==="Alerts"?<>
         <Txt bold size={22}>Staffing activity</Txt>
-        {board.push?<Btn title="Enable device alerts" onPress={async()=>tell(await registerForPushNotificationsAsync(true)?"Device registered.":"Check notification permissions.")}/>:<Txt muted>Device alerts are off. Updates appear here.</Txt>}
+        <Btn secondary title="Notification settings" onPress={()=>{show("Settings");tell("");}}/>
         {!board.alerts.length?<Txt>No recent activity.</Txt>:null}
-        {board.alerts.map(a=><Card key={a.id}>
-          <Txt bold>{a.title}</Txt><Txt>{a.body}</Txt><Txt muted size={13}>{new Date(a.sentAt).toLocaleString()}</Txt>
-          {board.requests.some(r=>r.id===a.payload?.requestId)?<Btn title="View request" secondary onPress={()=>{select(a.payload!.requestId!);show("Requests");tell("");}}/>:null}
-        </Card>)}
+        {board.alerts.map(a=>{
+          const id=a.payload?.requestId;
+          const content=<Card>
+            <Txt bold>{a.title}</Txt>{a.body?<Txt>{a.body}</Txt>:null}
+            <Txt muted size={13}>{new Date(a.sentAt).toLocaleString()}</Txt>
+            {id?<Txt bold size={14}>View request ›</Txt>:null}
+          </Card>;
+          return id?<Pressable key={a.id} accessibilityRole="button"
+            accessibilityLabel={[a.title,a.body,"View request"].filter(Boolean).join(". ")}
+            onPress={()=>openAlert(id)} style={({pressed})=>({opacity:pressed?0.65:1})}>
+            {content}
+          </Pressable>:<View key={a.id}>{content}</View>;
+        })}
       </>:null}
     </Screen>
-  </SafeAreaView>;
+  </SafeAreaView></CompactUI.Provider>;
 }

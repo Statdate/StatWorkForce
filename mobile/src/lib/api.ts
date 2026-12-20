@@ -457,7 +457,14 @@ export const getHours=()=>request<{today:string;saved:Hours[]}>("/api/employee/a
 export const updateHours=(data:{remove:Hours}|{dates:string[];start:string;end:string})=>request<{added?:Hours[];skipped?:{date:string;reason:string}[];removed?:number}>("/api/employee/availability",{method:"POST",body:JSON.stringify(data)});
 export type Worker={checks:{id:string;name:string;key:string;version:string;completed:string|null;expires:string|null;facility:boolean}[];id:string;name:string;phone:string|null;role:string;specialties:string[];hours:string[]};
 export type Candidate={worker:string;available:boolean;interested:boolean;clearance:string;declined:boolean;offer:string|null;accepted:string|null;retry:boolean};
-export type StaffingRequest={id:string;version:string;facility:string;city:string|null;unit:string;role:string;specialty:string;when:string;weeks:number|null;weeklyHours:number|null;notes:string|null;listing:boolean;reviewed:boolean;quantity:number;remaining:number;candidates:Candidate[]};
+export type StaffingRequest={started?:boolean;shiftNotes?:string|null;volunteers?:{worker:string;name:string}[];id:string;version:string;facility:string;city:string|null;unit:string;role:string;specialty:string;when:string;weeks:number|null;weeklyHours:number|null;notes:string|null;listing:boolean;reviewed:boolean;quantity:number;remaining:number;candidates:Candidate[]};
 export type Board={today:string;options:Record<string,string>;cards:Timecard[];workers:Worker[];requests:StaffingRequest[];push:boolean;alerts:{id:string;title:string;body:string|null;sentAt:string;payload:{requestId?:string}|null}[]};
 export const getBoard=()=>request<Board>("/api/employee/admin");
 export const manageShift=(body:object)=>request<{message:string}>("/api/employee/admin",{method:"POST",body:JSON.stringify(body)});
+
+export type AdminProfile={firstName:string;lastName:string;email:string;phone:string};
+export type AdminSettings=AdminProfile & {available:boolean;enabled:boolean;here:boolean};
+const settingsPath="/api/employee/admin/settings";
+export const getAdminSettings=(device?:string)=>request<AdminSettings>(settingsPath,{method:"POST",body:JSON.stringify({action:"status",device})});
+export const updateAdminSettings=(change:({action:"profile"} & Omit<AdminProfile,"email">)|{action:"enable";device:string}|{action:"disable"})=>
+  request<{ok:true}>(settingsPath,{method:"POST",body:JSON.stringify(change)});

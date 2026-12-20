@@ -28,6 +28,8 @@ export async function Overview({ query }: { query: Query }) {
   const pending = requests.filter(r => !r.reviewedAt).length;
   const open = requests.reduce((sum,r) => sum + r.quantity - r.responses.filter(a => a.matchedAt).length, 0);
   const matched = (r:typeof requests[number])=>r.responses.filter(a=>a.matchedAt).length;
+  const lateVolunteer=(r:typeof rows[number])=>!r.weeks&&!r.agencyListing&&matched(r)<r.quantity&&
+    r.responses.some(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt);
   const metrics = [
     {id:"",count:requests.length,label:"All"},
     {id:"new",count:pending,label:"New"},
@@ -36,6 +38,7 @@ export async function Overview({ query }: { query: Query }) {
     {id:"available",count:available.length,label:"Staff available"},
   ];
   const tab=metrics.find(m=>m.id===query.tab)?.id ?? "";
+  const active=started.filter(r=>!tab||lateVolunteer(r)).sort((a,b)=>Number(b.id===query.edit)-Number(a.id===query.edit)||Number(lateVolunteer(b))-Number(lateVolunteer(a)));
   const visible=requests.filter(r=>tab==="new" ? !r.reviewedAt : tab==="open" ? r.quantity>matched(r) : tab==="matched" ? matched(r)>0 : true);
   const board=(filter?:string,requestId?:string)=>{
     const params=new URLSearchParams();
@@ -54,9 +57,9 @@ export async function Overview({ query }: { query: Query }) {
           {label}<span className={"rounded-md px-1.5 py-0.5 text-xs tabular-nums "+(tab===id?"bg-white/15":id==="new"&&count?"bg-rose-100 text-rose-900":"bg-slate-200/80")}>{count}</span>
         </Link>)}
     </nav>
-    {started.length>0 && !tab && <section className={card+" mb-4 space-y-2"}>
+    {active.length>0 && <section className={card+" mb-4 space-y-2"}>
       <h2 className="font-bold">Started shifts</h2>
-      {started.map(r=><article key={r.id} className="border-t border-slate-100 pt-2 text-sm">
+      {active.map(r=><article key={r.id} id={"request-"+r.id} className={"scroll-mt-4 border-t border-slate-100 pt-2 text-sm "+(lateVolunteer(r)?"rounded-lg bg-amber-50 p-3":"")}>
         <p className="font-semibold">{r.client.facilityName} · {r.unit} · {r.specialty} {r.nurseType}</p>
         <p className={small}>{shift(r)}</p>
         {!r.weeks&&!r.agencyListing&&matched(r)<r.quantity&&<p className="font-semibold text-teal-800">{r.quantity-matched(r)} open · Remaining hours only</p>}
@@ -98,7 +101,7 @@ export async function Overview({ query }: { query: Query }) {
             return { n, answer, fits: fit(n,r,true), available:fit(n,r,!r.weeks&&!!answer?.interestedAt) };
           }).filter(c => c.answer?.matchedAt || c.answer?.declinedAt || c.fits).sort((a,b) => Number(!!b.answer?.matchedAt) - Number(!!a.answer?.matchedAt) || Number(b.available)-Number(a.available));
           const nurseDetails = ({ n, answer, fits, available }:typeof candidates[number]) => <div className={line} key={n.id}>
-                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? (answer.interestedAt&&!r.weeks&&!r.agencyListing?"Volunteer confirmed":"Offer accepted") : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : answer?.interestedAt ? (r.weeks?"Interested":"Volunteered") : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
+                <div><Employee n={n} demo={demo} /><p className={small}>{answer?.acceptedAt ? (answer.interestedAt&&!r.weeks?"Volunteer confirmed":"Offer accepted") : answer?.declinedAt ? "Offer declined" : answer?.matchedAt ? "Awaiting nurse response" : answer?.interestedAt ? (r.weeks?"Interested":"Volunteered") : available ? "Available" : r.weeks ? "Confirm contract schedule" : "No covering hours posted"}{!fits && !answer?.matchedAt && " · Check specialty or conflict"}</p>
                   {answer?.matchedAt && answer.notices.map(mail=><p key={mail.id} className={"text-xs font-semibold "+(mail.sentAt?"text-teal-800":mail.nextAttemptAt?"text-amber-800":"text-red-800")}>
                     {(mail.kind==="offer"||mail.kind==="confirmation")?"Nurse":mail.kind==="admin"?"Admin":"Hospital"} email · {mail.sentAt?"Sent":mail.nextAttemptAt?"Queued":"Failed · check address"}
                   </p>)}
@@ -116,7 +119,7 @@ export async function Overview({ query }: { query: Query }) {
                   <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "confirm" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "Confirm volunteer" : "Match & send offer"}</button>
                 </form>}
               </div>;
-          return <article key={r.id}>
+          return <article key={r.id} id={"request-"+r.id} className="scroll-mt-4">
             <Link href={board(tab,expanded?undefined:r.id)} prefetch={false} scroll={false} aria-expanded={expanded}
               className={"grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-2 gap-y-1 rounded-xl px-4 py-3 hover:bg-slate-50 focus-visible:outline-teal-700 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_16px] sm:gap-x-5 sm:px-5 sm:py-4 "+(expanded?"bg-slate-50":"")}>
               <span className="min-w-0">
@@ -124,7 +127,7 @@ export async function Overview({ query }: { query: Query }) {
                   {volunteers>0&&<span className="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-900">{volunteers} {r.weeks?"interested":"volunteered"}</span>}
                   {!r.reviewedAt && <span className="text-xs font-semibold text-rose-800">New</span>}
                 </span>
-                {volunteers>0 && <span className="block break-words text-sm font-semibold text-teal-800">
+                {volunteers>0 && (r.weeks||!remaining) && <span className="block break-words text-sm font-semibold text-teal-800">
                   {interested.map(a=>a.worker.firstName+" "+a.worker.lastName).join(", ")}
                 </span>}
                 <span className="block text-sm text-slate-600">{r.specialty} {r.nurseType}{r.unit.toLowerCase()!==r.specialty.toLowerCase()?" · "+r.unit:""}{r.weeks?" · Travel":""}</span>
@@ -136,6 +139,25 @@ export async function Overview({ query }: { query: Query }) {
               <span className={"justify-self-end rounded-full px-2.5 py-1 text-xs font-semibold "+tone}>{status}</span>
               <svg aria-hidden="true" className={"text-slate-500 "+(expanded?"rotate-180":"")} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m3 6 5 5 5-5"/></svg>
             </Link>
+            {remaining>0&&!r.weeks&&volunteers>0&&<div className="mx-4 mb-3 divide-y divide-teal-100 rounded-xl bg-teal-50 px-3 sm:mx-5">
+              {interested.map(a=>{
+                const nurse=nurses.find(n=>n.id===a.workerId);
+                const eligible=nurse&&fit(nurse,r,true);
+                const name=a.worker.firstName+" "+a.worker.lastName;
+                return <div key={a.workerId} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div className="min-w-0 flex-1 break-words">
+                    <p className="text-sm font-semibold text-teal-950">{name}</p>
+                    {nurse?<Link className="text-xs text-teal-900 underline" href={"/admin/staff/"+nurse.id}>{clearanceSummary(nurse,r,now)}</Link>:null}
+                    {!eligible&&<p className={small}>Check active status, specialty or schedule conflict.</p>}
+                  </div>
+                  {eligible&&<form action={manageRequest}>{fields}
+                    <input type="hidden" name="worker" value={a.workerId}/>
+                    <button className={button} name="action" value="confirm" aria-label={"Approve "+name}>Approve</button>
+                  </form>}
+                </div>;
+              })}
+              <p className="pb-2 pt-1 text-xs text-teal-900">Approval confirms the shift and notifies the nurse and hospital. Check clearance separately.</p>
+            </div>}
             {expanded && <div className="space-y-3 px-4 pb-5 pt-3 sm:px-5">
             <div className={line}>
               <span className={pill}>{r.weeks ? "Travel · "+r.weeks+" weeks · "+r.weeklyHours+" h/week" : "Registry"} · {accepted} accepted · {waiting} pending · {remaining} open</span>
@@ -144,14 +166,14 @@ export async function Overview({ query }: { query: Query }) {
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
             <div className="space-y-2 border-t border-slate-200 pt-3">
               {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
-              {interested.filter(a=>!candidates.some(c=>c.n.id===a.workerId&&c.fits)).map(a=>
+              {(r.weeks||!remaining)&&interested.filter(a=>!candidates.some(c=>c.n.id===a.workerId&&c.fits)).map(a=>
                 <p key={a.workerId} className={small}>{a.worker.firstName} {a.worker.lastName} · Review eligibility or scheduling conflict</p>)}
               {!r.agencyListing && remaining>0 && <p className="text-sm font-medium text-teal-900">
                 {r.weeks?"Visible in Travel jobs. Confirm the schedule before sending an offer.":"Visible to matching staff. Confirm a volunteer or send a direct offer."}
               </p>}
-              {remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt).map(c=>({
+              {remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt && (r.weeks || !c.answer?.interestedAt || c.answer.declinedAt)).map(c=>({
                 id:c.n.id, name:c.n.firstName+" "+c.n.lastName+", "+c.n.nurseType,
-                interested:!!c.answer?.interestedAt&&!!r.weeks, volunteer:!!c.answer?.interestedAt&&!r.weeks&&!r.agencyListing, available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
+                interested:!!c.answer?.interestedAt&&!!r.weeks, available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
               }))}/>}
             </div>
             <p className="text-xs leading-5 text-slate-600">Confirmed matches notify the hospital. Confirm clearance separately.</p>

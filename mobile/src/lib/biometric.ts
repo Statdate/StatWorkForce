@@ -28,10 +28,22 @@ export async function authenticateWithBiometrics(promptMessage: string): Promise
   try {
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage,
-      cancelLabel: 'Use password instead',
+      cancelLabel: 'Cancel',
+      disableDeviceFallback: true,
     });
     return result.success;
   } catch {
     return false;
   }
+}
+
+export async function biometricLabel(){
+  const types=await LocalAuthentication.supportedAuthenticationTypesAsync();
+  const face=types.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION);
+  const finger=types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT);
+  if(Platform.OS==="ios")return face?"Face ID":finger?"Touch ID":"Face ID or Touch ID";
+  if(face&&finger)return "Fingerprint or face unlock";
+  if(face)return "Face unlock";
+  if(finger)return "Fingerprint";
+  return "Device biometrics";
 }

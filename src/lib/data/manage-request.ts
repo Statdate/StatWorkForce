@@ -34,11 +34,12 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
         return "The offer changed. Review the latest status before removing it.";
       if(response.acceptedAt&&value(form,"coordinated")!=="yes")return "Coordinate cancellation first.";
       await tx.shiftNotice.deleteMany({where:key});
-      if (response.interestedAt && (request.weeks || request.agencyListing)) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
+      if (response.interestedAt && request.weeks) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
       else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });
       return "Match removed. You can select another nurse.";
     }
-    const confirm=action==="confirm"&&!request.weeks&&!request.agencyListing&&!!response?.interestedAt&&!response.declinedAt;
+    const confirm=action==="confirm"&&!request.weeks&&!!response?.interestedAt&&!response.declinedAt;
+    if(action==="confirm"&&!confirm)return "Volunteer response unavailable. Refresh this shift.";
     if ((action !== "match" && !confirm) || response?.matchedAt || request.responses.filter(r => r.matchedAt).length >= request.quantity) return "Check remaining openings.";
     const worker = await tx.user.findFirst({ where: { id: workerId, ...team(demo) }, select: rosterSelect(reviewedAt) });
     if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (!request.weeks&&!!response?.interestedAt))) return "Check availability, role, specialty and other matches.";

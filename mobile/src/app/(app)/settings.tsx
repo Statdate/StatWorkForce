@@ -1,3 +1,4 @@
+import {BiometricSetting} from "@/components/biometric-setting";
 import { useEffect,useState } from 'react';
 import { Linking,Switch,View } from 'react-native';
 import { Screen,Heading,Card,Txt,Field,Btn,Loading,useEmployee,Message,palette,Tag,s } from '@/components/employee-ui';
@@ -11,6 +12,7 @@ export default function Profile(){
   if(!data)return <Loading error={error} load={load}/>;
   async function save(){S(true);try{await employeeAction({action:'profile',phone,pushRegistry,pushTravel});const ok=pushRegistry||pushTravel?await registerForPushNotificationsAsync(true):true;M(ok?'Profile saved.':'Profile saved. Push permissions or device setup need attention; use Enable device notifications.');await load();}catch(e){M(e instanceof Error?e.message:'Could not save.');}finally{S(false);}}
   return <Screen refresh={load} busy={busy}><Heading title="My profile" subtitle="Manage your contact information and job alerts."/>
+    <BiometricSetting/>
     <Card><Txt size={18} bold>Contact information</Txt><Txt bold>{data.profile.firstName} {data.profile.lastName}</Txt><Txt muted size={13}>Contact the agency for name changes.</Txt><Field label="Phone number" value={phone} onChangeText={P} keyboardType="phone-pad"/><Txt muted size={13}>Account email</Txt><Txt bold>{data.profile.email}</Txt></Card>
     <Card><Txt bold size={18}>Role & specialties</Txt><Txt>{data.profile.nurseType}</Txt><View style={s.row}>{data.profile.specialties.map(t=><Tag key={t} text={t}/>)}</View><Txt muted size={13}>Contact the agency to update verified specialties.</Txt></Card>
     <Card><Txt bold size={18}>Push notifications</Txt>{[["Registry shifts",pushRegistry,R],["Travel contracts",pushTravel,T]].map(([label,value,set])=><View key={String(label)} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Txt>{String(label)}</Txt><Switch accessibilityLabel={String(label)} value={Boolean(value)} onValueChange={set as (b:boolean)=>void} trackColor={{true:palette.teal}}/></View>)}<Txt muted size={13}>Private assignment offers are also delivered when device notifications are enabled. Lock-screen messages do not show hospital or credential details.</Txt><Btn secondary title="Enable device notifications" onPress={async()=>M(await registerForPushNotificationsAsync(true)?'Device notifications enabled.':'Device permission or push setup is unavailable. Check device settings.')}/></Card>

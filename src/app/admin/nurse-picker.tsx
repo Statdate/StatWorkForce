@@ -6,7 +6,6 @@ type Choice = {
   id: string;
   name: string;
   interested: boolean;
-  volunteer: boolean;
   available: boolean;
   declined: boolean;
   details: ReactNode;
@@ -17,15 +16,14 @@ export function NursePicker({ choices }: { choices: Choice[] }) {
   const current = choices.find(n => n.id === id);
   const groups = [
     { label: "Interested in travel", items: choices.filter(n => n.interested) },
-    { label: "Volunteers", items: choices.filter(n => n.volunteer) },
-    { label: "Available for this shift", items: choices.filter(n => !n.volunteer && n.available && !n.declined) },
+    { label: "Available for this shift", items: choices.filter(n => n.available && !n.declined) },
     { label: "Confirm availability first", items: choices.filter(n => !n.interested && !n.available && !n.declined) },
     { label: "Previously declined", items: choices.filter(n => n.declined) },
   ];
   if (!choices.length) return <p className="text-sm text-slate-600">No other staff match the role and specialty without a scheduling conflict.</p>;
   return <div className="space-y-3">
     <div className="flex flex-wrap gap-2">
-      {choices.filter(n=>n.interested||n.volunteer).map(n=>
+      {choices.filter(n=>n.interested).map(n=>
         <button type="button" key={n.id} aria-pressed={id===n.id} onClick={()=>select(n.id)}
           className="rounded-lg bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900 aria-pressed:bg-teal-900 aria-pressed:text-white">
           Review {n.name}

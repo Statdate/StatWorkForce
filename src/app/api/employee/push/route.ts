@@ -13,6 +13,8 @@ export async function POST(request:Request){
   if(!parsed.success)return corsJson({error:"Invalid push token"},{status:400});
   const {token,remove}=parsed.data;
   if(remove)await prisma.user.updateMany({where:{id:u.id,expoPushToken:token},data:{expoPushToken:null}});
+  // Never let an automatic registration move a manually selected admin device.
+  else if("adminPushEnabled" in u && u.adminPushEnabled!=null)return corsJson({ok:true});
   else await prisma.$transaction(async tx=>{
     await tx.user.updateMany({where:{id:{not:u.id},expoPushToken:token},data:{expoPushToken:null}});
     await tx.user.update({where:{id:u.id},data:{expoPushToken:token}});
