@@ -3,8 +3,8 @@ import {notFound} from "next/navigation";
 import {dateOnly,localDate,team} from "@/lib/agency";
 import {requireAgencyAdmin} from "@/lib/dal";
 import {prisma} from "@/lib/prisma";
-import {ratingOptions,ratingLabel,skills,sections,specialties,declaration,isExpandedPacu} from "@/lib/skills";
-import {upgradeUnstartedPacu} from "@/lib/data/agency-skills";
+import {ratingOptions,ratingLabel,skills,sections,assessmentTitle,declaration,isExpandedPacu} from "@/lib/skills";
+import {upgradeUnstartedAssessments} from "@/lib/data/agency-skills";
 import {PacuDetailsSummary} from "@/components/pacu-details-summary";
 import {categoryOf,checkName,checkSelect} from "@/lib/check-catalog";
 import {daysLeft} from "@/lib/credential-tracker";
@@ -22,7 +22,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     agencyChecks:{where:{active:true},select:checkSelect},
   }});
   if(!n)notFound();
-  if(await upgradeUnstartedPacu(id))n.assessments=await prisma.skillAssessment.findMany({where:{workerId:id},orderBy:{assignedAt:"desc"}});
+  if(await upgradeUnstartedAssessments(id))n.assessments=await prisma.skillAssessment.findMany({where:{workerId:id},orderBy:{assignedAt:"desc"}});
   const hospitals=await prisma.agencyHospital.findMany({where:{archivedAt:null,isDemo:demo},select:{id:true,facilityName:true,clearanceKeys:true},orderBy:{facilityName:"asc"}});
   const profile="/admin/staff/"+id, suffix="";
   const ready=n.assessments.filter(a=>a.approvedAt&&!a.closedAt&&a.expires&&daysLeft(a.expires,now)>=0);
@@ -37,7 +37,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     return <main className="mx-auto max-w-4xl space-y-4 bg-white p-5 text-sm text-slate-900 print:p-0">
       <div className={line+" print:hidden"}><Link className={subtle} href={profile+"/skills"+suffix}>← Reviews</Link><PrintReport/></div>
       <p className="font-bold uppercase tracking-wider text-red-900">Stat Workforce · Competency report · {localDate(now)}</p>
-      <h1 className="text-2xl font-bold">{hospital.facilityName}</h1><h2 className="text-lg font-bold">{name} · {specialties[report.specialty]}</h2>
+      <h1 className="text-2xl font-bold">{hospital.facilityName}</h1><h2 className="text-lg font-bold">{name} · {assessmentTitle(report.specialty,report.revision)}</h2>
       <p>Self-assessment attested {localDate(report.submittedAt)} · Reviewed {localDate(report.approvedAt!)} · Renewal {dateOnly(report.expires)}</p>
       <p className="rounded-lg border border-slate-300 p-3">Ratings reflect the nurse’s own experience. Approval records agency review only. This report does not establish clinical validation or clearance for placement.</p>
       <h3 className="font-bold">Separately recorded training and facility checks</h3>
@@ -58,7 +58,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     <p className="mb-4 text-sm">Approval acknowledges a self-assessment. Record observed skills and exam results separately in Competency and training.</p>
     {!!ready.length&&!!hospitals.length&&<form className={card+" mb-4 flex flex-wrap items-end gap-3 text-sm"}>
       <label className="min-w-0">Hospital<select name="facility" className={input} defaultValue="" required><option value="">Choose hospital</option>{hospitals.map(h=><option value={h.id} key={h.id}>{h.facilityName}</option>)}</select></label>
-      <label className="min-w-0">Approved checklist<select className={input} name="assessment">{ready.map(a=><option key={a.id} value={a.id}>{specialties[a.specialty]}</option>)}</select></label>
+      <label className="min-w-0">Approved checklist<select className={input} name="assessment">{ready.map(a=><option key={a.id} value={a.id}>{assessmentTitle(a.specialty,a.revision)}</option>)}</select></label>
       <button className={button}>Generate report</button>
     </form>}
     {n.assessments.map(a=>{
@@ -66,7 +66,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
       const items=skills(a.specialty,a.revision);
       const gaps=items.filter((_,i)=>a.ratings[i]<3);
       return <section id={a.closedAt?undefined:a.specialty} key={a.id} className={card+" mb-4 space-y-3 text-sm"}>
-        <h2 className="text-lg font-bold">{specialties[a.specialty]}{a.specialty==="PACU"&&a.revision===1?" (Original version)":""} · {a.closedAt?"History":a.approvedAt?"Approved":a.submittedAt?"Awaiting review":"Assigned"}</h2>
+        <h2 className="text-lg font-bold">{assessmentTitle(a.specialty,a.revision)}{a.specialty==="PACU"&&a.revision===1?" (Original version)":""} · {a.closedAt?"History":a.approvedAt?"Approved":a.submittedAt?"Awaiting review":"Assigned"}</h2>
         <p>Assigned {localDate(a.assignedAt)}{a.assignedBy==="activation"?" · Automatic":a.assignedBy==="activation-override"?" · Custom at activation":""} · {a.ratings.filter(v=>v>=0).length} / {items.length} rated{a.expires&&" · Renew by "+dateOnly(a.expires)}</p>
         {a.submittedAt&&<>
           <p>{a.attestedName} · {localDate(a.submittedAt)} · {declaration}</p>
