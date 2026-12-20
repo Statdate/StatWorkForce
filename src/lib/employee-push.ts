@@ -10,7 +10,6 @@ async function queue(tx:Prisma.TransactionClient,workerId:string,job:Pick<Agency
   }
 }
 export async function queueEmployeeOpening(tx:Prisma.TransactionClient,job:AgencyRequest){
-  if(!job.agencyListing&&job.weeks)return;
   if(!job.agencyListing&&!await tx.agencyHospital.findFirst({where:{id:job.clientId,portalHospitalId:{not:null},isDemo:false,archivedAt:null,status:{not:"INACTIVE"}},select:{id:true}}))return;
   const workers=await tx.user.findMany({where:{...team(false),nurseType:job.nurseType,specialties:{has:job.specialty},...(job.weeks?{pushTravel:true}:{pushRegistry:true})},select:{id:true}});
   for(const w of workers)await queue(tx,w.id,job,"opening");
@@ -28,7 +27,7 @@ async function send(id:string,sendRequest:typeof fetch){
   const offer=event.startsWith("offer:");
   const valid=w.hospitalId===team(false).hospitalId&&w.accountType==="WORKER"&&w.isActive&&!j.closedAt&&j.startsAt>now&&!j.client.isDemo&&!j.client.archivedAt&&j.client.status!=="INACTIVE"&&
     (offer?!!mine?.matchedAt&&event==="offer:"+mine.matchedAt.toISOString()&&!mine.acceptedAt&&!mine.declinedAt:
-      (j.agencyListing?["APPROVED","ACTIVE_CLIENT"].includes(j.client.status):!j.weeks&&!!j.client.portalHospitalId)&&w.nurseType===j.nurseType&&w.specialties.includes(j.specialty)&&(j.weeks?w.pushTravel:w.pushRegistry)&&!mine&&j.responses.filter(r=>r.matchedAt).length<j.quantity);
+      (j.agencyListing?["APPROVED","ACTIVE_CLIENT"].includes(j.client.status):!!j.client.portalHospitalId)&&w.nurseType===j.nurseType&&w.specialties.includes(j.specialty)&&(j.weeks?w.pushTravel:w.pushRegistry)&&!mine&&j.responses.filter(r=>r.matchedAt).length<j.quantity);
   if(!valid||!w.expoPushToken||attempts>4){await prisma.employeePush.updateMany({where:{id,attempts},data:{nextAttemptAt:null}});return;}
   let accepted=false,permanent=false;
   try{

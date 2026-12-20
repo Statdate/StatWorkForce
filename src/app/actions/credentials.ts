@@ -14,7 +14,7 @@ const fields = z.object({
 });
 const resetReview={reviewStatus:"pending",reviewedAt:null,reviewedBy:null};
 const max = 10 * 1024 * 1024;
-function detectFile(bytes: Uint8Array) {
+export function detectFile(bytes: Uint8Array) {
   const head = Buffer.from(bytes.subarray(0,32));
   if (head.toString("ascii",0,5) === "%PDF-") return "application/pdf";
   if (head.toString("hex",0,8) === "89504e470d0a1a0a") return "image/png";
@@ -24,7 +24,7 @@ function detectFile(bytes: Uint8Array) {
   return null;
 }
 
-export async function changeCredentialForUser(user: CurrentUser, form: FormData) {
+export async function changeCredentialForUser(user: Pick<CurrentUser,"id"|"accountType">, form: FormData, uploaderId=user.id) {
   if (user.accountType !== "WORKER") return "Sign in with your staff account.";
   const userId = user.id;
   const id = String(form.get("id") ?? "");
@@ -47,7 +47,7 @@ export async function changeCredentialForUser(user: CurrentUser, form: FormData)
   if (op === "delete" || op === "detach") {
     const result = await prisma.credential.updateMany({
       where,
-      data: op === "detach" ? { ...resetReview, fileName: null, fileMimeType: null, fileData: null, fileUploadedAt: null }
+      data: op === "detach" ? { ...resetReview, fileName: null, fileMimeType: null, fileData: null, fileUploadedAt: null, fileUploadedBy:null }
         : { ...resetReview, deletedAt: new Date() },
     });
     return result.count ? null : conflict;
@@ -58,13 +58,13 @@ export async function changeCredentialForUser(user: CurrentUser, form: FormData)
   const { type, customName, issuingBody, credentialNumber, expirationDate } = parsed.data;
   if (type === "OTHER" && !customName) return "Enter the name of this credential.";
   const file = form.get("file");
-  let attachment: {fileData?:Uint8Array<ArrayBuffer>,fileName?:string,fileUploadedAt?:Date,fileMimeType?:string} = {};
+  let attachment: {fileUploadedBy?:string,fileData?:Uint8Array<ArrayBuffer>,fileName?:string,fileUploadedAt?:Date,fileMimeType?:string} = {};
   if (file instanceof File && file.name) {
     if (!file.size || file.size > max) return "Choose a nonempty document up to 10 MB.";
     const fileData = new Uint8Array(await file.arrayBuffer());
     const fileMimeType = detectFile(fileData);
     if (!fileMimeType) return "That file could not be recognized. Choose a PDF, JPEG, PNG, WebP or HEIC image.";
-    attachment = { fileName: file.name.replace(/[\r\n]/g," ").slice(0,240), fileMimeType, fileData, fileUploadedAt: new Date() };
+    attachment = { fileUploadedBy:uploaderId, fileName: file.name.replace(/[\r\n]/g," ").slice(0,240), fileMimeType, fileData, fileUploadedAt: new Date() };
   }
   const data = { type, customName: type === "OTHER" ? customName : null, issuingBody: issuingBody || null,
     credentialNumber: credentialNumber || null, expirationDate: new Date(expirationDate), ...attachment };

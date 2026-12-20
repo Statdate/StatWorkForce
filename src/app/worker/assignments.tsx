@@ -47,7 +47,7 @@ export async function Assignments({ query }: { query: Query }) {
       date: dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
       offer:mine?.matchedAt && !mine.acceptedAt ? mine.matchedAt.toISOString() : null,
-      status: mine?.acceptedAt ? (!r.agencyListing&&mine.interestedAt?"Confirmed · awaiting clearance":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
+      status: mine?.acceptedAt ? (!r.weeks&&!r.agencyListing&&mine.interestedAt?"Confirmed · awaiting clearance":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
         mine ? travel ? "Interest sent" : "Volunteered" : open + " open",
       activity: !!mine, matched: !!mine?.matchedAt,
       reason: !eligible ? "Contact Stat Workforce to update your role or specialty." : overlap ? "Overlaps one of your matches." : "",
