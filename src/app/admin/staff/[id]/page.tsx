@@ -80,6 +80,14 @@ export default async function Profile({params,searchParams}:PageProps & {params:
         </div>
         <p className={small}>Verify active California RN licenses at the primary source. License uploads are optional. Changes require a new review.</p>
 
+        <details className="my-3 rounded-lg border border-slate-200 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-teal-900">Standard onboarding checklist</summary>
+          <CheckForm worker={id} demo={demo}>
+            <p>Add missing role credentials, health records, screening and training checks. Existing reviews, uploads and previously removed agency checks stay unchanged.</p>
+            <p>Review vaccine records and titer requirements for the assignment. Remove inapplicable checks and assign declinations separately.</p>
+            <button className={button} name="action" value="onboarding">Add missing onboarding requirements</button>
+          </CheckForm>
+        </details>
         <StaffDocuments key={id} worker={id} name={n.firstName+" "+n.lastName}
           records={n.credentials.map(c=>({id:c.id,type:c.type,customName:c.customName,expiration:c.expirationDate.toISOString().slice(0,10),
             issuer:c.issuingBody??"",number:c.credentialNumber??"",version:c.updatedAt.toISOString(),hasFile:!!c.fileName}))}

@@ -56,6 +56,15 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
         <label className="grow">Staff email<input autoComplete="off" type="email" name="email" required maxLength={254} className={input}/></label>
         <RoleFields single={false} />
         <StaffSpecialties />
+        <details className="col-span-full rounded-lg bg-teal-50 p-3 text-sm text-teal-950">
+          <summary className="cursor-pointer font-semibold">Onboarding checklist · Automatic at activation</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>BLS and role-specific licenses. ACLS and PALS depend on the RN specialty.</li>
+            <li>Physical, TB, respirator questionnaire and fit test, drug screening, titers and vaccine records.</li>
+            <li>Work history, references, background checks, employment documents and training.</li>
+          </ul>
+          <p className="mt-2">Review each item on the staff record. Add hospital requirements and vaccine declinations separately when applicable.</p>
+        </details>
         <PlanOptions labels={skillLabels}/>
       </InviteForm>
       <MailCheck />

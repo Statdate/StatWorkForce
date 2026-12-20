@@ -72,3 +72,21 @@ test("weekly timecard uses Pacific dates, actual elapsed time and approved meals
   assert.equal(worked(original.slice(0,1)),null);
   assert.equal(valid(timeline(original,[{...lunch,approved:true,mealEnd:null}])),false);
 });
+
+import * as onboarding from "../src/lib/onboarding-checks.ts";
+import * as checks from "../src/lib/check-catalog.ts";
+test("new staff bundle uses valid, distinct review tasks and preserves custom credentials",()=>{
+  const {onboardingKeys,bundledCredentials}=onboarding.default??onboarding;
+  const {categoryOf}=checks.default??checks;
+  const {requiredFor}=tracker.default??tracker;
+  const keys=onboardingKeys("RN");
+  assert.equal(new Set(keys).size,keys.length);
+  assert.ok(keys.every(k=>categoryOf(k)>=0));
+  assert.ok(!keys.some(k=>k.endsWith("_DECLINATION")||k==="CLEARANCE"));
+  assert.ok(!onboardingKeys("RN",["FIT_QUAL","FLU_DECLINATION"]).some(k=>k==="FIT"||k==="FLU"));
+  for(const [nurseType,want] of [["RN",["RN_LICENSE","BLS","ACLS","PALS"]],["LVN",["LPN_LICENSE","BLS"]],["CNA",["BLS"]]]){
+    const p={nurseType,specialties:["PACU"],credentialChecklist:["AUTO"]};
+    assert.deepEqual(requiredFor({...p,credentialChecklist:bundledCredentials(p)}),want);
+    assert.deepEqual(bundledCredentials({...p,credentialChecklist:["CCRN"]}),["CCRN",...want]);
+  }
+});

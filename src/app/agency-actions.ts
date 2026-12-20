@@ -177,7 +177,7 @@ export async function staffUpdate(form: FormData) {
   const action = value(form,"action");
   if (action === "requirements" || action === "defaults") {
     const selected = choices.filter(([key]) => form.getAll("required").includes(key)).map(([key])=>key);
-    await prisma.user.update({where, data:{credentialChecklist:action==="defaults"?["AUTO"]:selected}});
+    await prisma.user.update({where, data:{credentialChecklist:action==="defaults"?["AUTO","ONBOARDING"]:selected}});
     revalidatePath("/worker/credentials");
     finish(path,"Credential checklist updated.");
   } else if (action === "done") {

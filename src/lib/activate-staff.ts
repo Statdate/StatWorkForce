@@ -4,6 +4,7 @@ import {after} from "next/server";
 import type {Prisma,StaffEnrollment} from "@/generated/prisma/client";
 import {staffId} from "./agency-scope";
 import {prisma} from "./prisma";
+import {addOnboardingChecks} from "./onboarding-checks";
 import {activationSkills} from "./activation-skills";
 import {skills} from "./skills";
 import {emailAssessment} from "./staff-mail";
@@ -25,11 +26,14 @@ export async function activateRecord(tx:Prisma.TransactionClient,record:StaffEnr
         where:{id:record.workerId,accountType:"WORKER",hospitalId:staffId,isActive:true,AND:[{email:null}],passwordHash:previous},
         data:{email,passwordHash:hash,passwordChangedAt:new Date()},select
       }) : await tx.user.create({data:{
+        credentialChecklist:["AUTO","ONBOARDING"],
         jobSubscriptions: { create: subscriptions },
         email,firstName,lastName,nurseType,specialties,passwordHash:hash,passwordChangedAt:new Date(),
         badgeNumber:"SW-S-"+randomBytes(8).toString("hex").toUpperCase(),accountType:"WORKER",
         hospital:{connectOrCreate:{where:{id:staffId},create:{id:staffId,name:"Stat Workforce staff"}}},
       },select});
+      // Existing badge accounts retain their reviewed checklist on login migration.
+      if(!record.workerId)await addOnboardingChecks(tx,user.id,user.nurseType,"activation");
       const codes=activationSkills(user.nurseType,user.specialties,record.skillPlan);
       if(codes.length){
         // currentKey protects existing drafts and submitted assessments, even on badge migration.

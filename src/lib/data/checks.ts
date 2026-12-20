@@ -5,12 +5,26 @@ import { prisma } from "@/lib/prisma";
 import { team, value, localDate } from "@/lib/agency";
 import { anniversary } from "@/lib/skills";
 import { choices, requiredFor } from "@/lib/credential-tracker";
+import { addOnboardingChecks, bundledCredentials } from "../onboarding-checks";
 import { categoryOf, isDeclination, license } from "@/lib/check-catalog";
 export async function applyCheck(admin:{id:string},form:FormData){
   const workerId=value(form,"worker"),demo=value(form,"mode")==="demo";
   const person=await prisma.user.findFirst({where:{...team(demo),id:workerId},select:{specialties:true,nurseType:true,credentialChecklist:true}});
   if(!person)return "Staff record unavailable.";
   const action=value(form,"action"), updatedBy=admin.id;
+  if(action==="onboarding"){
+    return prisma.$transaction(async tx=>{
+      const current=await tx.user.findFirstOrThrow({where:{id:workerId,...team(demo)},select:{
+        nurseType:true,specialties:true,credentialChecklist:true,
+        agencyChecks:{where:{active:true,facilityId:null},select:{key:true}}
+      }});
+      const combined=bundledCredentials(current);
+      const added=requiredFor({...current,credentialChecklist:combined}).filter(k=>!requiredFor(current).includes(k));
+      if(combined.length!==current.credentialChecklist.length)await tx.user.update({where:{id:workerId},data:{credentialChecklist:combined}});
+      const count=await addOnboardingChecks(tx,workerId,current.nurseType,updatedBy,current.agencyChecks.map(c=>c.key));
+      return count+added.length ? "Onboarding checklist updated. Added "+(count+added.length)+" items." : "No new requirements to add.";
+    },{isolationLevel:"Serializable"});
+  }
   if(action==="facility"){
     const facilityId=value(form,"facility");
     const hospital=await prisma.agencyHospital.findFirst({where:{id:facilityId,isDemo:demo,archivedAt:null},select:{clearanceKeys:true}});

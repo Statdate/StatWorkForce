@@ -11,6 +11,7 @@ export function requiredFor(n: Checklist) {
   if (n.nurseType === "RN") {
     keys.unshift("RN_LICENSE");
     if (n.specialties.some(s => ["PACU","PreOp","Perioperative","OR","ED","ICU"].includes(s))) keys.push("ACLS");
+    if (n.credentialChecklist.includes("ONBOARDING") && n.specialties.some(s=>["PACU","PreOp","Perioperative","ED"].includes(s))) keys.push("PALS");
   }
   if (n.nurseType === "LVN") keys.unshift("LPN_LICENSE");
   return keys;

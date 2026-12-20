@@ -284,8 +284,11 @@ test("require staff email, create a single-use invitation, activate and sign in 
   await role(agency,"link","Jamie Example, RN").click();
   await see(agency,"Credential checklist");
   await see(agency,"PACU / PreOp");
+  await agency.getByText("Standard onboarding checklist",{exact:true}).click();
+  await button(agency,"Add missing onboarding requirements").click();
+  await see(agency,"No new requirements to add.");
   await agency.getByText(/Edit requirements/).first().click();
-  await field(agency,"PALS").check();
+  assert.ok(await field(agency,"PALS").isChecked());
   await button(agency,"Save requirements").click();
   await see(agency,"Credential checklist updated.");
   await fits(agency);
@@ -340,7 +343,13 @@ test("staff-visible registry request, admin review, provisional match, release a
   };
   const ownerHeaders=await headersFor(email,password),staffHeaders=await headersFor(...staffAccess);
   const staffState=async()=>await (await fetch(endpoint,{headers:staffHeaders})).json();
-  const worker=(await staffState()).profile.id;
+  const initial=await staffState();
+  const worker=initial.profile.id;
+  for(const name of ["BLS","RN License","ACLS","PALS","Respirator fit testing","MMR titer","Hepatitis B surface antibody","Varicella-zoster","Tdap","Influenza documentation","COVID-19 documentation","TB screening","Criminal background","Fire safety"]){
+    const items=initial.checklist.filter(c=>c.name.startsWith(name));
+    assert.equal(items.length,1,name);
+    assert.ok(!items[0].completed);
+  }
   const check=async(headers,extra={})=>fetch(endpoint+"/admin",{method:"POST",headers,body:JSON.stringify({action:"check",key:"MMR_TITER",worker,...extra})});
   assert.equal((await check(staffHeaders)).status,401);
   assert.equal((await check(ownerHeaders)).status,200);
@@ -1059,7 +1068,7 @@ test("owner batch availability, facility template, verification and private rene
   await template.getByRole("combobox").selectOption(facility.id);
   await button(template,"Apply requirements").click();await see(template,"Checklist updated.");
   await agency.locator("summary").filter({hasText:"Occupational health"}).first().click();
-  const item=agency.locator("article").filter({hasText:"TB screening"});
+  const item=agency.locator("article").filter({hasText:"TB screening"}).filter({hasText:"Example Recovery Center"});
   await see(item,"Example Recovery Center");
   await item.locator("summary").click();
   await button(item,"Email reminder").click();await see(item,"Email service unavailable.");

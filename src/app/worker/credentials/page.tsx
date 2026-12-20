@@ -31,12 +31,16 @@ export default async function CredentialsPage() {
     {rows.filter(r=>isDeclination(r.key)&&!r.check?.signedAt).map(r=><a key={r.check!.id} href={"/declinations/"+r.check!.id} className="mx-auto mb-4 block max-w-4xl rounded-xl bg-teal-900 p-4 text-white">
       <b>{r.name}</b><span className="mt-1 block text-sm">Review &amp; sign →</span>
     </a>)}
+    {profile&&<div className="mx-auto mb-3 flex max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 p-3 text-sm text-teal-950">
+      <a className="font-semibold underline" href="#onboarding">View onboarding checklist · {rows.filter(r=>r.tone!=="green").length} to review</a>
+      <a className="font-semibold underline" href="/worker/skills">Skills checklists</a>
+    </div>}
     <CredentialDesk missing={missing} today={localDate(new Date())} records={records.map(c => ({
       ...c,reviewStatus:agency?c.reviewStatus:undefined, updatedAt: c.updatedAt.toISOString(), expirationDate: c.expirationDate.toISOString().slice(0,10), deletedAt: c.deletedAt?.toISOString() ?? null,
     }))} />
-    {profile && <section className="mx-auto max-w-4xl space-y-3 pb-8">
+    {profile && <section id="onboarding" className="mx-auto max-w-4xl space-y-3 pb-8">
       <h2 className="text-xl font-bold">Agency checklist</h2>
-      <p className="text-sm text-slate-600">Review assigned forms here. Contact Stat Workforce for other checks. Keep health, screening and identity records out of the credential uploader and email.</p>
+      <p className="text-sm text-slate-600">Review existing records with Stat Workforce before scheduling tests or vaccines. The agency verifies each item separately. Keep health, screening and identity records out of the credential uploader and email.</p>
       {categories.map((title,i)=>{
         const list=rows.filter(r=>r.category===i);
         return <details key={title} className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
