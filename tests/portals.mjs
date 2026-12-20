@@ -441,7 +441,13 @@ test("staff-visible registry request, admin review, provisional match, release a
   const reviewLink="/admin?edit="+encodeURIComponent(original.id);
   assert.ok(deliveries[3].text.endsWith("https://statworkforce.com"+reviewLink));
   await open(signedOut,reviewLink);
-  await see(signedOut,"Agency admin");await signedOut.close();
+  await see(signedOut,"Agency admin");
+  await field(signedOut,"Agency email").fill(email);
+  await field(signedOut,"Password").fill(password);
+  await button(signedOut,"Sign in").click();
+  await signedOut.waitForURL(url+reviewLink);
+  await see(signedOut,"Offer accepted");
+  await signedOut.close();
   await open(p,"/hospital");await see(p,"1 of 1 accepted");
   await open(agency,"/admin");await row.click();await see(agency,"Offer accepted");
   await field(agency,"I’ve coordinated this cancellation").check();

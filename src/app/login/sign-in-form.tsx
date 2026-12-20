@@ -21,7 +21,7 @@ function Credentials({ action, portal, skills, credentials, job, changing, toggl
     <form action={submit} className="mt-6 space-y-5">
       {skills && <input type="hidden" name="view" value="skills"/>}
       {credentials && <input type="hidden" name="view" value="credentials"/>}
-      {portal === "staff" && typeof job === "string" && <input type="hidden" name="job" value={job} />}
+      {(!portal || portal === "staff") && typeof job === "string" && <input type="hidden" name="job" value={job} />}
       {portal && <input type="hidden" name="loginType" value={portal} />}
       <input type="hidden" name="intent" value={changing ? "change" : "login"} />
       <div>
