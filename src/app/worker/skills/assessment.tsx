@@ -1,17 +1,17 @@
 "use client";
 
 import {useState,useRef,useTransition} from "react";
-import {declaration,levels,sections} from "@/lib/skills";
+import {declaration,levels,sections,sectionStart,sectionForItem} from "@/lib/skills";
 import {saveSkills} from "./actions";
 
-export function Assessment({id,code,initial,version,name}:{id:string;code:string;initial:number[];version:string;name:string}){
-  const groups=sections(code);
+export function Assessment({id,code,revision,initial,version,name}:{id:string;code:string;revision:number;initial:number[];version:string;name:string}){
+  const groups=sections(code,revision);
   const [ratings,set]=useState(initial),[stamp,update]=useState(version);
-  const [index,go]=useState(()=>initial.includes(-1)?Math.floor(initial.indexOf(-1)/8):groups.length-1);
+  const [index,go]=useState(()=>sectionForItem(groups,initial.indexOf(-1)));
   const [message,tell]=useState(""),[attest,sign]=useState(false),[busy,start]=useTransition();
   const top=useRef<HTMLDivElement>(null);
   const count=ratings.filter(n=>n>=0).length;
-  const offset=groups.slice(0,index).reduce((n,g)=>n+g.items.length,0);
+  const offset=sectionStart(groups,index);
   const complete=count===ratings.length;
   function save(next:number,submit=false){
     start(async()=>{
@@ -28,7 +28,7 @@ export function Assessment({id,code,initial,version,name}:{id:string;code:string
     <progress aria-label="Skills completed" className="my-2 h-2 w-full accent-teal-700" value={count} max={ratings.length}/>
     <fieldset disabled={busy} className="min-w-0">
       <select aria-label="Section" className="mb-3 w-full rounded-lg border border-slate-300 bg-white p-3 font-semibold" value={index} onChange={e=>save(+e.target.value)}>
-        {groups.map((g,i)=><option key={g.title} value={i}>{i+1}. {g.title} ({ratings.slice(i*8,i*8+8).filter(v=>v>=0).length}/8)</option>)}
+        {groups.map((g,i)=><option key={g.title} value={i}>{i+1}. {g.title} ({ratings.slice(sectionStart(groups,i),sectionStart(groups,i)+g.items.length).filter(v=>v>=0).length}/{g.items.length})</option>)}
       </select>
       <div className="sticky top-0 z-10 rounded-lg bg-[#12293e] p-3 text-xs leading-5 text-white">
         0 None · 1 Needs help · 2 Minimal help · 3 Independent · 4 Can teach
@@ -47,7 +47,7 @@ export function Assessment({id,code,initial,version,name}:{id:string;code:string
         {index>0&&<button onClick={()=>save(index-1)}>Back</button>}
         <button className="text-teal-800 underline" onClick={()=>save(index)}>Save progress</button>
         {index<groups.length-1?<button className="rounded-lg bg-slate-900 px-4 py-3 text-white" onClick={()=>save(index+1)}>Save &amp; next</button>:
-          !complete&&<button onClick={()=>save(Math.floor(ratings.indexOf(-1)/8))}>First unanswered →</button>}
+          !complete&&<button onClick={()=>save(sectionForItem(groups,ratings.indexOf(-1)))}>First unanswered →</button>}
       </div>
       {complete&&<div className="mt-5 space-y-3 rounded-xl bg-teal-50 p-4">
         <label className="block"><input type="checkbox" checked={attest} onChange={e=>sign(e.target.checked)}/> {declaration}</label>
