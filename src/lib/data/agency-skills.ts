@@ -6,9 +6,13 @@ import {localDate} from "@/lib/shift-time";
 import {ratingsValid,anniversary,isExpandedPacu,parsePacuDetails,fromLegacyMobileRatings,skills} from "@/lib/skills";
 // Upgrade untouched drafts in place only when the new app is running. Existing
 // responses, signed records, assignment IDs and linked deadlines are preserved.
-export async function upgradeUnstartedPacu(workerId:string){
-  const result=await prisma.skillAssessment.updateMany({where:{workerId,specialty:"PACU",revision:1,closedAt:null,submittedAt:null,approvedAt:null,ratings:{equals:skills("PACU",1).map(()=>-1)}},data:{revision:2,ratings:skills("PACU",2).map(()=>-1),updatedAt:new Date()}});
+async function upgradeUnstarted(workerId:string,specialty:"PACU"|"ICU"){
+  const result=await prisma.skillAssessment.updateMany({where:{workerId,specialty,revision:1,closedAt:null,submittedAt:null,approvedAt:null,ratings:{equals:skills(specialty,1).map(()=>-1)}},data:{revision:2,ratings:skills(specialty,2).map(()=>-1),updatedAt:new Date()}});
   return result.count;
+}
+export async function upgradeUnstartedPacu(workerId:string){return upgradeUnstarted(workerId,"PACU");}
+export async function upgradeUnstartedAssessments(workerId:string){
+  return await upgradeUnstartedPacu(workerId)+await upgradeUnstarted(workerId,"ICU");
 }
 export async function saveSkillsForUser(user:CurrentUser,input:unknown,legacyMobile=false) {
   const {id,version,ratings:rawRatings,attest,pacuDetails}=z.object({id:z.string(),version:z.iso.datetime(),ratings:z.array(z.number().int().min(-1).max(4)).max(150),attest:z.boolean(),pacuDetails:z.unknown().optional()}).parse(input);
