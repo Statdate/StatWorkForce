@@ -1513,6 +1513,29 @@ test("employee mobile API: private requests, profile, competencies and simulated
   const post=async(body)=>fetch(api,{method:"POST",headers,body:JSON.stringify(body)});
   assert.equal((await fetch(api)).status,401);
   const original=await get();
+  // Exercise the versioned mobile wire contract against a disposable draft.
+  const {skills}=load("../src/lib/skills.ts",import.meta.url);
+  const mobileDraft=await db.skillAssessment.create({data:{workerId:staff.id,assignedBy:staff.id,specialty:"PACU",revision:2,ratings:skills("PACU",2).map((_,i)=>i===0?2:-1)}});
+  try{
+    const a=(await get()).skills.items.find(x=>x.id===mobileDraft.id);
+    assert.equal(a.revision,1); // installed app compatibility
+    assert.equal(a.questionnaire.revision,2);
+    assert.deepEqual(a.questionnaire.options.map(o=>o.value),[1,2,3,4]);
+    const canonical={action:"skills",id:a.id,version:a.version,ratings:a.questionnaire.ratings.map(()=>1),attest:false,ratingProtocol:"canonical",questionnaireRevision:2,pacuDetails:{icuYears:"5.5",bls:"yes"}};
+    assert.equal((await post({...canonical,questionnaireRevision:3})).status,409);
+    assert.equal((await post({...canonical,pacuDetails:{icuYears:"90"}})).status,409);
+    assert.equal((await post({...canonical,ratings:canonical.ratings.map(()=>0)})).status,409);
+    assert.equal((await post(canonical)).status,200);
+    const updated=(await get()).skills.items.find(x=>x.id===a.id);
+    assert.deepEqual(updated.questionnaire.ratings,canonical.ratings);
+    assert.deepEqual(updated.questionnaire.supplementalResponses,canonical.pacuDetails);
+    assert.ok(updated.ratings.every(v=>v===0));
+    assert.equal((await post(canonical)).status,409); // stale version
+    assert.equal((await post({action:"skills",id:a.id,version:updated.version,ratings:updated.ratings,attest:false})).status,200);
+    const compatible=(await get()).skills.items.find(x=>x.id===a.id);
+    assert.deepEqual(compatible.questionnaire.supplementalResponses,canonical.pacuDetails);
+    assert.deepEqual(compatible.questionnaire.ratings,canonical.ratings);
+  }finally{await db.skillAssessment.delete({where:{id:mobileDraft.id}});}
   const prefix="Credential fixture "+randomUUID();
   const upload=async(op,name,number,content,record)=>{
     const form=new FormData();

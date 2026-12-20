@@ -5,7 +5,7 @@ import { z } from "zod";
 import { corsJson, corsOptionsResponse } from "@/lib/cors";
 import { getEmployee,employeeJobs,employeeProfile,employeeSkills,employeeChecklist } from "@/lib/data/employee";
 import { decideOfferForUser, respondForUser } from "@/lib/data/agency-responses";
-import { MAX_SKILL_RATINGS } from "@/lib/skills";
+import { mobileSkillSubmissionSchema } from "@/lib/mobile-skill-protocol";
 import { saveSkillsForUser } from "@/lib/data/agency-skills";
 import { dispatchShiftNotices } from "@/lib/staff-mail";
 import { getCredentialsForUser } from "@/lib/data/worker";
@@ -30,7 +30,7 @@ const requestSchema=z.discriminatedUnion("action",[
   z.object({action:z.literal("profile"),phone:z.string().trim().max(40),pushRegistry:z.boolean(),pushTravel:z.boolean()}),
   z.object({action:z.literal("interest"),id:z.string().min(1).max(100),withdraw:z.boolean()}),
   z.object({action:z.literal("offer"),id:z.string().min(1).max(100),offer:z.iso.datetime(),decision:z.enum(["accept","decline"])}),
-  z.object({action:z.literal("skills"),id:z.string().min(1).max(100),version:z.iso.datetime(),ratings:z.array(z.number().int().min(-1).max(4)).max(MAX_SKILL_RATINGS),attest:z.boolean()}),
+  mobileSkillSubmissionSchema,
 ]);
 export async function POST(request:Request){
   const beta=await betaRequest(request,"employee");
@@ -57,7 +57,7 @@ export async function POST(request:Request){
       await prisma.user.update({where:{id:user.id},data});refresh();return response({ok:true});
     }
     if(body.action==="skills"){
-      const result=await saveSkillsForUser(user,body,true);
+      const result=await saveSkillsForUser(user,body,body.ratingProtocol!=="canonical");
       if("error" in result)return response(result,409);
       refresh();return response(result);
     }

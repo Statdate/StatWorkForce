@@ -243,6 +243,17 @@ export const parsePacuDetails=(input:unknown)=>parseDetails(pacuDetailFields,inp
 export const readPacuDetails=(input:unknown)=>parsePacuDetails(input)??{};
 export const parseAssessmentDetails=(code:string,revision:number,input:unknown)=>parseDetails(detailFields(code,revision),input);
 export const readAssessmentDetails=(code:string,revision:number,input:unknown)=>parseAssessmentDetails(code,revision,input)??{};
+// Additive mobile protocol: keep the immutable version's actual score values and
+// supplemental fields, while older app builds still receive their legacy fields.
+export function mobileQuestionnaire(code:string,revision:number,ratings:number[],details:unknown){
+  const fields=detailFields(code,revision);
+  const template=templateFor(code);
+  const categoryOrder=template?.revision===revision?template.categories.map(c=>c.title):
+    [...new Set([...sections(code,revision).map(c=>c.title),...fields.map(f=>f.group)])];
+  return {revision,ratings,options:ratingOptions(code,revision),categoryOrder,
+    supplementalFields:fields,supplementalResponses:readAssessmentDetails(code,revision,details)};
+}
+
 export const pacuDetailValue=(kind:string,value:string)=>kind==="yesno"?(value==="yes"?"Yes":"No"):kind==="years"?value+" years":value;
 
 // A revision upgrade must be lossless: any touched, signed, closed or approved

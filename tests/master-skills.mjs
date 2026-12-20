@@ -80,3 +80,42 @@ test("supplemental fields are revision-scoped and do not change credential verif
   assert.equal(parseAssessmentDetails("PACU",revision,{icuYears:"5"}),null);
   assert.equal(parseAssessmentDetails("PACU",2,{[year.key]:"5"}),null);
 });
+
+test("mobile sends every category and supplemental item without changing score indices",()=>{
+  const {mobileQuestionnaire}=load("../src/lib/skills.ts",import.meta.url);
+  const {questionnaireCategories,startingCategory,detailError,normalizeDetails}=load("../mobile/src/lib/skills-form.ts",import.meta.url);
+  for(const code of Object.keys(specialties)){
+    const revision=latestRevision(code);
+    const groups=sections(code,revision);
+    const ratings=skills(code,revision).map((_,i)=>i===0?-1:i%5);
+    const fields=detailFields(code,revision);
+    const answers=Object.fromEntries(fields.map(f=>[f.key,f.kind==="years"?"4.5":f.kind==="yesno"?"no":"Example"]));
+    const questionnaire=mobileQuestionnaire(code,revision,ratings,answers);
+    const categories=questionnaireCategories({sections:groups,ratings,questionnaire});
+    assert.deepEqual(categories.map(c=>c.title),catalog[code]?.categories.map(c=>c.title)??groups.map(c=>c.title));
+    assert.deepEqual(categories.flatMap(c=>c.questions).map(q=>q.label),skills(code,revision));
+    assert.deepEqual(categories.flatMap(c=>c.questions).map(q=>q.index),ratings.map((_,i)=>i));
+    assert.deepEqual(categories.flatMap(c=>c.supplemental),fields);
+    assert.deepEqual(questionnaire.supplementalResponses,answers);
+    assert.equal(detailError(fields,answers),"");
+    assert.equal(categories[startingCategory(categories,ratings)].questions[0].index,0);
+  }
+  const legacy=mobileQuestionnaire("PACU",2,[1,2,3,4],{icuYears:"5",bls:"yes"});
+  assert.deepEqual(legacy.options.map(o=>o.value),[1,2,3,4]);
+  assert.deepEqual(legacy.ratings,[1,2,3,4]);
+  assert.deepEqual(legacy.supplementalResponses,{icuYears:"5",bls:"yes"});
+  assert.deepEqual(normalizeDetails({icuYears:" 5.5 ",bls:""}),{icuYears:"5.5"});
+  assert.match(detailError(legacy.supplementalFields,{icuYears:"81"}),/0 to 80/);
+  assert.match(detailError(legacy.supplementalFields,{bls:"true"}),/Yes or No/);
+  assert.deepEqual(questionnaireCategories({sections:[{title:"Old",items:["A","B"]}],ratings:[-1,2]}),[{title:"Old",questions:[{label:"A",index:0},{label:"B",index:1}],supplemental:[]}]);
+});
+
+test("new app's canonical protocol requires exact revision; legacy saves still parse",()=>{
+  const {mobileSkillSubmissionSchema}=load("../src/lib/mobile-skill-protocol.ts",import.meta.url);
+  const base={action:"skills",id:"fake-assigned-id",version:"2026-12-20T00:00:00.000Z",ratings:[-1,2,4],attest:false};
+  assert.equal(mobileSkillSubmissionSchema.safeParse(base).success,true);
+  assert.equal(mobileSkillSubmissionSchema.safeParse({...base,pacuDetails:{bls:"yes"}}).success,false);
+  assert.equal(mobileSkillSubmissionSchema.safeParse({...base,ratingProtocol:"canonical"}).success,false);
+  assert.equal(mobileSkillSubmissionSchema.safeParse({...base,ratingProtocol:"canonical",questionnaireRevision:2,pacuDetails:{bls:"yes"}}).success,true);
+  assert.equal(mobileSkillSubmissionSchema.safeParse({...base,ratingProtocol:"canonical",questionnaireRevision:2,pacuDetails:{bls:1}}).success,false);
+});

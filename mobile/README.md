@@ -31,7 +31,7 @@ Use the root README to migrate and run a disposable backend. Then:
 The native default API origin is https://statworkforce.com. A physical device
 needs a reachable HTTPS API. Never place a secret in EXPO_PUBLIC variables.
 
-CI tests the app typecheck, web export, and API against an isolated Postgres DB.
+CI tests the app typecheck, web export, and API against an isolated Postgres DB. Competencies use the website's server-assigned specialty catalog, immutable revision, category order, rating scale, and supplemental experience/certification fields; a checklist added to the website needs no duplicate mobile catalog.
 Synthetic push tests inject a fake transport; they do not contact Expo.
 Do not use real employee data in a preview or test environment.
 
@@ -57,7 +57,10 @@ Do not use real employee data in a preview or test environment.
 5. Use `eas build --platform all --profile preview` to test internally.
    After owner acceptance, `eas build --platform all --profile production`,
    then `eas submit --platform ios` / `eas submit --platform android`.
-   No build or submission to either store has been performed by this patch.
+   For an explicitly requested iOS TestFlight release, use the existing production
+   signing/submit profile and run `eas workflow:run .eas/workflows/submit-testflight.yml`
+   (manual only), or `eas build --platform ios --profile production --auto-submit`.
+   Verify the cloud build and Apple upload separately; do not release publicly.
 
 Docs: https://docs.expo.dev/build/introduction/ and
 https://docs.expo.dev/push-notifications/overview/.

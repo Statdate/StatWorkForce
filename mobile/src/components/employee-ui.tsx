@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { AppState, ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,type TextInputProps } from 'react-native';
@@ -28,12 +28,14 @@ export function Tag({text,tone="neutral"}:{text:string;tone?:"neutral"|"good"|"w
   const colors={neutral:['#eef2f7','#30475d'],good:['#e1f3ec','#086b64'],warn:['#fff2d6','#805200'],bad:['#fae6e9','#8b1020']};
   return <View style={{alignSelf:'flex-start',maxWidth:'100%',flexShrink:1,paddingHorizontal:10,paddingVertical:5,borderRadius:9,backgroundColor:colors[tone][0]}}><Text style={{fontSize:12,fontWeight:'700',color:colors[tone][1]}}>{text}</Text></View>;
 }
-export function Screen({children,refresh,busy=false}:{children:ReactNode;refresh?:()=>void;busy?:boolean}){
+export function Screen({children,refresh,busy=false,scrollToTopKey}:{children:ReactNode;refresh?:()=>void;busy?:boolean;scrollToTopKey?:string|number}){
+  const scrollRef=useRef<ScrollView>(null);
+  useEffect(()=>{if(scrollToTopKey!==undefined)scrollRef.current?.scrollTo({y:0,animated:false});},[scrollToTopKey]);
   const {width,height}=useWindowDimensions();
   const insets=useSafeAreaInsets();
   const wide=width>=740&&width>height;
   const spacing=width<390?12:20;
-  return <ScrollView automaticallyAdjustKeyboardInsets style={{flex:1,backgroundColor:palette.light}}
+  return <ScrollView ref={scrollRef} automaticallyAdjustKeyboardInsets style={{flex:1,backgroundColor:palette.light}}
     contentContainerStyle={[s.screen,useContext(CompactUI)&&{gap:10,paddingTop:8},{maxWidth:wide?880:700,paddingLeft:spacing+(wide?0:insets.left),paddingRight:spacing+insets.right,paddingBottom:30+(wide?insets.bottom:0)}]} keyboardShouldPersistTaps="handled" refreshControl={refresh?<RefreshControl refreshing={busy} onRefresh={refresh}/>:undefined}>{children}</ScrollView>;
 }
 export function Message({text}:{text:string}){return <Text accessibilityRole="alert" style={s.message}>{text}</Text>;}

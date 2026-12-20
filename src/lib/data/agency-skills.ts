@@ -19,8 +19,8 @@ export async function upgradeUnstartedSkills(workerId:string){
   return count;
 }
 export async function saveSkillsForUser(user:CurrentUser,input:unknown,legacyMobile=false) {
-  const {id,version,ratings:rawRatings,attest,pacuDetails}=z.object({id:z.string(),version:z.iso.datetime(),ratings:z.array(z.number().int().min(-1).max(4)).max(MAX_SKILL_RATINGS),attest:z.boolean(),pacuDetails:z.unknown().optional()}).parse(input);
-  const where={id,workerId:user.id,updatedAt:new Date(version),closedAt:null,submittedAt:null};
+  const {id,version,ratings:rawRatings,attest,pacuDetails,questionnaireRevision}=z.object({id:z.string(),version:z.iso.datetime(),ratings:z.array(z.number().int().min(-1).max(4)).max(MAX_SKILL_RATINGS),attest:z.boolean(),pacuDetails:z.unknown().optional(),questionnaireRevision:z.number().int().positive().optional()}).parse(input);
+  const where={id,workerId:user.id,updatedAt:new Date(version),closedAt:null,submittedAt:null,...(questionnaireRevision!==undefined?{revision:questionnaireRevision}:{})};
   const record=await prisma.skillAssessment.findFirst({where,select:{specialty:true,revision:true}});
   if(!record)return {error:"This assessment changed. Refresh before continuing."};
   const ratings=legacyMobile?fromLegacyMobileRatings(record.specialty,record.revision,rawRatings):rawRatings;
