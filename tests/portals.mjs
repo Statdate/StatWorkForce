@@ -1526,7 +1526,12 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
     const current=adminBoard.requests.find(r=>r.id===late.id);
     assert.ok(current?.started && current.volunteers.length===1);
     assert.ok(adminBoard.alerts.some(a=>a.payload?.requestId===current.id));
-    await open(agency,"/admin");
+    await open(agency,"/admin?tab=open");
+    const notice=agency.getByRole("link",{name:/Remaining hours.*Review request/});
+    await notice.waitFor();
+    assert.ok((await notice.getAttribute("href")).includes("edit="+late.id));
+    await notice.click();
+    await agency.waitForURL("**/admin?edit="+late.id+"#request-"+late.id);
     await button(agency.locator("article").filter({hasText:"Remaining coverage"}),"Confirm remaining hours").click();
     await see(agency,"Volunteer confirmed.");
     await open(staffPage,"/worker");

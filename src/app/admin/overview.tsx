@@ -28,6 +28,8 @@ export async function Overview({ query }: { query: Query }) {
   const pending = requests.filter(r => !r.reviewedAt).length;
   const open = requests.reduce((sum,r) => sum + r.quantity - r.responses.filter(a => a.matchedAt).length, 0);
   const matched = (r:typeof requests[number])=>r.responses.filter(a=>a.matchedAt).length;
+  const lateVolunteer=(r:typeof rows[number])=>!r.weeks&&!r.agencyListing&&matched(r)<r.quantity&&
+    r.responses.some(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt);
   const metrics = [
     {id:"",count:requests.length,label:"All"},
     {id:"new",count:pending,label:"New"},
@@ -36,6 +38,7 @@ export async function Overview({ query }: { query: Query }) {
     {id:"available",count:available.length,label:"Staff available"},
   ];
   const tab=metrics.find(m=>m.id===query.tab)?.id ?? "";
+  const active=started.filter(r=>!tab||lateVolunteer(r)).sort((a,b)=>Number(b.id===query.edit)-Number(a.id===query.edit)||Number(lateVolunteer(b))-Number(lateVolunteer(a)));
   const visible=requests.filter(r=>tab==="new" ? !r.reviewedAt : tab==="open" ? r.quantity>matched(r) : tab==="matched" ? matched(r)>0 : true);
   const board=(filter?:string,requestId?:string)=>{
     const params=new URLSearchParams();
@@ -54,9 +57,9 @@ export async function Overview({ query }: { query: Query }) {
           {label}<span className={"rounded-md px-1.5 py-0.5 text-xs tabular-nums "+(tab===id?"bg-white/15":id==="new"&&count?"bg-rose-100 text-rose-900":"bg-slate-200/80")}>{count}</span>
         </Link>)}
     </nav>
-    {started.length>0 && !tab && <section className={card+" mb-4 space-y-2"}>
+    {active.length>0 && <section className={card+" mb-4 space-y-2"}>
       <h2 className="font-bold">Started shifts</h2>
-      {started.map(r=><article key={r.id} className="border-t border-slate-100 pt-2 text-sm">
+      {active.map(r=><article key={r.id} id={"request-"+r.id} className={"scroll-mt-4 border-t border-slate-100 pt-2 text-sm "+(lateVolunteer(r)?"rounded-lg bg-amber-50 p-3":"")}>
         <p className="font-semibold">{r.client.facilityName} · {r.unit} · {r.specialty} {r.nurseType}</p>
         <p className={small}>{shift(r)}</p>
         {!r.weeks&&!r.agencyListing&&matched(r)<r.quantity&&<p className="font-semibold text-teal-800">{r.quantity-matched(r)} open · Remaining hours only</p>}
@@ -116,7 +119,7 @@ export async function Overview({ query }: { query: Query }) {
                   <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "confirm" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : answer?.interestedAt&&!r.weeks&&!r.agencyListing ? "Confirm volunteer" : "Match & send offer"}</button>
                 </form>}
               </div>;
-          return <article key={r.id}>
+          return <article key={r.id} id={"request-"+r.id} className="scroll-mt-4">
             <Link href={board(tab,expanded?undefined:r.id)} prefetch={false} scroll={false} aria-expanded={expanded}
               className={"grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-2 gap-y-1 rounded-xl px-4 py-3 hover:bg-slate-50 focus-visible:outline-teal-700 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_16px] sm:gap-x-5 sm:px-5 sm:py-4 "+(expanded?"bg-slate-50":"")}>
               <span className="min-w-0">

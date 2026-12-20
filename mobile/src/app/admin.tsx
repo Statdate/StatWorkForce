@@ -54,7 +54,7 @@ function VolunteerList({request,busy,approve}:{request:StaffingRequest;busy:bool
         <Txt muted>{eligible?.clearance??"Check active status, specialty or schedule conflict."}</Txt>
         {eligible?review===v.worker?<View style={{gap:6}}>
           <Txt>Confirm {v.name} for {request.started?"remaining hours at ":""}{request.facility} · {request.when}? This notifies the nurse and hospital. Verify clearance separately.</Txt>
-          <Btn title="Confirm assignment" disabled={busy} onPress={()=>{choose("");approve(v.worker);}}/>
+          <Btn title={request.started?"Confirm remaining hours":"Confirm assignment"} disabled={busy} onPress={()=>{choose("");approve(v.worker);}}/>
           <Btn title="Cancel" secondary disabled={busy} onPress={()=>choose("")}/>
         </View>:<Btn title="Approve" disabled={busy} onPress={()=>choose(v.worker)}/>:null}
       </View>;
@@ -100,9 +100,13 @@ export default function Admin(){
       openAlert(id);
     };
     const sub=Notifications.addNotificationResponseReceivedListener(open);
+    const incoming=Notifications.addNotificationReceivedListener(notification=>{
+      const data=notification.request.content.data;
+      if(data?.admin===true||typeof data?.requestId==="string")void load();
+    });
     const last=Notifications.getLastNotificationResponse();
     if(last)open(last);
-    return ()=>sub.remove();
+    return ()=>{sub.remove();incoming.remove();};
   },[openAlert]);
   useEffect(()=>{
     if(Platform.OS==="web"||opening||!board||!lastTap.current)return;
@@ -118,12 +122,19 @@ export default function Admin(){
     finally{await load();busy(false);}
   }
   const detail=board?.requests.find(r=>r.id===selected);
+  const urgent=board?.requests.find(r=>r.started&&volunteers(r).length>0);
   const workers=board?.workers.filter(w=>[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
   const requests=board?.requests.filter(r=>!pending||!r.reviewed||volunteers(r).length>0)??[];
   return <CompactUI.Provider value={compact}><SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
     <View style={{paddingHorizontal:12,paddingVertical:6,gap:5}}>
       <View style={[s.row,{justifyContent:"space-between"}]}><Txt bold size={20}>Stat Workforce Admin</Txt><Btn title="Sign out" secondary onPress={signOut}/></View>
       <View style={{flexDirection:"row",gap:4}}>{["Requests","Workers","Alerts","Settings"].map(t=><View key={t} style={{flex:1}}><Btn title={t} secondary={(tab==="Timecards"?"Workers":tab)!==t} onPress={()=>{markAlert(false);show(t);select("");tell("");search("");void load();}}/></View>)}</View>
+      {urgent&&!error&&!(tab==="Requests"&&selected===urgent.id)?<Pressable accessibilityRole="button"
+        accessibilityLiveRegion="polite" onPress={()=>openAlert(urgent.id)}
+        style={{backgroundColor:"#fff2d6",borderRadius:10,paddingHorizontal:12,paddingVertical:8,minHeight:44}}>
+        <Txt bold>Remaining hours · Review request ›</Txt>
+        <Txt>{volunteers(urgent)[0].name} · {urgent.facility}</Txt>
+      </Pressable>:null}
       {error||message?<Message text={error||message}/>:null}
     </View>
     <Screen key={tab+(tab==="Requests"?selected:"")} refresh={tab==="Settings"?undefined:load}>
