@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import {getAdminSettings,updateAdminSettings,type AdminSettings} from "@/lib/api";
 import {registeredDevice,changeAdminPush} from "@/lib/push-notifications";
-import {isBiometricEnabled,isBiometricAvailable,authenticateWithBiometrics,setBiometricEnabled} from "@/lib/biometric";
+import {BiometricSetting} from "./biometric-setting";
 import {Btn,Card,Field,Message,Tag,Txt,palette,s} from "./employee-ui";
 
 function Toggle({label,value,disabled,onChange}:{label:string;value:boolean;disabled:boolean;onChange:(value:boolean)=>void}){
@@ -16,19 +16,19 @@ function Toggle({label,value,disabled,onChange}:{label:string;value:boolean;disa
 export function AdminPreferences({compact,resize}:{compact:boolean;resize:(value:boolean)=>Promise<void>}){
   const [info,setInfo]=useState<AdminSettings>();
   const [draft,edit]=useState<Pick<AdminSettings,"firstName"|"lastName"|"phone">>();
-  const [allowed,permit]=useState(false),[locked,lock]=useState(false);
+  const [allowed,permit]=useState(false);
   const [busy,working]=useState(false),[message,tell]=useState(""),[error,fail]=useState("");
   const sequence=useRef(0);
   const native=Platform.OS!=="web";
   const refresh=useCallback(async()=>{
     const n=++sequence.current;
     try{
-      const [fresh,permission,biometric]=await Promise.all([
+      const [fresh,permission]=await Promise.all([
         getAdminSettings(await registeredDevice()),
-        native?Notifications.getPermissionsAsync():null,isBiometricEnabled()
+        native?Notifications.getPermissionsAsync():null
       ]);
       if(n!==sequence.current)return;
-      setInfo(fresh);permit(!!permission?.granted);lock(biometric);fail("");
+      setInfo(fresh);permit(!!permission?.granted);fail("");
     }catch{if(n===sequence.current)fail("Couldn’t load settings. Check your connection and retry.");}
   },[native]);
   useEffect(()=>{
@@ -47,6 +47,7 @@ export function AdminPreferences({compact,resize}:{compact:boolean;resize:(value
   const other=!!(info?.enabled&&!info.here);
   return <>
     <Txt bold size={22}>Admin settings</Txt>
+    <BiometricSetting/>
     {error?<><Message text={error}/><Btn secondary title="Retry settings" onPress={()=>void refresh()}/></>:null}
     {message?<Message text={message}/>:null}
     {!info&&!error?<Txt muted>Loading settings…</Txt>:null}
@@ -78,12 +79,6 @@ export function AdminPreferences({compact,resize}:{compact:boolean;resize:(value
     <Card>
       <Txt bold size={18}>This device</Txt>
       <Toggle label="Compact text" value={compact} disabled={busy} onChange={v=>void run(()=>resize(v),"Text size saved.")}/>
-      {native&&info?<><Toggle label="Biometric app lock" value={locked} disabled={busy} onChange={v=>void run(async()=>{
-        if(!await isBiometricAvailable())throw new Error("Set up biometrics in device settings first.");
-        if(!await authenticateWithBiometrics("Confirm app lock change"))throw new Error("App lock unchanged.");
-        await setBiometricEnabled(v);lock(v);
-      },v?"App lock enabled.":"App lock disabled.")}/>
-      <Txt muted>Require authentication when reopening a saved session on this phone.</Txt></>:null}
       <Txt muted size={13}>Stat Workforce · {Constants.expoConfig?.version} {Platform.OS==="ios" && Constants.platform?.ios?.buildNumber?"("+Constants.platform.ios.buildNumber+")":""}</Txt>
     </Card>
   </>;

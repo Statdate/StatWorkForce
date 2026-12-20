@@ -38,6 +38,30 @@ function Match({r,c,w,submit,busy}:{r:StaffingRequest;c:Candidate;w:Worker;submi
   </View>;
 }
 
+function volunteers(r:StaffingRequest){
+  return !r.weeks&&r.remaining>0?r.volunteers??[]:[];
+}
+function VolunteerList({request,busy,approve}:{request:StaffingRequest;busy:boolean;approve:(id:string)=>void}){
+  const [review,choose]=useState("");
+  const people=volunteers(request);
+  if(!people.length)return null;
+  return <View style={{gap:8,padding:10,borderRadius:10,backgroundColor:"#eaf6f2"}}>
+    <Txt bold>{people.length===1?"Volunteer":people.length+" volunteers"}</Txt>
+    {people.map(v=>{
+      const eligible=request.candidates.find(c=>c.worker===v.worker&&c.interested&&!c.offer&&!c.declined);
+      return <View key={v.worker} style={{gap:5,borderTopWidth:1,borderColor:palette.line,paddingTop:6}}>
+        <Txt bold size={17}>{v.name}</Txt>
+        <Txt muted>{eligible?.clearance??"Check active status, specialty or schedule conflict."}</Txt>
+        {eligible?review===v.worker?<View style={{gap:6}}>
+          <Txt>Confirm {v.name} for {request.facility} · {request.when}? This notifies the nurse and hospital. Verify clearance separately.</Txt>
+          <Btn title="Confirm assignment" disabled={busy} onPress={()=>{choose("");approve(v.worker);}}/>
+          <Btn title="Cancel" secondary disabled={busy} onPress={()=>choose("")}/>
+        </View>:<Btn title="Approve" disabled={busy} onPress={()=>choose(v.worker)}/>:null}
+      </View>;
+    })}
+  </View>;
+}
+
 export default function Admin(){
   const {signOut}=useAuth();
   const [compact,setCompact]=useState(true),[pending,filterPending]=useState(false);
@@ -78,7 +102,7 @@ export default function Admin(){
   }
   const detail=board?.requests.find(r=>r.id===selected);
   const workers=board?.workers.filter(w=>[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
-  const requests=board?.requests.filter(r=>!pending||!r.reviewed)??[];
+  const requests=board?.requests.filter(r=>!pending||!r.reviewed||volunteers(r).length>0)??[];
   return <CompactUI.Provider value={compact}><SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
     <View style={{paddingHorizontal:12,paddingVertical:6,gap:5}}>
       <View style={[s.row,{justifyContent:"space-between"}]}><Txt bold size={20}>Stat Workforce Admin</Txt><Btn title="Sign out" secondary onPress={signOut}/></View>
@@ -90,12 +114,13 @@ export default function Admin(){
       {!board&&tab!=="Settings"?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
       {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Upcoming requests ({requests.length})</Txt>
         <View style={s.row}><Btn title="All requests" secondary={pending} onPress={()=>filterPending(false)}/>
-          <Btn title={"Needs review ("+board.requests.filter(r=>!r.reviewed).length+")"} secondary={!pending} onPress={()=>filterPending(true)}/></View>
+          <Btn title={"Needs review ("+board.requests.filter(r=>!r.reviewed||volunteers(r).length>0).length+")"} secondary={!pending} onPress={()=>filterPending(true)}/></View>
         {!requests.length?<Txt muted>{pending?"All caught up.":"No upcoming requests."}</Txt>:null}
         {requests.map(r=><Card key={r.id}>
           <View style={s.row}><Tag text={r.listing?"Agency posting":"Hospital request"}/><Tag text={r.reviewed?"Reviewed":"Needs review"} tone={r.reviewed?"good":"warn"}/></View>
           <Txt bold size={19}>{r.facility}</Txt><Txt>{r.unit} · {r.role} · {r.weeks?r.weeks+" weeks":"Registry"}</Txt>
           <Txt>{r.when}</Txt><Txt muted>{r.remaining} open · {r.candidates.filter(c=>c.accepted).length} accepted · {r.candidates.filter(c=>c.offer&&!c.accepted).length} pending</Txt>
+          <VolunteerList key={r.version} request={r} busy={saving||!!error} approve={worker=>void submit(r,{action:"confirm",worker})}/>
           <Btn title="View request" secondary onPress={()=>{select(r.id);tell("");}}/>
         </Card>)}</>:null}
       {tab==="Requests"&&selected?<><Btn title="‹ All requests" secondary onPress={()=>{select("");tell("");}}/>
@@ -105,11 +130,12 @@ export default function Admin(){
           {detail.weeks?<Txt>{detail.weeks} weeks · {detail.weeklyHours} hrs/week</Txt>:null}
           <Txt>{detail.remaining} of {detail.quantity} open</Txt>
           {detail.notes?<Txt>{detail.notes}</Txt>:null}
+          <VolunteerList key={detail.version} request={detail} busy={saving||!!error} approve={worker=>void submit(detail,{action:"confirm",worker})}/>
           {detail.reviewed?<Tag text="Reviewed" tone="good"/>:<Btn title="Mark reviewed" disabled={saving||!!error} onPress={()=>void submit(detail,{action:"review"})}/>}
-          <Txt muted>Marking a request reviewed does not assign a nurse. Choose a nurse to send an offer.</Txt>
+          <Txt muted>Marking a request reviewed does not assign a nurse. Approve a volunteer or send a direct offer.</Txt>
           <Txt bold size={18}>Nurses and offers</Txt>
           {!detail.candidates.length?<Txt muted>No eligible nurses found.</Txt>:null}
-          {detail.candidates.map(c=>{
+          {detail.candidates.filter(c=>!volunteers(detail).some(v=>v.worker===c.worker)).map(c=>{
             const w=board?.workers.find(w=>w.id===c.worker);
             return w?<Match key={detail.version+c.worker+String(c.available)+c.clearance} w={w} c={c} r={detail} busy={saving||!!error} submit={body=>void submit(detail,body)}/>:null;
           })}

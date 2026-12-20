@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
+import {AppState} from "react-native";
 import { getItem, setItem, deleteItem } from "@/lib/storage";
 import { login as apiLogin, identity, TOKEN_KEY } from "@/lib/api";
 import { registerForPushNotificationsAsync, unregisterEmployeePush } from "@/lib/push-notifications";
@@ -58,6 +59,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     })();
   }, []);
+
+  useEffect(()=>{
+    if(!user||isLocked)return;
+    let away:number|undefined;
+    let current=true;
+    const sub=AppState.addEventListener("change",state=>{
+      if(state==="background")away??=Date.now();
+      if(state!=="active"||away===undefined)return;
+      const elapsed=Date.now()-away;
+      away=undefined;
+      if(elapsed>=60000)void isBiometricEnabled().then(enabled=>{
+        if(current&&enabled)setIsLocked(true);
+      }).catch(()=>{if(current)setIsLocked(true);});
+    });
+    return ()=>{current=false;sub.remove();};
+  },[user,isLocked]);
 
   async function signIn(badgeNumber: string, password: string) {
     const { token } = await apiLogin(badgeNumber, password);

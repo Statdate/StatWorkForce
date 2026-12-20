@@ -23,7 +23,7 @@ export async function GET(){
     roster(false),
     prisma.agencyRequest.findMany({
       where:{closedAt:null,startsAt:{gt:now},client:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}}},
-      include:{client:{select:{facilityName:true,city:true,clearanceKeys:true}},responses:{include:{notices:true}}},
+      include:{client:{select:{facilityName:true,city:true,clearanceKeys:true}},responses:{include:{notices:true,worker:{select:{firstName:true,lastName:true}}}}},
       orderBy:{startsAt:"asc"}
     }),
     prisma.notification.findMany({where:{userId:u.id,type:"GENERAL"},orderBy:{sentAt:"desc"},take:75,select:{id:true,title:true,body:true,sentAt:true,payload:true}})
@@ -36,17 +36,20 @@ export async function GET(){
     role:r.nurseType,specialty:r.specialty,when:shift(r),weeks:r.weeks,weeklyHours:r.weeklyHours,
     notes:r.notes,listing:r.agencyListing,reviewed:!!r.reviewedAt,quantity:r.quantity,
     remaining:r.quantity-r.responses.filter(a=>a.matchedAt).length,
+    volunteers:r.weeks?[]:r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).map(a=>({
+      worker:a.workerId,name:a.worker.firstName+" "+a.worker.lastName
+    })),
     candidates:staff.flatMap(w=>{
       const a=r.responses.find(x=>x.workerId===w.id);
       if(!a?.matchedAt&&!fit(w,r,true))return [];
-      return [{worker:w.id,available:fit(w,r,!!(r.agencyListing&&a?.interestedAt)),interested:!!a?.interestedAt,
+      return [{worker:w.id,available:fit(w,r,!!a?.interestedAt),interested:!!a?.interestedAt,
         clearance:clearanceSummary(w,r,now),declined:!!a?.declinedAt,offer:a?.matchedAt??null,accepted:a?.acceptedAt??null,
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];
     }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.available)-Number(a.available))
   }));
   return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:process.env.EXPO_PUSH_ENABLED==="true"});
 }
-const command=z.strictObject({id:z.string().min(1).max(100),version:z.string().length(64),action:z.enum(["review","match","release","retry"]),
+const command=z.strictObject({id:z.string().min(1).max(100),version:z.string().length(64),action:z.enum(["review","match","release","retry","confirm"]),
   worker:z.string().max(100).optional(),confirmed:z.literal("yes").optional(),offer:z.iso.datetime().optional(),accepted:z.iso.datetime().optional(),coordinated:z.literal("yes").optional()});
 export async function POST(req:Request){
   const owner=await mobileOwner();
@@ -76,8 +79,9 @@ export async function POST(req:Request){
   try{
     const message=await prisma.$transaction(tx=>changeRequest(tx,form),{isolationLevel:"Serializable"});
     for(const path of ["/admin","/admin/staff","/hospital","/worker","/jobs"])revalidatePath(path);
+    if(message.startsWith("Volunteer confirmed."))after(dispatchShiftNotices);
     if(message.startsWith("Match saved.")||message==="Email retry queued.")after(async()=>{await Promise.allSettled([dispatchShiftNotices(),processEmployeePushes()]);});
-    return message.startsWith("Request changed")?json({error:message},409):json({message});
+    return (message.startsWith("Request changed")||(body.action==="confirm"&&!message.startsWith("Volunteer confirmed.")))?json({error:message},409):json({message});
   }catch(e){
     if(e instanceof Error&&"code" in e&&["P2034","P2002"].includes(String(e.code)))return json({error:"Shift changed. Refresh and review."},409);
     throw e;

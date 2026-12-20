@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {biometricLabel} from "@/lib/biometric";
 import { useAuth } from '@/lib/auth-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 
 export default function LockedScreen() {
+  const [method,setMethod]=useState("device biometrics");
   const { user, unlock, signOut } = useAuth();
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +27,7 @@ export default function LockedScreen() {
   // Prompt automatically on arrival so the user isn't stuck tapping through
   // an extra screen every time they reopen the app.
   useEffect(() => {
+    void biometricLabel().then(setMethod).catch(()=>undefined);
     handleUnlock();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -47,7 +50,7 @@ export default function LockedScreen() {
           {isAuthenticating ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <ThemedText style={styles.buttonText}>Unlock with Face ID / Touch ID</ThemedText>
+            <ThemedText style={styles.buttonText}>Unlock with {method}</ThemedText>
           )}
         </Pressable>
 
