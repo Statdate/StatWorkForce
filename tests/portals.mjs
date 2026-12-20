@@ -549,7 +549,7 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await choices.locator('optgroup[label="Volunteers"] option').waitFor({state:"attached"});
   await choices.selectOption({label:"Jamie Example, RN"});
   await button(agency,"Confirm volunteer").click();await see(agency,"Volunteer confirmed.");
-  await open(p,"/worker");await see(p,"Confirmed · awaiting clearance");
+  await open(p,"/worker");await see(p,"Confirmed · Clock in at shift start");
   assert.equal(await button(p,"Accept offer").count(),0);
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
@@ -1440,5 +1440,36 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
   await assert.rejects(db.agencyPunch.delete({where:{id:events[0].id}}));
   const data=await (await fetch(api,{headers})).json();
   assert.equal(data.cards.find(c=>c.requestId===job.id).state,"Completed");
+  await db.$disconnect();
+});
+
+test("confirmed volunteers can clock in on the website and finish after shift end",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const facility=await db.agencyHospital.create({data:{facilityName:"Portal clock fixture",status:"APPROVED"}});
+  const now=new Date();
+  const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Web clock",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:new Date(Date.now()+600000),endsAt:new Date(Date.now()+3600000),
+    responses:{create:{workerId:worker.id,interestedAt:now,matchedAt:now,acceptedAt:now}}}});
+  const p=await page(375);
+  await login(p,"Staff",...staffAccess);
+  await open(p,"/worker?job="+job.id);
+  await see(p,"Confirmed · Clock in at shift start");
+  const card=p.locator("article").filter({hasText:"Portal clock fixture"});
+  assert.equal(await button(card,"Clock in").count(),0);
+  await db.agencyRequest.update({where:{id:job.id},data:{startsAt:new Date(Date.now()-3600000)}});
+  await open(p,"/worker");
+  await button(card,"Clock in").click();
+  await see(card,"Clocked in");
+  await button(card,"Start lunch").click();
+  await button(card,"End lunch").click();
+  await button(card,"Clock out").waitFor();
+  await db.agencyRequest.update({where:{id:job.id},data:{endsAt:new Date(Date.now()-1000)}});
+  await open(p,"/worker");
+  await button(card,"Clock out").click();
+  await see(p,"Last clock out · Portal clock fixture");
+  await fits(p);
+  await p.close();
   await db.$disconnect();
 });
