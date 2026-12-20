@@ -447,6 +447,7 @@ test("staff-visible registry request, admin review, provisional match, release a
   await field(agency,"Availability confirmed with nurse").check();
   await button(agency,"Match & send offer").click();await see(agency,"Match saved.");
   await open(p,"/hospital");await see(p,"0 of 1 accepted · 1 pending");
+  assert.equal(await p.getByText(/Jamie Example/).count(),0);
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
@@ -495,6 +496,8 @@ test("staff-visible registry request, admin review, provisional match, release a
   await see(signedOut,"Offer accepted");
   await signedOut.close();
   await open(p,"/hospital");await see(p,"1 of 1 accepted");
+  await see(p.locator("article").filter({hasText:"Phase I"}),"Jamie Example, RN");
+  assert.ok(!(await p.locator("main").innerText()).includes(staffAccess[0]));
   await open(agency,"/admin");await row.click();await see(agency,"Offer accepted");
   await field(agency,"I’ve coordinated this cancellation").check();
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
@@ -618,7 +621,12 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await open(agency,"/admin");
   const volunteerCard=agency.locator("article").filter({hasText:"Night coverage"});
   await see(volunteerCard,"Jamie Example");
+  await open(client,"/hospital");
+  const coverage=client.locator("article").filter({hasText:"Night coverage"});
+  assert.equal(await coverage.getByText(/Jamie Example/).count(),0);
   await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Volunteer confirmed.");
+  await open(client,"/hospital");
+  await see(coverage,"Jamie Example, RN");
   await open(p,"/worker");await see(p,"Confirmed · Clock in at shift start");
   assert.equal(await button(p,"Accept offer").count(),0);
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
@@ -634,6 +642,7 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
   await open(client,"/hospital");
   const night=client.locator("article").filter({hasText:"Night coverage"});
+  assert.equal(await night.getByText(/Jamie Example/).count(),0);
   await night.getByText("Cancel request",{exact:true}).click();await button(night,"Confirm cancellation").click();await see(client,"Request cancelled.");
   const current=client.getByRole("button",{name:/Current requests/});
   const past=client.getByRole("button",{name:/Past requests/});

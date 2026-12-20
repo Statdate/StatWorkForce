@@ -18,11 +18,15 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   const now = new Date();
   const requests = await prisma.agencyRequest.findMany({
     where: { clientId: client.id, agencyListing:false }, orderBy: { createdAt: "desc" },
-    include: { responses: { where:{matchedAt:{not:null}}, select: { acceptedAt: true } }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
+    include: { responses: {
+      where:{matchedAt:{not:null},acceptedAt:{not:null},declinedAt:null},
+      select:{worker:{select:{firstName:true,lastName:true}}},
+      orderBy:{acceptedAt:"asc"}
+    }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
   });
-  const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r.responses.length);
+  const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r._count.responses);
   const travel = current ? !!current.weeks : tab === "travel";
-  const active = (r:typeof requests[number])=>!r.closedAt && r.startsAt>now;
+  const active = (r:typeof requests[number])=>!r.closedAt && r.endsAt>now;
   const groups = [
     { past: false, items: requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt) },
     { past: true, items: requests.filter(r=>!active(r)) },
@@ -59,14 +63,22 @@ export default async function HospitalPage({ searchParams }: PageProps) {
           <RequestGroup key={past ? "past" : "current"} past={past} count={items.length}>
             {items.map(r => {
               const count = r._count.responses;
-              const accepted=r.responses.filter(a=>a.acceptedAt).length;
-              const status = r.closedAt ? "Cancelled" : r.startsAt <= now ? "Past start" : count ? accepted+" of "+r.quantity+" accepted"+(count>accepted?" · "+(count-accepted)+" pending":"") : r.reviewedAt ? "Under review" : "Submitted";
+              const accepted=r.responses.length;
+              const status = r.closedAt ? "Cancelled" : r.endsAt <= now ? "Ended" : count ? accepted+" of "+r.quantity+" accepted"+(count>accepted?" · "+(count-accepted)+" pending":"") : r.reviewedAt ? "Under review" : "Submitted";
               return <article key={r.id} className={card + " space-y-3"}>
                 <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={active(r)?pill:"rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"}>{status}</span></div>
                 <ShiftInfo item={r} />
+                {!r.closedAt && accepted>0 && <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-teal-950">
+                  <p className="text-xs font-semibold uppercase tracking-wide">Assigned staff</p>
+                  <ul className="mt-1 space-y-1">
+                    {r.responses.map(({worker},index)=><li key={index} className="break-words font-bold">
+                      {worker.firstName} {worker.lastName}, {r.nurseType}
+                    </li>)}
+                  </ul>
+                </div>}
                 {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
-                {!r.closedAt && !r.responses.length && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
-                {!r.closedAt && !!r.responses.length && r.startsAt > now && <p className={small}>Stat Workforce has matched staff. Contact us to change the shift.</p>}
+                {!r.closedAt && !count && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
+                {!r.closedAt && count>0 && r.startsAt > now && <p className={small}>Contact Stat Workforce to change the shift.</p>}
                 {!r.closedAt && !count && r.startsAt > now && <details><summary className={subtle}>Cancel request</summary>
                   <form action={cancelRequest} className="mt-3"><button className={button} name="id" value={r.id}>Confirm cancellation</button></form>
                 </details>}
@@ -74,7 +86,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
             })}
           </RequestGroup>
         ))}
-        <p className={small}>Matches are preliminary. Stat Workforce confirms coverage separately. For changes, call <a href="tel:+16612353941" className={subtle}>(661) 235-3941</a>.</p>
+        <p className={small}>Pending offers are shown as counts. Stat Workforce confirms clearance separately. For changes, call <a href="tel:+16612353941" className={subtle}>(661) 235-3941</a>.</p>
       </section>
     </div>
   </DashboardShell>;
