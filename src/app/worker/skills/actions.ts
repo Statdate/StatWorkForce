@@ -7,7 +7,7 @@ import {staffUser,team} from "@/lib/agency";
 import {requireAgencyAdmin} from "@/lib/dal";
 import {prisma} from "@/lib/prisma";
 import {emailAssessment} from "@/lib/staff-mail";
-import {skills,specialties} from "@/lib/skills";
+import {skills,specialties,latestRevision} from "@/lib/skills";
 import {daysLeft} from "@/lib/credential-tracker";
 
 function refresh(id:string){
@@ -15,13 +15,13 @@ function refresh(id:string){
 }
 
 async function create(workerId:string,code:string,author:string,previous?:string) {
-  const ratings=skills(code).map(()=>-1);
+  const revision=latestRevision(code),ratings=skills(code,revision).map(()=>-1);
   return prisma.$transaction(async tx=>{
     if(previous){
       const result=await tx.skillAssessment.updateMany({where:{id:previous,workerId,specialty:code,closedAt:null,submittedAt:{not:null}},data:{closedAt:new Date(),currentKey:null}});
       if(!result.count)throw Error("Already renewed");
     }
-    return tx.skillAssessment.create({data:{workerId,specialty:code,ratings,currentKey:workerId+":"+code,assignedBy:author},select:{id:true}});
+    return tx.skillAssessment.create({data:{workerId,specialty:code,revision,ratings,currentKey:workerId+":"+code,assignedBy:author},select:{id:true}});
   },{isolationLevel:"Serializable"});
 }
 

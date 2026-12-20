@@ -56,7 +56,7 @@ export async function POST(request:Request){
       await prisma.user.update({where:{id:user.id},data});refresh();return response({ok:true});
     }
     if(body.action==="skills"){
-      const result=await saveSkillsForUser(user,body);
+      const result=await saveSkillsForUser(user,body,true);
       if("error" in result)return response(result,409);
       refresh();return response(result);
     }

@@ -34,7 +34,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/statworkforce
       - run: npm run lint
-      - run: node --import tsx --test tests/shift-time.mjs
+      - run: node --import tsx --test tests/shift-time.mjs tests/pacu-skills.mjs
       - run: npx next typegen
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/statworkforce

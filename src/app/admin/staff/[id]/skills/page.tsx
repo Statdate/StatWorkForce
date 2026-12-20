@@ -3,7 +3,9 @@ import {notFound} from "next/navigation";
 import {dateOnly,localDate,team} from "@/lib/agency";
 import {requireAgencyAdmin} from "@/lib/dal";
 import {prisma} from "@/lib/prisma";
-import {levels,skills,specialties,declaration} from "@/lib/skills";
+import {ratingOptions,ratingLabel,skills,sections,specialties,declaration,isExpandedPacu} from "@/lib/skills";
+import {upgradeUnstartedPacu} from "@/lib/data/agency-skills";
+import {PacuDetailsSummary} from "@/components/pacu-details-summary";
 import {categoryOf,checkName,checkSelect} from "@/lib/check-catalog";
 import {daysLeft} from "@/lib/credential-tracker";
 import {SkillButton,PrintReport} from "../../skill-button";
@@ -20,6 +22,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     agencyChecks:{where:{active:true},select:checkSelect},
   }});
   if(!n)notFound();
+  if(await upgradeUnstartedPacu(id))n.assessments=await prisma.skillAssessment.findMany({where:{workerId:id},orderBy:{assignedAt:"desc"}});
   const hospitals=await prisma.agencyHospital.findMany({where:{archivedAt:null,isDemo:demo},select:{id:true,facilityName:true,clearanceKeys:true},orderBy:{facilityName:"asc"}});
   const profile="/admin/staff/"+id, suffix="";
   const ready=n.assessments.filter(a=>a.approvedAt&&!a.closedAt&&a.expires&&daysLeft(a.expires,now)>=0);
@@ -42,9 +45,10 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
       {!completed.length&&<p>No current verified training or facility checks recorded.</p>}
       {completed.map(c=><p key={c.id}>{checkName(c)} · Verified {dateOnly(c.completedOn!)}{c.expires&&" · Renew "+dateOnly(c.expires)}</p>)}
       <h3 className="font-bold">Self-reported skills</h3>
-      <p>{levels.map((l,i)=>i+" "+l).join(" · ")}</p>
+      {isExpandedPacu(report.specialty,report.revision)&&<PacuDetailsSummary details={report.pacuDetails}/>}
+      <p>{ratingOptions(report.specialty,report.revision).map(o=>o.value+" "+o.label).join(" · ")}</p>
       <table className="w-full text-left text-xs"><thead><tr><th>Skill</th><th>Rating</th></tr></thead><tbody>
-        {skills(report.specialty).map((skill,i)=><tr className="break-inside-avoid border-b border-slate-200" key={i}><td className="py-1">{skill}</td><td>{report.ratings[i]}</td></tr>)}
+        {skills(report.specialty,report.revision).map((skill,i)=><tr className="break-inside-avoid border-b border-slate-200" key={i}><td className="py-1">{skill}</td><td>{report.ratings[i]}</td></tr>)}
       </tbody></table>
     </main>;
   }
@@ -59,17 +63,18 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     </form>}
     {n.assessments.map(a=>{
       const props={workerId:id,code:a.specialty,demo,id:a.id};
-      const items=skills(a.specialty);
+      const items=skills(a.specialty,a.revision);
       const gaps=items.filter((_,i)=>a.ratings[i]<3);
       return <section id={a.closedAt?undefined:a.specialty} key={a.id} className={card+" mb-4 space-y-3 text-sm"}>
-        <h2 className="text-lg font-bold">{specialties[a.specialty]} · {a.closedAt?"History":a.approvedAt?"Approved":a.submittedAt?"Awaiting review":"Assigned"}</h2>
+        <h2 className="text-lg font-bold">{specialties[a.specialty]}{a.specialty==="PACU"&&a.revision===1?" (Original version)":""} · {a.closedAt?"History":a.approvedAt?"Approved":a.submittedAt?"Awaiting review":"Assigned"}</h2>
         <p>Assigned {localDate(a.assignedAt)}{a.assignedBy==="activation"?" · Automatic":a.assignedBy==="activation-override"?" · Custom at activation":""} · {a.ratings.filter(v=>v>=0).length} / {items.length} rated{a.expires&&" · Renew by "+dateOnly(a.expires)}</p>
         {a.submittedAt&&<>
           <p>{a.attestedName} · {localDate(a.submittedAt)} · {declaration}</p>
-          <details className="rounded-lg bg-amber-50 p-3"><summary className="font-semibold">Review ratings 0–2 ({gaps.length})</summary>
-            {items.map((s,i)=>a.ratings[i]<3&&<p key={i}>{s} · {levels[a.ratings[i]]}</p>)}
+          {isExpandedPacu(a.specialty,a.revision)&&<details><summary className={subtle}>Experience and certifications (self-reported)</summary><PacuDetailsSummary details={a.pacuDetails}/></details>}
+          <details className="rounded-lg bg-amber-50 p-3"><summary className="font-semibold">Review ratings {isExpandedPacu(a.specialty,a.revision)?"1–2":"0–2"} ({gaps.length})</summary>
+            {items.map((s,i)=>a.ratings[i]<3&&<p key={i}>{s} · {ratingLabel(a.specialty,a.revision,a.ratings[i])}</p>)}
           </details>
-          <details><summary className={subtle}>All responses</summary>{items.map((s,i)=><p key={i}>{s} · {a.ratings[i]} · {levels[a.ratings[i]]}</p>)}</details>
+          <details><summary className={subtle}>All responses</summary>{sections(a.specialty,a.revision).map((g,i,groups)=>{const start=groups.slice(0,i).reduce((n,previous)=>n+previous.items.length,0);return <details key={g.title}><summary className="cursor-pointer font-medium">{g.title}</summary>{g.items.map((s,j)=><p key={j}>{s} · {a.ratings[start+j]} · {ratingLabel(a.specialty,a.revision,a.ratings[start+j])}</p>)}</details>;})}</details>
         </>}
         {!a.closedAt&&<div className={line}>
           {a.submittedAt?!a.approvedAt&&<SkillButton {...props} action="approve" label="Approve self-assessment"/>:<SkillButton {...props} action="remind" label="Email reminder"/>}

@@ -1354,6 +1354,41 @@ test("assign, save, attest, review and generate a restricted hospital skills rep
   await db.$disconnect();
 });
 
+test("expanded PACU checklist uses four ratings, variable sections, and saves optional details",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {skills}=load("../src/lib/skills.ts",import.meta.url);
+  const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const record=await db.skillAssessment.findFirstOrThrow({where:{workerId:worker.id,specialty:"PACU",closedAt:null}});
+  assert.equal(record.revision,2);
+  assert.equal(record.ratings.length,97);
+  assert.ok(record.ratings.every(r=>r===-1));
+  // Simulate an untouched assignment published under the previous version.
+  await db.skillAssessment.update({where:{id:record.id},data:{revision:1,ratings:skills("PACU",1).map(()=>-1)}});
+  await open(nurse,"/worker/skills");
+  await nurse.getByText(/PACU · Phase I & II/).first().click();
+  await see(nurse,"Section 1 of 15");
+  const first=skills("PACU",2)[0];
+  const group=nurse.getByRole("group",{name:first,exact:true});
+  assert.equal(await group.getByRole("button").count(),4);
+  await button(group,first+" · 1").click();
+  await nurse.getByText("Practice settings · years of experience · optional",{exact:true}).click();
+  await field(nurse,"ICU").fill("5.5");
+  await nurse.getByText("Current certifications (self-reported) · optional",{exact:true}).click();
+  await field(nurse,"BLS").selectOption("yes");
+  await button(nurse,"Save & next").click();
+  await see(nurse,"Section 2 of 15");
+  const saved=await db.skillAssessment.findUniqueOrThrow({where:{id:record.id}});
+  assert.equal(saved.revision,2);
+  assert.equal(saved.ratings.length,97);
+  assert.equal(saved.ratings[0],1);
+  assert.equal(saved.ratings[11],-1);
+  assert.equal(saved.pacuDetails.icuYears,"5.5");
+  assert.equal(saved.pacuDetails.bls,"yes");
+  await fits(nurse);
+  await db.$disconnect();
+});
+
 test("private intake, one response, no automatic access and reviewed CRM import",async()=>{
   const {Client}=createRequire(import.meta.url)("pg");
   const db=new Client({connectionString:process.env.DATABASE_URL});

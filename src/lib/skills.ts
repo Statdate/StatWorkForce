@@ -110,11 +110,93 @@ Emergency readiness|Code response roles|Emergency supplies review|Malignant hype
 Discharge|Medication instructions|Activity restriction teaching|Wound care teaching|Fall prevention education|Return precautions|Caregiver teach-back|Follow-up appointments|Safe departure documentation
 Quality and operations|Postoperative calls|Escalation of reported symptoms|Infection surveillance|Adverse event reporting|Medication reconciliation audits|Controlled substance accountability|Turnover readiness|End-of-day safety checks`,
 };
-export const sections=(code:string)=>(questionnaires[code]??"").split("\n").filter(Boolean).map(line=>{
+// PACU revision 2 covers a broader perioperative competency inventory. Revision 1 stays immutable.
+const pacuV2=`Cardiovascular|Recovery after abdominal aortic aneurysm (AAA) repair|Recovery after implantable cardioverter-defibrillator (ICD) insertion|Cardioversion|Cardiac rhythm interpretation and dysrhythmia care|Malignant hyperthermia response|Temporary and permanent pacemakers|TAVR/TAVI postoperative care|Vascular surgery recovery|Arterial line monitoring|Swan-Ganz / pulmonary artery catheter care|Central venous pressure (CVP) monitoring
+Respiratory|Chest tube management and insertion/removal assistance|New tracheostomy care|Laryngospasm recognition and response|Pulmonary artery pressure monitoring|Pneumothorax and hemothorax care|Assisting with rapid intubation|Recovery after thoracotomy, lobectomy or pneumonectomy|Mechanical ventilator management|CO₂ monitoring (capnography)
+Neurological|Glasgow Coma Scale (GCS)|Heating and cooling blankets|Hypothermia protocol|Intracranial pressure (ICP) monitoring|Sedation levels and scoring|Seizure care|Spine precautions|NIH Stroke Scale (NIHSS)
+Orthopedic|Continuous passive motion (CPM) equipment|Phantom limb pain after amputation|Total joint replacement recovery|Traction management
+Gastrointestinal|Colostomy and ileostomy care|ERCP recovery|Enteral tube insertion and management (NG, GJ, J, PEG, Dobhoff)
+Renal and genitourinary|AV fistula and shunt management|Nephrostomy tube care|Postoperative urinary retention
+Endocrine|Hypoglycemia and hyperglycemia|IV insulin infusion protocols
+Wound and drain care|Surgical drain management|Surgical incision assessment|Negative-pressure wound therapy (wound VAC)
+Shock and trauma|Burn patient care|Injury Severity Score (ISS)|Major trauma care|Recognition and management of shock|Trauma code response|Traumatic amputation care
+Infection prevention and immunocompromise|Isolation precautions and infection prevention|Oncology patient care and precautions
+IV therapy and vascular access|Arterial line management|Blood and blood product transfusion|Central venous and implanted line care|Phlebotomy|Peripheral IV insertion
+Medication knowledge|Anesthetic agents|Antiarrhythmic medications|Anticoagulant medications|Antihypertensive medications|Antiseizure medications|Benzodiazepines|Emergency medications|Opioid analgesics|Nitrates|Nonopioid analgesics|Patient-controlled analgesia (PCA)|Procedural sedation|Reversal medications|Corticosteroids|Non-titrated vasoactive infusions (excluding heparin)|Titrated vasoactive infusions (excluding heparin)
+Professional and perioperative practice|Fall risk evaluation and prevention|National Patient Safety Goals and core measures|Patient and caregiver education|Phase I PACU care|Phase II PACU care|Recovery and care of ICU patients|Pressure injury risk assessment and prevention|Least-restrictive restraint use|Universal Protocol and procedural time-out
+Age-specific patient care|Neonates and infants|Toddlers and preschool-age children|School-age children|Adolescents|Young and middle-aged adults|Older adults and geriatric patients
+Electronic health records|Allscripts|GE healthcare record systems|Barcoded medication administration (BCMA)|Cerner|Computerized provider order entry (CPOE)|Eclipsys|Epic|McKesson|Other electronic charting systems|MEDITECH`;
+export const latestRevision=(code:string)=>code==="PACU"?2:1;
+export const isExpandedPacu=(code:string,revision:number)=>code==="PACU"&&revision===2;
+export const sections=(code:string,revision=1)=>(isExpandedPacu(code,revision)?pacuV2:revision===1?(questionnaires[code]??""):"").split("\n").filter(Boolean).map(line=>{
   const [title,...items]=line.split("|");
   return {title,items};
 });
-export const skills=(code:string)=>sections(code).flatMap(s=>s.items);
+export const skills=(code:string,revision=1)=>sections(code,revision).flatMap(s=>s.items);
+const pacuLevels=[
+  {value:1,label:"No experience · Needs training and supervision"},
+  {value:2,label:"Intermittent experience · May need support"},
+  {value:3,label:"Proficient · Works independently"},
+  {value:4,label:"Expert · Can teach and supervise"},
+];
+export const ratingOptions=(code:string,revision:number)=>isExpandedPacu(code,revision)?pacuLevels:levels.map((label,value)=>({value,label}));
+export const ratingLabel=(code:string,revision:number,value:number)=>ratingOptions(code,revision).find(o=>o.value===value)?.label??"Not rated";
+export function sectionForRating(groups:{items:string[]}[],position:number){
+  if(!groups.length)return 0;
+  let start=0;
+  for(let i=0;i<groups.length;i++){
+    const end=start+groups[i].items.length;
+    if(position>=start&&position<end)return i;
+    start=end;
+  }
+  return groups.length-1;
+}
+export function ratingsValid(code:string,revision:number,ratings:number[],attest:boolean){
+  const count=skills(code,revision).length;
+  const options=new Set(ratingOptions(code,revision).map(o=>o.value));
+  return count>0&&ratings.length===count&&ratings.every(v=>options.has(v)||!attest&&v===-1);
+}
+// Released employee apps use the original 0–4 protocol. Translate new PACU scores
+// at the boundary; the website and database always retain the new 1–4 meanings.
+export const toLegacyMobileRatings=(code:string,revision:number,ratings:number[])=>isExpandedPacu(code,revision)?ratings.map(v=>v===1?0:v):ratings;
+export const fromLegacyMobileRatings=(code:string,revision:number,ratings:number[])=>isExpandedPacu(code,revision)?ratings.map(v=>v===0?1:v===1?2:v):ratings;
+
+export const pacuDetailFields=[
+  {group:"Practice settings · years of experience",key:"icuYears",label:"ICU",kind:"years"},
+  {group:"Practice settings · years of experience",key:"inpatientYears",label:"Inpatient PACU",kind:"years"},
+  {group:"Practice settings · years of experience",key:"ambulatoryYears",label:"Outpatient / ambulatory PACU",kind:"years"},
+  {group:"Practice settings · years of experience",key:"painYears",label:"Pain management department",kind:"years"},
+  {group:"Practice settings · years of experience",key:"pediatricYears",label:"Pediatric PACU",kind:"years"},
+  {group:"Practice settings · years of experience",key:"prePostYears",label:"Preoperative / postoperative",kind:"years"},
+  {group:"Additional electronic charting experience",key:"otherEmr1",label:"Other EHR system",kind:"text"},
+  {group:"Additional electronic charting experience",key:"otherEmr2",label:"Additional EHR system",kind:"text"},
+  {group:"Additional electronic charting experience",key:"emrConversion",label:"Experience with EHR conversion",kind:"yesno"},
+  {group:"Current certifications (self-reported)",key:"bls",label:"BLS",kind:"yesno"},
+  {group:"Current certifications (self-reported)",key:"acls",label:"ACLS",kind:"yesno"},
+  {group:"Current certifications (self-reported)",key:"pals",label:"PALS",kind:"yesno"},
+  {group:"Current certifications (self-reported)",key:"ccrn",label:"CCRN",kind:"yesno"},
+  {group:"Current certifications (self-reported)",key:"telemetry",label:"Telemetry certificate",kind:"yesno"},
+  {group:"Current certifications (self-reported)",key:"capaCpan",label:"CAPA or CPAN",kind:"yesno"},
+  {group:"Current certifications (self-reported)",key:"otherCert",label:"Other certification",kind:"text"},
+] as const;
+export type PacuDetails=Record<string,string>;
+export function parsePacuDetails(input:unknown):PacuDetails|null{
+  if(!input||typeof input!=="object"||Array.isArray(input))return null;
+  const result:PacuDetails={};
+  for(const [key,raw] of Object.entries(input)){
+    const field=pacuDetailFields.find(f=>f.key===key);
+    if(!field||typeof raw!=="string"||raw.length>160)return null;
+    const value=raw.trim();
+    if(!value)continue;
+    if(field.kind==="yesno"&&value!=="yes"&&value!=="no")return null;
+    if(field.kind==="years"&&(!/^\d{1,2}(?:\.\d{1,2})?$/.test(value)||Number(value)>80))return null;
+    result[key]=value;
+  }
+  return result;
+}
+export const readPacuDetails=(input:unknown)=>parsePacuDetails(input)??{};
+export const pacuDetailValue=(kind:string,value:string)=>kind==="yesno"?(value==="yes"?"Yes":"No"):kind==="years"?value+" years":value;
+
 export function anniversary(date:string){
   const d=new Date(date);
   d.setUTCFullYear(d.getUTCFullYear()+1);

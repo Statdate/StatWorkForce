@@ -845,6 +845,7 @@ model SkillAssessment {
   revision Int @default(1)
   currentKey String? @unique
   ratings Int[]
+  pacuDetails Json?
   assignedAt DateTime @default(now())
   assignedBy String
   submittedAt DateTime?
