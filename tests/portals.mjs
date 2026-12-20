@@ -438,7 +438,9 @@ test("staff-visible registry request, admin review, provisional match, release a
   await processShiftNotices(capture);await processShiftNotices(capture);
   assert.equal(deliveries.length,4);assert.equal(deliveries[3].to,email);
   const signedOut=await page(375);
-  await open(signedOut,deliveries[3].text.match(/\/admin[?]view=offers/)[0]);
+  const reviewLink="/admin?edit="+encodeURIComponent(original.id);
+  assert.ok(deliveries[3].text.endsWith("https://statworkforce.com"+reviewLink));
+  await open(signedOut,reviewLink);
   await see(signedOut,"Agency admin");await signedOut.close();
   await open(p,"/hospital");await see(p,"1 of 1 accepted");
   await open(agency,"/admin");await row.click();await see(agency,"Offer accepted");
