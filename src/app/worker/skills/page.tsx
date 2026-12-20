@@ -3,7 +3,7 @@ import {DashboardShell} from "@/components/dashboard-shell";
 import {staffUser,dateOnly,localDate} from "@/lib/agency";
 import {prisma} from "@/lib/prisma";
 import {daysLeft} from "@/lib/credential-tracker";
-import {specialties,levels,skills} from "@/lib/skills";
+import {assessmentTitle,levels,skills} from "@/lib/skills";
 import {StaffNav,card,button} from "../../portal-ui";
 import {Assessment} from "./assessment";
 import {renewSkills} from "./actions";
@@ -21,7 +21,7 @@ export default async function MySkills(){
       {items.map(a=>{
         const due=!a.submittedAt&&!a.closedAt&&dates.find(d=>d.item==="skill:"+a.id)?.due.toISOString().slice(0,10);
         return <details key={a.id} className={card}>
-        <summary className="cursor-pointer font-semibold">{specialties[a.specialty]}
+        <summary className="cursor-pointer font-semibold">{assessmentTitle(a.specialty,a.revision)}
           <span className="ml-2 inline-block rounded-lg bg-teal-50 px-2 py-1 text-xs text-teal-900">{a.closedAt?"History":a.approvedAt?"Self-assessment approved":a.submittedAt?"Awaiting review":a.ratings.filter(v=>v>=0).length+" / "+a.ratings.length+" · Open"}</span>
           {due&&<span className={dueStyle(due,today)}>{dueLabel(due,today)}</span>}
           {a.expires&&<p className="mt-2 text-sm">{daysLeft(a.expires,new Date())<0?"Expired":"Renew by"} · {dateOnly(a.expires)}</p>}
@@ -29,8 +29,8 @@ export default async function MySkills(){
         {a.submittedAt?<div className="mt-4 space-y-2 text-sm">
           <p>Attested by {a.attestedName} · {localDate(a.submittedAt)}. Self-reported experience only.</p>
           {a.approvedAt&&!a.closedAt&&a.expires&&daysLeft(a.expires,new Date())<=60&&<form action={renewSkills}><button className={button} name="id" value={a.id}>Start renewal</button></form>}
-          {skills(a.specialty).map((s,i)=><p key={i}>{s} · {a.ratings[i]} · {levels[a.ratings[i]]}</p>)}
-        </div>:<Assessment id={a.id} code={a.specialty} initial={a.ratings} version={a.updatedAt.toISOString()} name={name}/>}
+          {skills(a.specialty,a.revision).map((s,i)=><p key={i}>{s} · {a.ratings[i]} · {levels[a.ratings[i]]}</p>)}
+        </div>:<Assessment id={a.id} code={a.specialty} revision={a.revision} initial={a.ratings} version={a.updatedAt.toISOString()} name={name}/>}
       </details>})}
     </main>
   </DashboardShell>;
