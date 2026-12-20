@@ -34,7 +34,10 @@ export async function GET(){
   const requests=rows.map(r=>({
     id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.unit,
     role:r.nurseType,specialty:r.specialty,when:shift(r),weeks:r.weeks,weeklyHours:r.weeklyHours,
-    notes:r.notes,listing:r.agencyListing,reviewed:!!r.reviewedAt,quantity:r.quantity,
+    notes:[...r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).flatMap(a=>{
+      const w=staff.find(w=>w.id===a.workerId);
+      return w?[w.firstName+" "+w.lastName+(r.weeks?" expressed interest":" volunteered")+(fit(w,r,true)?"":" · Review eligibility")]:[];
+    }),r.notes].filter(Boolean).join("\n")||null,listing:r.agencyListing,reviewed:!!r.reviewedAt,quantity:r.quantity,
     remaining:r.quantity-r.responses.filter(a=>a.matchedAt).length,
     candidates:staff.flatMap(w=>{
       const a=r.responses.find(x=>x.workerId===w.id);
@@ -42,7 +45,7 @@ export async function GET(){
       return [{worker:w.id,available:fit(w,r,!r.weeks&&!!a?.interestedAt),interested:!!a?.interestedAt,
         clearance:clearanceSummary(w,r,now),declined:!!a?.declinedAt,offer:a?.matchedAt??null,accepted:a?.acceptedAt??null,
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];
-    }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.available)-Number(a.available))
+    }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.interested)-Number(a.interested)||Number(b.available)-Number(a.available))
   }));
   return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:process.env.EXPO_PUSH_ENABLED==="true"});
 }

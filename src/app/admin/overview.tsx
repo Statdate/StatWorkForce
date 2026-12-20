@@ -17,7 +17,7 @@ export async function Overview({ query }: { query: Query }) {
   const [requests, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
       where: { closedAt: null, startsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },
-      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true}} }, orderBy: { startsAt: "asc" },
+      include: { client: {select:{facilityName:true,isDemo:true,city:true,clearanceKeys:true}}, responses: {include:{notices:true,worker:{select:{firstName:true,lastName:true}}}} }, orderBy: { startsAt: "asc" },
     }), roster(demo), demo?0:prisma.staffEnrollment.count({where:{preference:{not:null},expiresAt:null,declinedAt:null}}),
   ]);
   const available = nurses.filter(n => n.availability.length);
@@ -64,7 +64,8 @@ export async function Overview({ query }: { query: Query }) {
           const matches = matched(r);
           const accepted=r.responses.filter(a=>a.acceptedAt).length;
           const waiting=matches-accepted, remaining=r.quantity-matches;
-          const volunteers=r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).length;
+          const interested=r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt);
+          const volunteers=interested.length;
           const expanded=query.edit===r.id;
           const failed=r.responses.some(a=>a.matchedAt && a.notices.some(m=>!m.sentAt&&!m.nextAttemptAt));
           const declined=remaining>0 && r.responses.some(a=>a.declinedAt);
@@ -99,9 +100,12 @@ export async function Overview({ query }: { query: Query }) {
               className={"grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-2 gap-y-1 rounded-xl px-4 py-3 hover:bg-slate-50 focus-visible:outline-teal-700 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_16px] sm:gap-x-5 sm:px-5 sm:py-4 "+(expanded?"bg-slate-50":"")}>
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-x-2 font-bold tracking-tight">{r.client.facilityName}
-                  {remaining>0&&volunteers>0&&<span className="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-900">{volunteers} {r.weeks?"interested":"volunteered"}</span>}
+                  {volunteers>0&&<span className="rounded-md bg-teal-50 px-2 py-1 text-xs text-teal-900">{volunteers} {r.weeks?"interested":"volunteered"}</span>}
                   {!r.reviewedAt && <span className="text-xs font-semibold text-rose-800">New</span>}
                 </span>
+                {volunteers>0 && <span className="block break-words text-sm font-semibold text-teal-800">
+                  {interested.map(a=>a.worker.firstName+" "+a.worker.lastName).join(", ")}
+                </span>}
                 <span className="block text-sm text-slate-600">{r.specialty} {r.nurseType}{r.unit.toLowerCase()!==r.specialty.toLowerCase()?" · "+r.unit:""}{r.weeks?" · Travel":""}</span>
               </span>
               <span className="col-span-3 row-start-2 flex flex-wrap gap-x-2 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:block">
@@ -119,6 +123,8 @@ export async function Overview({ query }: { query: Query }) {
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
             <div className="space-y-2 border-t border-slate-200 pt-3">
               {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
+              {interested.filter(a=>!candidates.some(c=>c.n.id===a.workerId&&c.fits)).map(a=>
+                <p key={a.workerId} className={small}>{a.worker.firstName} {a.worker.lastName} · Review eligibility or scheduling conflict</p>)}
               {!r.agencyListing && remaining>0 && <p className="text-sm font-medium text-teal-900">
                 {r.weeks?"Visible in Travel jobs. Confirm the schedule before sending an offer.":"Visible to matching staff. Confirm a volunteer or send a direct offer."}
               </p>}

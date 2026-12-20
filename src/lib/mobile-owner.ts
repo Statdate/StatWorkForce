@@ -13,13 +13,13 @@ export async function mobileOwner(){
   const u=await prisma.user.findUnique({where:{id:claims.sub},select:identity});
   return u && isOwner(u) && claims.changed===u.passwordChangedAt?.toISOString()?u:null;
 }
-export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string){
+export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string,pushTitle="Stat Workforce"){
   const user=await tx.user.findFirst({where:{hospitalId:agencyHospitalId,badgeNumber:ownerBadge},select:identity});
   if(!user||!isOwner(user))return;
   const row=await tx.notification.create({data:{userId:user.id,type:"GENERAL",title,body,payload:{requestId:requestId??null}}});
   if(process.env.EXPO_PUSH_ENABLED==="true")after(async()=>{
     // Only deliver committed events, without staffing details on the lock screen.
     const event=await prisma.notification.findUnique({where:{id:row.id},select:{user:{select:identity}}});
-    if(event && isOwner(event.user))await sendPushToUser(user.id,"Stat Workforce","New staffing activity. Open the app to review.");
+    if(event && isOwner(event.user))await sendPushToUser(user.id,pushTitle,"Open Stat Workforce to review.",requestId);
   });
 }

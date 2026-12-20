@@ -24,6 +24,13 @@ export function NursePicker({ choices }: { choices: Choice[] }) {
   ];
   if (!choices.length) return <p className="text-sm text-slate-600">No other staff match the role and specialty without a scheduling conflict.</p>;
   return <div className="space-y-3">
+    <div className="flex flex-wrap gap-2">
+      {choices.filter(n=>n.interested||n.volunteer).map(n=>
+        <button type="button" key={n.id} aria-pressed={id===n.id} onClick={()=>select(n.id)}
+          className="rounded-lg bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900 aria-pressed:bg-teal-900 aria-pressed:text-white">
+          Review {n.name}
+        </button>)}
+    </div>
     <label className="block text-sm font-semibold">
       Choose a nurse
       <select value={current?.id ?? ""} onChange={event=>select(event.target.value)}

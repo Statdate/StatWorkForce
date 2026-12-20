@@ -450,6 +450,20 @@ test("staff-visible registry request, admin review, provisional match, release a
   await button(p,"Confirm cancellation").click();await see(p,"Request cancelled.");
 });
 
+async function checkInterest(title,unit,headline){
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const sent=[];
+  const capture=async(to,subject,text)=>{sent.push({to,subject,text});return "accepted";};
+  await Promise.all([processShiftNotices(capture),processShiftNotices(capture)]);
+  const hits=sent.filter(m=>m.text.includes(unit));
+  assert.equal(hits.length,1);
+  assert.equal(hits[0].to,email);
+  assert.ok(hits[0].subject.startsWith(headline)&&hits[0].text.startsWith(headline));
+  assert.ok(hits[0].text.includes("/admin?edit="));
+  assert.ok(await db.notification.findFirst({where:{title,body:{contains:unit},user:{email}}}));
+}
 test("travel inquiry, role boundaries, due tasks and retired demo access",async()=>{
   const p=client;
   await open(p,"/hospital?tab=travel");
@@ -459,7 +473,8 @@ test("travel inquiry, role boundaries, due tasks and retired demo access",async(
   await open(nurse,"/worker");await role(nurse,"tab","Travel jobs").click();
   await see(nurse,"PACU travel");await see(nurse,"13 weeks · 36 h/week");
   await button(nurse,"Submit interest").click();await see(nurse,"Travel interest sent.");
-  await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*PACU travel/}).click();
+  await checkInterest("New travel interest","PACU travel","Jamie Example expressed interest");
+  await open(agency,"/admin");await agency.getByRole("link",{name:/Example Recovery Center.*Jamie Example.*PACU travel/}).click();
   await agency.locator('optgroup[label="Interested in travel"] option').waitFor({state:"attached"});
   await role(agency,"combobox","Choose a nurse").selectOption({label:"Jamie Example, RN"});
   await field(agency,"Availability confirmed with nurse").check();
@@ -545,17 +560,21 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await open(p,"/worker?tab=registry");
   await button(p.locator("article").filter({hasText:"Night coverage"}),"Volunteer for this shift").click();
   await see(p,"You volunteered for this shift.");
+  await checkInterest("New shift volunteer","Night coverage","Jamie Example volunteered");
   await open(agency,"/admin");await agency.getByRole("link",{name:/Night coverage/}).click();
   await choices.locator('optgroup[label="Volunteers"] option').waitFor({state:"attached"});
-  await choices.selectOption({label:"Jamie Example, RN"});
+  await button(agency,"Review Jamie Example, RN").click();
   await button(agency,"Confirm volunteer").click();await see(agency,"Volunteer confirmed.");
   await open(p,"/worker");await see(p,"Confirmed · Clock in at shift start");
   assert.equal(await button(p,"Accept offer").count(),0);
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {processShiftNotices}=load("../src/lib/shift-notices.ts",import.meta.url);
   const deliveries=[];
-  await processShiftNotices(async(to,subject)=>{deliveries.push({to,subject});return "accepted";});
+  await processShiftNotices(async(to,subject,text)=>{deliveries.push({to,subject,text});return "accepted";});
   assert.equal(deliveries.length,3);
+  const confirmation=deliveries.find(d=>d.to===email);
+  assert.ok(confirmation.subject.startsWith("Jamie Example confirmed")&&confirmation.text.startsWith("Jamie Example confirmed"));
+  assert.ok(deliveries.every(d=>d.text.split("\n\n")[1].split("\n").length===3));
   assert.ok(deliveries.some(d=>d.to===staffAccess[0]&&d.subject.includes("confirmed")));
   await field(agency,"I’ve coordinated this cancellation").check();
   await button(agency,"Remove match").click();await see(agency,"Match removed.");
