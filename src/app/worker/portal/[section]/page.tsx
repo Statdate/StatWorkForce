@@ -37,7 +37,7 @@ async function Tasks({id}:{id:string}){
   const skillsPending=profile.assessments.filter(a=>a.submittedAt&&!a.approvedAt);
   return <div className="space-y-4">
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{[["Action needed",open.length],["Awaiting review",pending.length+skillsPending.length],["Credential items current",rows.filter(r=>r.tone==="green").length]].map(([title,count])=><div key={title} className={card}><p className={small}>{title}</p><strong className="text-3xl text-[#8b1020]">{count}</strong></div>)}</div>
-    <section className={card+" space-y-3"}><h2 className={heading}>Action needed ({open.length})</h2>{!open.length&&<Empty>You're up to date on outstanding checklist tasks.</Empty>}
+    <section className={card+" space-y-3"}><h2 className={heading}>Action needed ({open.length})</h2>{!open.length&&<Empty>You are up to date on outstanding checklist tasks.</Empty>}
       {open.map(t=><article key={t.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-3"><div><p className="font-semibold">{t.name}</p><p className={small}>{t.group}</p>{t.due&&<span className={dueStyle(t.due,today)}>{dueLabel(t.due,today)}</span>}</div><Link href={t.href} className={subtle}>{t.group==="Agency follow-up"?"Contact agency":"Complete item"}</Link></article>)}
     </section>
     <section className={card+" space-y-3"}><h2 className={heading}>Awaiting agency review</h2>{!pending.length&&!skillsPending.length&&<Empty>No submissions awaiting review.</Empty>}{pending.map((r,i)=><p key={r.key+i} className="border-t border-slate-100 py-2 text-sm">{r.name}</p>)}{skillsPending.map(a=><p key={a.id} className="border-t border-slate-100 py-2 text-sm">{specialties[a.specialty]??a.specialty}</p>)}</section>
