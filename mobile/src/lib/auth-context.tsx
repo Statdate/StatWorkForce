@@ -3,7 +3,7 @@ import {AppState} from "react-native";
 import { getItem, setItem, deleteItem } from "@/lib/storage";
 import { login as apiLogin, identity, TOKEN_KEY } from "@/lib/api";
 import { registerForPushNotificationsAsync, unregisterEmployeePush } from "@/lib/push-notifications";
-import { isBiometricEnabled, authenticateWithBiometrics } from "@/lib/biometric";
+import { isBiometricEnabled, authenticateWithBiometrics, setBiometricEnabled } from "@/lib/biometric";
 
 type AuthUser = {
   id: string;
@@ -29,7 +29,7 @@ type AuthContextValue = {
   // unlock() succeeds. Never true right after a fresh signIn(): typing the
   // password already proved identity for this app open.
   isLocked: boolean;
-  signIn: (badgeNumber: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, enableBiometrics?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
   unlock: () => Promise<boolean>;
 };
@@ -76,8 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return ()=>{current=false;sub.remove();};
   },[user,isLocked]);
 
-  async function signIn(badgeNumber: string, password: string) {
-    const { token } = await apiLogin(badgeNumber, password);
+  async function signIn(email: string, password: string, enableBiometrics?: boolean) {
+    const { token } = await apiLogin(email, password);
+    // Never persist a session while first-time enrollment is pending.
+    if (enableBiometrics && !(await isBiometricEnabled())) {
+      const verified = await authenticateWithBiometrics("Enable biometric sign-in for Stat Workforce");
+      if (!verified) throw new Error("Verification canceled or unsuccessful. Retry or turn off setup to sign in with your password.");
+      await setBiometricEnabled(true);
+    }
     await setItem(TOKEN_KEY, token);
     try {
       const profile=await identity();
