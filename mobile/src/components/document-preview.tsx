@@ -5,12 +5,12 @@ import {getCredentialFileDataUri} from "@/lib/api";
 import {Btn,Message} from "./employee-ui";
 import PdfPreview from "./pdf-preview";
 
-export function DocumentPreview({id}:{id:string}){
+export function DocumentPreview({id,source}:{id:string;source?:"document"|"receipt"}){
   const [visible,toggle]=useState(false),[uri,set]=useState(""),[error,fail]=useState("");
   function close(){toggle(false);set("");}
   async function open(){
     fail("");toggle(true);
-    try{set(await getCredentialFileDataUri(id));}
+    try{set(await getCredentialFileDataUri(id,source));}
     catch{fail("Unable to open this document. Refresh and try again.");}
   }
   return <><Btn secondary title="Preview document" onPress={open}/>

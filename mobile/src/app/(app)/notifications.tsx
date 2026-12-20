@@ -4,6 +4,7 @@ import type {EmployeeData} from "@/lib/api";
 import { Screen,Heading,Card,Txt,Empty,Loading,useEmployee,Message } from '@/components/employee-ui';
 function open(n:EmployeeData["notifications"][number]){
   if(n.requestId)return router.navigate({pathname:"/(app)",params:{job:n.requestId}});
+  if(/employee document|help request|expense request/i.test(n.title))return router.navigate({pathname:"/(app)",params:{job:"",portal:n.id}});
   const text=n.type+" "+n.title;
   if(n.credentialId||/credential|renew|license|document|checklist|screening/i.test(text))
     return router.navigate({pathname:"/(app)/credentials",params:{document:n.credentialId||"checklist",alert:n.id}});

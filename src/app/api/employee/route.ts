@@ -1,3 +1,5 @@
+import {staffTasks} from "@/lib/data/deadlines";
+import {localDate} from "@/lib/shift-time";
 import { betaRequest } from "@/lib/private-beta";
 import { timecards } from "@/lib/data/agency-clock";
 import { after } from "next/server";
@@ -21,7 +23,7 @@ export async function GET(request:Request){
   const user=await getEmployee();
   if(!user)return response({error:"Sign in with your employee account."},401);
   const [profile,jobs,skills,credentials,checklist,notifications]=await Promise.all([employeeProfile(user.id),employeeJobs(user.id),employeeSkills(user.id),getCredentialsForUser(user.id),employeeChecklist(user.id),prisma.notification.findMany({where:{userId:user.id},orderBy:{sentAt:"desc"},take:50,select:{id:true,title:true,body:true,sentAt:true,type:true,payload:true}})]);
-  return response({profile,jobs,skills,credentials,checklist,cards:await timecards(user.id),notifications:notifications.map(({payload,...n})=>{
+  return response({tasks:await staffTasks(user.id),today:localDate(new Date()),profile,jobs,skills,credentials,checklist,cards:await timecards(user.id),notifications:notifications.map(({payload,...n})=>{
     const meta=payload&&typeof payload==="object"&&!Array.isArray(payload)?payload:{};
     return {...n,requestId:typeof meta.requestId==="string"?meta.requestId:null,credentialId:typeof meta.credentialId==="string"?meta.credentialId:null};
   })});

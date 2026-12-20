@@ -1513,6 +1513,21 @@ test("employee mobile API: private requests, profile, competencies and simulated
   const post=async(body)=>fetch(api,{method:"POST",headers,body:JSON.stringify(body)});
   assert.equal((await fetch(api)).status,401);
   const original=await get();
+  assert.ok(Array.isArray(original.tasks));
+  assert.match(original.today,/^\d{4}-\d{2}-\d{2}$/);
+  const summary=await fetch(api+"/portal?summary=1",{headers});
+  assert.equal(summary.status,200);
+  const portal=await summary.json();
+  assert.ok(portal.documents.every(d=>d.workerId===staff.id&&!Object.hasOwn(d,"data")));
+  assert.ok(portal.requests.every(r=>!r.next.length&&!Object.hasOwn(r,"receipt")));
+  assert.equal((await fetch(api+"/portal?summary=1")).status,401);
+  const sendWorkspace=body=>fetch(api+"/workspace",{method:"POST",headers,body:JSON.stringify(body)});
+  for(const body of [{action:"onboarding",worker:staff.id},{action:"reviewLate",id:"missing",approve:true},
+    {action:"deadlines",worker:staff.id,items:[{id:"test",due:""}],due:null}]){
+    assert.equal((await sendWorkspace(body)).status,401);
+  }
+  assert.equal((await sendWorkspace({action:"late",worker:staff.id,requestId:"invalid",reason:"test"})).status,400);
+  assert.equal((await sendWorkspace({action:"late",requestId:"invalid",reason:"test",clockIn:"invalid"})).status,409);
   // Exercise the versioned mobile wire contract against a disposable draft.
   const {skills}=load("../src/lib/skills.ts",import.meta.url);
   const mobileDraft=await db.skillAssessment.create({data:{workerId:staff.id,assignedBy:staff.id,specialty:"PACU",revision:2,ratings:skills("PACU",2).map((_,i)=>i===0?2:-1)}});
