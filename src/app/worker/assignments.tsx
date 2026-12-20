@@ -80,8 +80,8 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
     });
   const {rows,totals:{red,yellow}}=checklist(profile,now);
   const today=localDate(now);
-  const {scheduled}=deadlineList(rows,profile.assessments,profile.deadlines);
-  const tasks=[...scheduled,...profile.agencyTasks.map(t=>({id:t.id,name:t.title,due:t.dueAt.toISOString().slice(0,10),href:""}))].sort((a,b)=>a.due.localeCompare(b.due));
+  const {items}=deadlineList(rows,profile.assessments,profile.deadlines);
+  const tasks=[...items,...profile.agencyTasks.map(t=>({id:t.id,name:t.title,due:t.dueAt.toISOString().slice(0,10),href:""}))].sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999"));
   const editing = profile.availability.find(a => a.id === query.edit);
 
   const dates = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric" });
@@ -110,7 +110,7 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
       {[
         ["Jobs",listings.filter(l=>!l.activity).length,"/worker/portal/jobs","Open opportunities"],
         ["Assignments",listings.filter(l=>l.activity).length,"/worker/portal/assignments","Your current activity"],
-        ["Tasks",tasks.length,"/worker/portal/tasks","Dated items and forms"],
+        ["Tasks",tasks.length,"/worker/portal/tasks","Items needing action"],
         ["Skills",profile.assessments.filter(a=>!a.submittedAt).length,"/worker/skills","Checklists to finish"],
       ].map(([title,count,url,desc])=><Link href={String(url)} key={String(title)} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:border-teal-600 sm:p-4"><p className="text-xs font-semibold text-slate-600">{title}</p><p className="my-1 text-2xl font-bold text-[#8b1020]">{count}</p><p className="text-xs text-slate-600">{desc}</p></Link>)}
     </section>}
@@ -148,7 +148,7 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
           {!tasks.length && <p className={small}>No open tasks.</p>}
           {tasks.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-sm">
             {t.href?<Link className={subtle} href={t.href}>{t.name}</Link>:<span>{t.name}</span>}
-            <span className={dueStyle(t.due,today)}>{dueLabel(t.due,today)}</span>
+            {t.due&&<span className={dueStyle(t.due,today)}>{dueLabel(t.due,today)}</span>}
           </div>)}
           <Link className={subtle} href="/worker/portal/tasks">Open full task center</Link>
         </section>
