@@ -13,13 +13,18 @@ export async function mobileOwner(){
   const u=await prisma.user.findUnique({where:{id:claims.sub},select:identity});
   return u && isOwner(u) && claims.changed===u.passwordChangedAt?.toISOString()?u:null;
 }
-export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string,pushTitle="Stat Workforce"){
+// Registered owners can receive interest alerts independently of employee opening broadcasts.
+export function ownerInterestPushEnabled(){
+  return process.env.OWNER_INTEREST_PUSH_ENABLED !== "false";
+}
+
+export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string,interestTitle?:string){
   const user=await tx.user.findFirst({where:{hospitalId:agencyHospitalId,badgeNumber:ownerBadge},select:identity});
   if(!user||!isOwner(user))return;
   const row=await tx.notification.create({data:{userId:user.id,type:"GENERAL",title,body,payload:{requestId:requestId??null}}});
-  if(process.env.EXPO_PUSH_ENABLED==="true")after(async()=>{
+  if(interestTitle ? ownerInterestPushEnabled() : process.env.EXPO_PUSH_ENABLED==="true")after(async()=>{
     // Only deliver committed events, without staffing details on the lock screen.
     const event=await prisma.notification.findUnique({where:{id:row.id},select:{user:{select:identity}}});
-    if(event && isOwner(event.user))await sendPushToUser(user.id,pushTitle,"Open Stat Workforce to review.",requestId);
+    if(event && isOwner(event.user))await sendPushToUser(user.id,interestTitle??"Stat Workforce","Open Stat Workforce to review.",requestId);
   });
 }

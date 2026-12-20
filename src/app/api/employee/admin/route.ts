@@ -5,7 +5,7 @@ import { timecards } from "@/lib/data/agency-clock";
 import { z } from "zod";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { mobileOwner } from "@/lib/mobile-owner";
+import { mobileOwner, ownerInterestPushEnabled } from "@/lib/mobile-owner";
 import { fit,roster,shift } from "@/lib/agency";
 import { clearanceSummary } from "@/lib/credential-tracker";
 import { changeRequest,requestVersion } from "@/lib/data/manage-request";
@@ -47,7 +47,7 @@ export async function GET(){
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];
     }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.interested)-Number(a.interested)||Number(b.available)-Number(a.available))
   }));
-  return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:process.env.EXPO_PUSH_ENABLED==="true"});
+  return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:ownerInterestPushEnabled()||process.env.EXPO_PUSH_ENABLED==="true"});
 }
 const command=z.strictObject({id:z.string().min(1).max(100),version:z.string().length(64),action:z.enum(["review","match","release","retry"]),
   worker:z.string().max(100).optional(),confirmed:z.literal("yes").optional(),offer:z.iso.datetime().optional(),accepted:z.iso.datetime().optional(),coordinated:z.literal("yes").optional()});
