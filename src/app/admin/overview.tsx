@@ -90,7 +90,7 @@ export async function Overview({ query }: { query: Query }) {
                   <input type="hidden" name="accepted" value={answer?.acceptedAt?.toISOString()??""}/>
                   {answer?.acceptedAt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="coordinated" value="yes" required/>I’ve coordinated this cancellation</label>}
                   {!answer?.matchedAt && !available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required/>Availability confirmed with nurse</label>}
-                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match"}</button>
+                  <button className={answer?.matchedAt ? subtle : button} name="action" value={answer?.matchedAt ? "release" : "match"}>{answer?.matchedAt ? "Remove match" : answer?.declinedAt ? "Offer again" : "Match & send offer"}</button>
                 </form>}
               </div>;
           return <article key={r.id}>
@@ -112,17 +112,20 @@ export async function Overview({ query }: { query: Query }) {
             {expanded && <div className="space-y-3 px-4 pb-5 pt-3 sm:px-5">
             <div className={line}>
               <span className={pill}>{r.weeks ? "Travel · "+r.weeks+" weeks · "+r.weeklyHours+" h/week" : "Registry"} · {accepted} accepted · {waiting} pending · {remaining} open</span>
-              {!r.reviewedAt && <form action={manageRequest}>{fields}<button className={subtle} name="action" value="review">Mark reviewed</button></form>}
+              {!r.reviewedAt && <form action={manageRequest}>{fields}<button className={subtle} name="action" value="review">Mark reviewed only</button></form>}
             </div>
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
             <div className="space-y-2 border-t border-slate-200 pt-3">
               {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
+              {!r.agencyListing && remaining>0 && !matches && <p className="text-sm font-medium text-teal-900">
+                {r.reviewedAt ? "No active offer. " : "Reviewing keeps this request private. "}Only the nurse you match will see the offer in My activity.
+              </p>}
               {remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt).map(c=>({
                 id:c.n.id, name:c.n.firstName+" "+c.n.lastName+", "+c.n.nurseType,
                 available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
               }))}/>}
             </div>
-            <p className="text-xs leading-5 text-slate-600">Matching sends a private offer. Acceptance emails you and the hospital. Confirm clearance separately.</p>
+            <p className="text-xs leading-5 text-slate-600">Acceptance emails you and the hospital. Confirm clearance separately.</p>
             </div>}
           </article>;
         })}

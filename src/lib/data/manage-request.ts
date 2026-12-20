@@ -19,7 +19,9 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     const reviewedAt = new Date();
     if (action === "review") {
       await tx.agencyRequest.update({ where: { id: requestId }, data: { reviewedAt } });
-      return "Request reviewed.";
+      return request.agencyListing || request.responses.some(r=>r.matchedAt)
+        ? "Request reviewed."
+        : "Request reviewed. No offer sent. Choose a nurse to send a private offer.";
     }
     const key = { requestId, workerId };
     const response = request.responses.find(r => r.workerId === workerId);
