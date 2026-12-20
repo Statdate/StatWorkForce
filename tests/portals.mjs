@@ -749,7 +749,7 @@ test("public application, pending status, review, resend and email confirmation"
   await agency.getByText(/Activation checklists · Automatic · 3/).click();
   const plan=agency.locator("form").filter({hasText:"Save checklist settings"});
   await field(plan,"Choose checklists").check();
-  await field(plan,"ICU / Critical care").uncheck();
+  await field(plan,"ICU / Critical care · CVICU").uncheck();
   await button(plan,"Save checklist settings").click();
   await see(agency,"Activation checklists · Custom · 2");
   await button(agency,"Approve & invite").click();
