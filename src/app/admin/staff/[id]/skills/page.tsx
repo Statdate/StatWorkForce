@@ -3,7 +3,7 @@ import {notFound} from "next/navigation";
 import {dateOnly,localDate,team} from "@/lib/agency";
 import {requireAgencyAdmin} from "@/lib/dal";
 import {prisma} from "@/lib/prisma";
-import {levels,skills,specialties,declaration} from "@/lib/skills";
+import {levels,skills,assessmentTitle,declaration} from "@/lib/skills";
 import {categoryOf,checkName,checkSelect} from "@/lib/check-catalog";
 import {daysLeft} from "@/lib/credential-tracker";
 import {SkillButton,PrintReport} from "../../skill-button";
@@ -34,7 +34,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     return <main className="mx-auto max-w-4xl space-y-4 bg-white p-5 text-sm text-slate-900 print:p-0">
       <div className={line+" print:hidden"}><Link className={subtle} href={profile+"/skills"+suffix}>← Reviews</Link><PrintReport/></div>
       <p className="font-bold uppercase tracking-wider text-red-900">Stat Workforce · Competency report · {localDate(now)}</p>
-      <h1 className="text-2xl font-bold">{hospital.facilityName}</h1><h2 className="text-lg font-bold">{name} · {specialties[report.specialty]}</h2>
+      <h1 className="text-2xl font-bold">{hospital.facilityName}</h1><h2 className="text-lg font-bold">{name} · {assessmentTitle(report.specialty,report.revision)}</h2>
       <p>Self-assessment attested {localDate(report.submittedAt)} · Reviewed {localDate(report.approvedAt!)} · Renewal {dateOnly(report.expires)}</p>
       <p className="rounded-lg border border-slate-300 p-3">Ratings reflect the nurse’s own experience. Approval records agency review only. This report does not establish clinical validation or clearance for placement.</p>
       <h3 className="font-bold">Separately recorded training and facility checks</h3>
@@ -44,7 +44,7 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
       <h3 className="font-bold">Self-reported skills</h3>
       <p>{levels.map((l,i)=>i+" "+l).join(" · ")}</p>
       <table className="w-full text-left text-xs"><thead><tr><th>Skill</th><th>Rating</th></tr></thead><tbody>
-        {skills(report.specialty).map((skill,i)=><tr className="break-inside-avoid border-b border-slate-200" key={i}><td className="py-1">{skill}</td><td>{report.ratings[i]}</td></tr>)}
+        {skills(report.specialty,report.revision).map((skill,i)=><tr className="break-inside-avoid border-b border-slate-200" key={i}><td className="py-1">{skill}</td><td>{report.ratings[i]}</td></tr>)}
       </tbody></table>
     </main>;
   }
@@ -54,15 +54,15 @@ export default async function Reviews({params,searchParams}:{params:Promise<{id:
     <p className="mb-4 text-sm">Approval acknowledges a self-assessment. Record observed skills and exam results separately in Competency and training.</p>
     {!!ready.length&&!!hospitals.length&&<form className={card+" mb-4 flex flex-wrap items-end gap-3 text-sm"}>
       <label className="min-w-0">Hospital<select name="facility" className={input} defaultValue="" required><option value="">Choose hospital</option>{hospitals.map(h=><option value={h.id} key={h.id}>{h.facilityName}</option>)}</select></label>
-      <label className="min-w-0">Approved checklist<select className={input} name="assessment">{ready.map(a=><option key={a.id} value={a.id}>{specialties[a.specialty]}</option>)}</select></label>
+      <label className="min-w-0">Approved checklist<select className={input} name="assessment">{ready.map(a=><option key={a.id} value={a.id}>{assessmentTitle(a.specialty,a.revision)}</option>)}</select></label>
       <button className={button}>Generate report</button>
     </form>}
     {n.assessments.map(a=>{
       const props={workerId:id,code:a.specialty,demo,id:a.id};
-      const items=skills(a.specialty);
+      const items=skills(a.specialty,a.revision);
       const gaps=items.filter((_,i)=>a.ratings[i]<3);
       return <section id={a.closedAt?undefined:a.specialty} key={a.id} className={card+" mb-4 space-y-3 text-sm"}>
-        <h2 className="text-lg font-bold">{specialties[a.specialty]} · {a.closedAt?"History":a.approvedAt?"Approved":a.submittedAt?"Awaiting review":"Assigned"}</h2>
+        <h2 className="text-lg font-bold">{assessmentTitle(a.specialty,a.revision)} · {a.closedAt?"History":a.approvedAt?"Approved":a.submittedAt?"Awaiting review":"Assigned"}</h2>
         <p>Assigned {localDate(a.assignedAt)}{a.assignedBy==="activation"?" · Automatic":a.assignedBy==="activation-override"?" · Custom at activation":""} · {a.ratings.filter(v=>v>=0).length} / {items.length} rated{a.expires&&" · Renew by "+dateOnly(a.expires)}</p>
         {a.submittedAt&&<>
           <p>{a.attestedName} · {localDate(a.submittedAt)} · {declaration}</p>
