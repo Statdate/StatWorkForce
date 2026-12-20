@@ -1,3 +1,4 @@
+import {deadlineList,deadlineSelect,dueLabel,dueStyle} from "@/lib/staff-deadlines";
 import { categories, checkSelect, isDeclination } from "@/lib/check-catalog";
 import { checklist, tones } from "@/lib/credential-tracker";
 import { requireRole } from "@/lib/dal";
@@ -18,8 +19,10 @@ export default async function CredentialsPage() {
     select: { id: true, type: true, customName: true, expirationDate: true, credentialNumber: true,
       issuingBody: true, fileName: true, fileMimeType: true, reviewStatus:true, updatedAt: true, deletedAt: true },
   });
-  const profile=agency?await prisma.user.findUniqueOrThrow({where:{id:user.id},select:{checklistMail:{where:{window:{startsWith:"manual:"},accepted:{not:null}},select:{item:true,accepted:true},orderBy:{accepted:"desc"},take:200},nurseType:true,specialties:true,agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true}}):null;
+  const profile=agency?await prisma.user.findUniqueOrThrow({where:{id:user.id},select:{deadlines:deadlineSelect,checklistMail:{where:{window:{startsWith:"manual:"},accepted:{not:null}},select:{item:true,accepted:true},orderBy:{accepted:"desc"},take:200},nurseType:true,specialties:true,agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true}}):null;
   const rows=profile?checklist({...profile,credentials:records.filter(r=>!r.deletedAt)},new Date()).rows:[];
+  const today=localDate(new Date());
+  const deadlines=deadlineList(rows,[],profile?.deadlines??[]);
   const requested=rows.filter(r=>r.tone!=="green"&&!(r.tone==="yellow"&&r.record?.reviewStatus==="pending")&&!isDeclination(r.key)&&profile?.checklistMail.some(m=>m.item===(r.record?.id??r.check?.id??r.key)&&m.accepted&&m.accepted.getTime()>Date.now()-30*86400000));
   const missing=rows.filter(r=>!r.record&&!r.check).map(r=>r.name);
   return <DashboardShell roleLabel={agency ? "Agency staff" : "Worker"} userName={user.firstName + " " + user.lastName}
@@ -45,9 +48,9 @@ export default async function CredentialsPage() {
         const list=rows.filter(r=>r.category===i);
         return <details key={title} className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
           <summary className="cursor-pointer font-semibold">{title} · {list.length?list.filter(r=>r.tone!=="green").length+" to review":"None assigned"}</summary>
-          {list.map(r=><div key={r.check?.id??r.record?.id??r.key} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-            <span>{isDeclination(r.key)&&r.check?<a className="font-semibold text-teal-800 underline" href={"/declinations/"+r.check.id}>{r.name} · {r.check.signedAt?"View signed form":"Review & sign"}</a>:r.name}{r.check?.expires&&" · "+dateOnly(r.check.expires)}</span><span className={"rounded-lg px-2 py-1 "+tones[r.tone]}>{r.label}</span>
-          </div>)}
+          {list.map(r=>{const due=deadlines.rowItem(r)?.due;return <div key={r.check?.id??r.record?.id??r.key} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            <span>{isDeclination(r.key)&&r.check?<a className="font-semibold text-teal-800 underline" href={"/declinations/"+r.check.id}>{r.name} · {r.check.signedAt?"View signed form":"Review & sign"}</a>:r.name}{r.check?.expires&&" · "+dateOnly(r.check.expires)}</span>{due&&<span className={dueStyle(due,today)}>{dueLabel(due,today)}</span>}<span className={"rounded-lg px-2 py-1 "+tones[r.tone]}>{r.label}</span>
+          </div>})}
         </details>;
       })}
     </section>}

@@ -1,3 +1,4 @@
+import {deadlineList,deadlineSelect,dueLabel,dueStyle} from "@/lib/staff-deadlines";
 import { revalidatePath } from "next/cache";
 import { punchForUser, timecards } from "@/lib/data/agency-clock";
 import { StaffingRefresh } from "@/app/staffing-refresh";
@@ -6,11 +7,11 @@ import { checkSelect, isDeclination } from "@/lib/check-catalog";
 import { daysLeft, checklist } from "@/lib/credential-tracker";
 import { AssignmentBoard, type Listing } from "./assignment-board";
 import { EmailAlerts } from "./email-alerts";
-import { shiftHours } from "@/lib/shift-time";
+import { localDate,shiftHours } from "@/lib/shift-time";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { activeMatches, signupIssue, clientSummary, dateOnly, demoId, shift, staffUser } from "@/lib/agency";
+import { activeMatches, signupIssue, clientSummary, demoId, shift, staffUser } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { availability, removeAvailability } from "../agency-actions";
 import { button, card, heading, Intro, line, type Query, small, StaffNav, subtle, Times } from "../portal-ui";
@@ -52,11 +53,11 @@ export async function Assignments({ query }: { query: Query }) {
   const user = await staffUser();
   const demo = user.hospitalId === demoId, now = new Date();
   const profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
-      responses: activeMatches(now),
+      deadlines:deadlineSelect,responses: activeMatches(now),
       jobSubscriptions: { where: { email: user.email ?? "" }, select: { kind: true } },
-      assessments:{where:{closedAt:null},select:{submittedAt:true,approvedAt:true,expires:true}},
+      assessments:{where:{closedAt:null},select:{id:true,specialty:true,submittedAt:true,approvedAt:true,expires:true}},
       nurseType: true, specialties: true, agencyChecks:{where:{active:true},select:checkSelect}, credentialChecklist:true,
-      credentials:{where:{deletedAt:null},select:{type:true,customName:true,reviewStatus:true,fileName:true,expirationDate:true}}, availability: { where: { endsAt: { gt: now } }, orderBy: { startsAt: "asc" } },
+      credentials:{where:{deletedAt:null},select:{id:true,type:true,customName:true,reviewStatus:true,fileName:true,expirationDate:true}}, availability: { where: { endsAt: { gt: now } }, orderBy: { startsAt: "asc" } },
       agencyTasks: { where: { doneAt: null }, orderBy: { dueAt: "asc" } },
     } });
   const requests = await prisma.agencyRequest.findMany({
@@ -67,7 +68,10 @@ export async function Assignments({ query }: { query: Query }) {
         _count: { select: { responses: { where: { matchedAt: { not: null } } } } },
       },
     });
-  const {red,yellow}=checklist(profile,now).totals;
+  const {rows,totals:{red,yellow}}=checklist(profile,now);
+  const today=localDate(now);
+  const {scheduled}=deadlineList(rows,profile.assessments,profile.deadlines);
+  const tasks=[...scheduled,...profile.agencyTasks.map(t=>({id:t.id,name:t.title,due:t.dueAt.toISOString().slice(0,10),href:""}))].sort((a,b)=>a.due.localeCompare(b.due));
   const editing = profile.availability.find(a => a.id === query.edit);
 
   const dates = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric" });
@@ -122,8 +126,11 @@ export async function Assignments({ query }: { query: Query }) {
           </SaveForm>
         </section>
         <section className={card + " space-y-3"}><h2 className={heading}>To do</h2>
-          {!profile.agencyTasks.length && <p className={small}>No open tasks.</p>}
-          {profile.agencyTasks.map(t => <p key={t.id} className={small}>{t.title} · Due {dateOnly(t.dueAt)}</p>)}
+          {!tasks.length && <p className={small}>No open tasks.</p>}
+          {tasks.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-sm">
+            {t.href?<Link className={subtle} href={t.href}>{t.name}</Link>:<span>{t.name}</span>}
+            <span className={dueStyle(t.due,today)}>{dueLabel(t.due,today)}</span>
+          </div>)}
           <Link className={subtle} href="/worker/credentials">Manage credentials</Link>
         </section>
       </aside>

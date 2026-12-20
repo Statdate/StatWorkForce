@@ -1,3 +1,5 @@
+import {Deadlines} from "../deadlines";
+import {deadlineList,deadlineSelect,dueLabel,dueStyle} from "@/lib/staff-deadlines";
 import {CredentialBadges} from "@/app/credential-badges";
 import { SkillButton } from "../skill-button";
 import { specialties } from "@/lib/skills";
@@ -21,10 +23,12 @@ export default async function Profile({params,searchParams}:PageProps & {params:
   const {id}=await params, {notice}=await searchParams;
   const demo=false, now=new Date(), base=rosterSelect(now);
   const n=await prisma.user.findFirst({where:{...team(demo),id},select:{
-    ...base,staffDocuments:{where:{removedAt:null},select:{id:true,label:true,uploadedAt:true},orderBy:{uploadedAt:"desc"}},checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{acceptedAt:true,request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
+    ...base,deadlines:deadlineSelect,staffDocuments:{where:{removedAt:null},select:{id:true,label:true,uploadedAt:true},orderBy:{uploadedAt:"desc"}},checklistMail:{where:{window:"manual:"+localDate(now),accepted:{not:null}},select:{item:true}},responses:{...base.responses,select:{acceptedAt:true,request:{select:{id:true,startsAt:true,endsAt:true,unit:true,client:{select:{facilityName:true}}}}}}
   }});
   if(!n) notFound();
   const {rows,totals}=checklist(n,now), required=requiredFor(n);
+  const deadlines=deadlineList(rows,n.assessments,n.deadlines);
+  const today=localDate(now);
   const requests=rows.filter(r=>r.tone!=="green"&&!(r.tone==="yellow"&&r.record?.reviewStatus==="pending")&&!r.check?.signedAt)
     .map(r=>({id:r.check?.id??r.record?.id??r.key,name:r.name,category:categories[r.category]}));
   const facilities=await prisma.agencyHospital.findMany({where:{archivedAt:null,isDemo:demo},select:{id:true,facilityName:true,clearanceKeys:true},orderBy:{facilityName:"asc"}});
@@ -44,6 +48,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <p className="mt-3 text-sm text-slate-200">{n.email||"No email on file"} · {n.phone||"No phone on file"}</p>
     </header>
     {notice && <p role="status" className="mb-4 rounded-lg bg-teal-50 p-3">{notice}</p>}
+    <Deadlines worker={id} items={deadlines.items} today={today}/>
     <details className="mb-3 rounded-xl border border-slate-200 bg-white p-4">
       <summary className="cursor-pointer font-bold">Skills &amp; competencies · {n.assessments.length} assigned</summary>
       <div className={line+" my-3"}>
@@ -53,9 +58,10 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <div className="grid gap-2 sm:grid-cols-2">
       {Object.entries(specialties).map(([code,title])=>{
         const a=n.assessments.find(r=>r.specialty===code);
+        const due=a&&!a.submittedAt&&deadlines.skillDate(a.id);
         const mail=checksSent.find(m=>m.item===a?.id&&m.window.startsWith("skills:staff:"));
         return <div key={code} className={line+" rounded-lg border border-slate-200 p-3 text-sm"}>
-          <div><strong>{title}</strong>
+          <div><strong>{title}</strong> {due&&<span className={dueStyle(due,today)}>{dueLabel(due,today)}</span>}
             {a&&!a.submittedAt&&!demo&&<p className="text-xs text-slate-600">{!n.email?"Portal only":mail?.accepted?"Email accepted · "+localDate(mail.accepted):mail?"Email unconfirmed":"No delivery recorded"}</p>}
           </div>
           {a?<Link className={subtle} href={"/admin/staff/"+id+"/skills"+"#"+code}>{a.approvedAt?"Approved":a.submittedAt?"Review":"In progress"}</Link>:
@@ -104,10 +110,13 @@ export default async function Profile({params,searchParams}:PageProps & {params:
                 {!list.length?"Not assigned":count?count+" due or pending":list.length+" current"}
               </span>
             </summary>
-            {list.map(({name,record:c,tone,label,check,key})=>{
+            {list.map(row=>{
+              const {name,record:c,tone,label,check,key}=row;
+              const due=deadlines.rowItem(row)?.due;
               const item=check?.id??c?.id??key;
               const waiting=isDeclination(key)&&!check?.signedAt;
               return <article key={item} className="border-t border-slate-100 first-of-type:mt-3">
+                {due&&<span className={dueStyle(due,today)}>{dueLabel(due,today)}</span>}
                 {check?<details name={"requirement-"+index} className="group py-1">
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg px-1 hover:bg-slate-50">
                     <strong className="text-sm">{name}</strong>

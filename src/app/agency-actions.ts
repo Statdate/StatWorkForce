@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { respondForUser, decideOfferForUser } from "@/lib/data/agency-responses";
 import { changeRequest } from "@/lib/data/manage-request";
 import { alertOwner } from "@/lib/mobile-owner";
@@ -180,6 +181,10 @@ export async function staffUpdate(form: FormData) {
     await prisma.user.update({where, data:{credentialChecklist:action==="defaults"?["AUTO","ONBOARDING"]:selected}});
     revalidatePath("/worker/credentials");
     finish(path,"Credential checklist updated.");
+  } else if (action === "reschedule") {
+    const due=value(form,"due");
+    if(!z.iso.date().safeParse(due).success)finish(path,"Choose a valid deadline.");
+    await prisma.agencyTask.updateMany({where:{id:value(form,"task"),workerId,doneAt:null},data:{dueAt:new Date(due)}});
   } else if (action === "done") {
     await prisma.agencyTask.updateMany({ where: { id: value(form,"task"), workerId, doneAt: null }, data: { doneAt: new Date() } });
   } else if (action === "add") {

@@ -20,7 +20,9 @@ export function StaffTools({n,demo,profile=false}:{n:Nurse;demo:boolean;profile?
       <section><h3 className="font-bold">Open tasks</h3>
         {n.agencyTasks.map(t => <form key={t.id} action={staffUpdate} className={line + " my-2"}>{fields}
           <input type="hidden" name="task" value={t.id} /><p>{t.title} · {dateOnly(t.dueAt)}</p>
-          <button name="action" value="done" className={subtle}>Mark complete</button>
+          <label>Change deadline<input type="date" className={input} name="due" defaultValue={t.dueAt.toISOString().slice(0,10)} required/></label>
+          <button className={subtle} name="action" value="reschedule">Update deadline</button>
+          <button formNoValidate name="action" value="done" className={subtle}>Mark complete</button>
         </form>)}
         <form action={staffUpdate} className="mt-3 flex flex-wrap items-end gap-3">{fields}
           <label className="grow">Task for employee<input className={input} required name="title" maxLength={140} /></label>

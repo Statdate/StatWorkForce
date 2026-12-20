@@ -302,6 +302,39 @@ test("require staff email, create a single-use invitation, activate and sign in 
   await see(nurse,"Add BLS document");await fits(nurse);await nurse.waitForURL("**/worker");
 });
 
+test("owner sets, changes and clears employee completion deadlines",async()=>{
+  await open(agency,"/admin/staff");
+  await role(agency,"link","Jamie Example, RN").click();
+  const summary=agency.locator("summary").filter({hasText:"Completion deadlines"});
+  await summary.click();
+  const pick=async name=>role(agency,"checkbox","Deadline for "+name).check();
+  const names=["BLS","Respirator fit testing","General RN"];
+  for(const name of names)await pick(name);
+  await field(agency,"Complete by").fill(day(8));
+  await button(agency,"Set deadline (3)").click();
+  await see(agency,"Deadlines saved.");
+  const date=new Date(day(8)).toLocaleDateString("en-US",{timeZone:"UTC",dateStyle:"medium"});
+  await open(nurse,"/worker");
+  assert.equal(await nurse.getByText("Due · "+date,{exact:true}).count(),3);
+  await fits(nurse);
+  await open(nurse,"/worker/skills");await see(nurse,"Due · "+date);
+  await open(nurse,"/worker/credentials");
+  await nurse.locator("summary").filter({hasText:"Occupational health"}).click();
+  await see(nurse,"Due · "+date);
+  await pick("BLS");
+  await field(agency,"Complete by").fill(day(-2));
+  await button(agency,"Set deadline (1)").click();
+  await see(agency,"1 overdue");
+  await open(nurse,"/worker");
+  await see(nurse,"Overdue ·");
+  assert.equal(await nurse.getByText("Due · "+date,{exact:true}).count(),2);
+  for(const name of names)await pick(name);
+  await button(agency,"Clear selected dates").click();
+  await see(agency,"Deadlines cleared.");
+  await open(nurse,"/worker");
+  assert.equal(await nurse.getByText(/Overdue ·|Due ·/).count(),0);
+});
+
 test("upload above 1 MB, renew, replace, detach, soft-delete and restore",async()=>{
   const p=nurse;
   await open(p,"/worker/credentials");
