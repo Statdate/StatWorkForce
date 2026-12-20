@@ -78,7 +78,7 @@ export default async function Timecards({searchParams}:{searchParams:Promise<{sh
             <strong>Total hours · {duration(current.reduce((sum,r)=>sum+(r.ms??0),0))}</strong>
             <span className="hidden print:inline">OT hours __________</span>
           </div>
-          <p className="text-xs leading-5 text-slate-600">Pacific time · +1 means next day · * Approved late punch. Totals use exact punches on completed shifts less recorded lunches (HH:MM:SS).</p>
+          <p className="text-xs leading-5 text-slate-600">Pacific time · +1 means next day · * Approved correction. Totals use exact punches on completed shifts less recorded lunches (HH:MM:SS).</p>
           <div className="hidden print:block">
             <p>Mark missed meals and record interrupted meals, overtime hours and reasons above. Manager signature required per shift. No patient information.</p>
             <h3 className="mt-5 font-bold">Employee certification</h3>
@@ -89,17 +89,17 @@ export default async function Timecards({searchParams}:{searchParams:Promise<{sh
         </article>
         <section className={card+" space-y-3 print:hidden"}>
           <h2 className="font-bold">Punch details and corrections</h2>
-          <p className={small}>Missing a punch? Open a shift to submit the actual time and reason. Only approved entries affect totals.</p>
+          <p className={small}>Open a shift to correct clock times or add missing punches. Only approved entries affect totals.</p>
           {current.map(({card:c,events,corrections})=><details key={c.requestId} className="border-t border-slate-200 pt-3">
             <summary className="cursor-pointer text-sm font-semibold text-teal-900">{c.when} · {c.state}{corrections.some(x=>x.approved===null)?" · Pending review":""}</summary>
-            {events.map((p,i)=><p className={small} key={i}>{labels[p.kind]} · {stamp(p.recordedAt)}{p.late?" · Approved late punch":""}</p>)}
+            {events.map((p,i)=><p className={small} key={i}>{labels[p.kind]} · {stamp(p.recordedAt)}{p.late?" · Approved correction":""}{p.originalTime&&" · Original "+stamp(p.originalTime)}</p>)}
             <History items={corrections}/>
             {!corrections.some(x=>x.approved===null)&&<SaveForm action={submitLate.bind(null,c.requestId)} className="mt-4 space-y-3 text-sm">
-              <legend className="font-bold">Submit late punches</legend>
-              <p>Enter only missing punches in Pacific time. Use the next date for overnight punches after midnight.</p>
+              <legend className="font-bold">Correct or add punches</legend>
+              <p>Enter the corrected clock in or clock out, or both. Leave unchanged fields blank. Only enter lunch times if missing. Use Pacific time and the next date after midnight.</p>
               <div className="grid gap-3 sm:grid-cols-2">{keys.map(k=>
                 <label className="min-w-0" key={k}>{labels[fields[k]]}<input className={input} type="datetime-local" name={k}/></label>)}</div>
-              <label className="block">Reason for late punch<textarea className={input} name="reason" required maxLength={600} placeholder="Explain what happened. Leave out patient information."/></label>
+              <label className="block">Reason for correction<textarea className={input} name="reason" required maxLength={600} placeholder="Explain what happened. Leave out patient information."/></label>
               <button className={button}>Submit for review</button>
             </SaveForm>}
           </details>)}

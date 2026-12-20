@@ -28,7 +28,7 @@ export default async function Timecards({searchParams}:{searchParams:Promise<{we
       <h2 className="font-bold">Late punches awaiting review ({pending.length})</h2>
       {pending.map(({card:c,events,corrections})=><details key={c.workerId+c.requestId} className="mt-2 text-sm">
         <summary className="cursor-pointer font-semibold">{c.name} · {c.facility} · {c.unit} · {c.when}</summary>
-        {events.map((p,i)=><p key={i}>{labels[p.kind]} · {stamp(p.recordedAt)}{p.late?" · Approved late punch":""}</p>)}
+        {events.map((p,i)=><p key={i}>{labels[p.kind]} · {stamp(p.recordedAt)}{p.late?" · Approved correction":""}{p.originalTime&&" · Original "+stamp(p.originalTime)}</p>)}
         <History admin items={corrections.filter(x=>x.approved===null)}/>
       </details>)}
     </section>}
@@ -47,7 +47,7 @@ export default async function Timecards({searchParams}:{searchParams:Promise<{we
           {c.facility} · {c.unit} <span className="text-xs text-slate-600">{c.when}</span>
         </summary>
         <div className="mt-2 space-y-1">
-          {events.map((p,i)=><p key={i}>{labels[p.kind]} · {stamp(p.recordedAt)}{p.late?" · Approved late punch":""}</p>)}
+          {events.map((p,i)=><p key={i}>{labels[p.kind]} · {stamp(p.recordedAt)}{p.late?" · Approved correction":""}{p.originalTime&&" · Original "+stamp(p.originalTime)}</p>)}
           <History items={corrections}/>
         </div>
       </details>)}

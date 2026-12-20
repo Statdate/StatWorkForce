@@ -11,7 +11,7 @@ function refresh(){
   for(const path of ["/worker","/worker/timecards","/admin","/admin/timecards"])revalidatePath(path);
 }
 
-async function check(tx:Prisma.TransactionClient,workerId:string,requestId:string,times:Times){
+async function check(tx:Prisma.TransactionClient,workerId:string,requestId:string,times:Times & {submittedAt?:Date}){
   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${workerId} FOR UPDATE`;
   const now=new Date();
   const rows=await tx.agencyResponse.findMany({
@@ -21,8 +21,13 @@ async function check(tx:Prisma.TransactionClient,workerId:string,requestId:strin
   const row=rows.find(r=>r.requestId===requestId);
   if(!row||!row.acceptedAt||!row.matchedAt||row.declinedAt||row.request.client.isDemo||row.request.startsAt>now)
     return "Select a confirmed shift that has started.";
+  const submitted=times.submittedAt;
+  if(submitted&&row.punches.some(p=>p.recordedAt>submitted&&
+    ((p.kind==="IN"&&times.clockIn)||(p.kind==="OUT"&&times.clockOut))))
+    return "A new clock punch was recorded after submission. Decline this request and ask the employee to review it.";
   const events=timeline(row.punches,[...row.corrections,{...times,approved:true}]);
-  if(!valid(events))return "Check the order of your punches. Enter only missing times, including both sides of a missed lunch record.";
+  if(!events.length||events[0].kind!=="IN")return "Clock in must come first. Check the dates, especially for overnight shifts.";
+  if(!valid(events))return "Check that lunch falls between clock in and clock out, with lunch out before lunch in. Leave recorded lunches blank.";
   const start=events[0].recordedAt, last=events.at(-1)!;
   if(last.recordedAt>now)return "A late punch cannot be in the future.";
   const end=last.kind==="OUT"?last.recordedAt:now;
@@ -49,7 +54,7 @@ export async function submitLateFor(workerId:string,requestId:string,form:FormDa
     times[k]=parsePacificTime(raw);
     if(!times[k])return {error:"Choose a valid Pacific date and time. Contact the agency for ambiguous daylight saving hours."};
   }
-  if(!keys.some(k=>times[k]))return {error:"Enter at least one missing time."};
+  if(!keys.some(k=>times[k]))return {error:"Enter at least one corrected or missing time."};
   const error=await prisma.$transaction(async tx=>{
     const issue=await check(tx,workerId,requestId,times);
     if(issue)return issue;

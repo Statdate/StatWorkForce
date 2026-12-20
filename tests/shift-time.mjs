@@ -91,3 +91,20 @@ test("new staff bundle uses valid, distinct review tasks and preserves custom cr
     assert.deepEqual(bundledCredentials({...p,credentialChecklist:["CCRN"]}),["CCRN",...want]);
   }
 });
+
+test("editing one or both endpoints preserves punches, meals and approval order",()=>{
+  const {timeline,worked,valid}=sheetLib.default??sheetLib;
+  const at=h=>new Date(Date.UTC(2026,11,19,h));
+  const raw=["IN","MEAL_START","MEAL_END","OUT"].map((kind,i)=>({kind,recordedAt:at([19,23,24,31][i])}));
+  const edit={clockIn:at(18),clockOut:at(32),mealStart:null,mealEnd:null,approved:true,submittedAt:at(33)};
+  for(const approved of [null,false])assert.equal(worked(timeline(raw,[{...edit,approved}])),11*3600000);
+  const changed=timeline(raw,[edit]);
+  assert.equal(changed.length,4);
+  assert.equal(worked(changed),13*3600000);
+  assert.deepEqual(changed[0].originalTime,at(19));
+  assert.deepEqual(raw[3].recordedAt,at(31));
+  const later={...edit,clockIn:null,clockOut:at(30),submittedAt:at(34)};
+  assert.equal(worked(timeline(raw,[later,edit])),11*3600000);
+  assert.equal(worked(timeline(raw,[{...edit,clockOut:null}])),12*3600000);
+  assert.ok(!valid(timeline(raw,[{...edit,clockOut:at(22)}])));
+});

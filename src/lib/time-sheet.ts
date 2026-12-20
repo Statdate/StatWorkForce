@@ -7,9 +7,26 @@ export type Punch = {kind:string;recordedAt:Date};
 export function added(times:Times) {
   return keys.flatMap(k=>times[k]?[{kind:fields[k],recordedAt:times[k],late:true}]:[]);
 }
-export function timeline(original:Punch[], requests:(Times & {approved:boolean|null})[]) {
-  return [...original.map(p=>({...p,late:false})),...requests.filter(c=>c.approved).flatMap(added)]
-    .sort((a,b)=>+a.recordedAt- +b.recordedAt);
+type Correction=Times & {approved:boolean|null;submittedAt?:Date};
+export function timeline(original:Punch[], requests:Correction[]) {
+  // Apply only approved changes, independent of database return order.
+  // A proposal being checked has no submission timestamp yet and goes last.
+  const approved=requests.filter(c=>c.approved).sort((a,b)=>
+    (a.submittedAt?.getTime()??Infinity)-(b.submittedAt?.getTime()??Infinity));
+  const events=original.map(p=>({...p,late:false,originalTime:null as Date|null}));
+  for(const request of approved){
+    for(const punch of added(request)){
+      // There is one shift start/end, but a shift can have multiple meal pairs.
+      const existing=punch.kind==="IN"||punch.kind==="OUT"
+        ?events.find(e=>e.kind===punch.kind):undefined;
+      if(existing){
+        if(!existing.late)existing.originalTime=existing.recordedAt;
+        existing.recordedAt=punch.recordedAt;
+        existing.late=true;
+      }else events.push({...punch,originalTime:null});
+    }
+  }
+  return events.sort((a,b)=>+a.recordedAt- +b.recordedAt);
 }
 export function next(last?:string){
   if(!last)return ["IN"];
