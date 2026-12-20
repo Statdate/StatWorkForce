@@ -6,7 +6,7 @@ import { services, staffUser, team } from "@/lib/agency";
 import { activationSkills } from "@/lib/activation-skills";
 import { employeeProfile } from "@/lib/data/employee";
 import { prisma } from "@/lib/prisma";
-import { skills } from "@/lib/skills";
+import { newSkillAssessment } from "@/lib/skills";
 import { button, card, Intro, small, StaffNav, StaffSpecialties, subtle } from "../../portal-ui";
 import { SaveForm } from "../../save-form";
 
@@ -34,7 +34,7 @@ async function saveSpecialties(form: FormData) {
       skipDuplicates:true,
       data:codes.map(code=>({
         workerId:id, specialty:code, currentKey:id+":"+code,
-        assignedBy:"staff-profile", ratings:skills(code).map(()=>-1)
+        assignedBy:"staff-profile", ...newSkillAssessment(code)
       }))
     });
     return true;
