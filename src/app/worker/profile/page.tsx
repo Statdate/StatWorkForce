@@ -6,7 +6,7 @@ import { services, staffUser, team } from "@/lib/agency";
 import { activationSkills } from "@/lib/activation-skills";
 import { employeeProfile } from "@/lib/data/employee";
 import { prisma } from "@/lib/prisma";
-import { skills, latestRevision } from "@/lib/skills";
+import { skills,latestRevision } from "@/lib/skills";
 import { button, card, Intro, small, StaffNav, StaffSpecialties, subtle } from "../../portal-ui";
 import { SaveForm } from "../../save-form";
 

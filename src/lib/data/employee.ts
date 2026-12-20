@@ -5,7 +5,7 @@ import { staffId } from "@/lib/agency-scope";
 import { getBearerToken } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { sections, assessmentTitle, levels, declaration, toLegacyMobileRatings } from "@/lib/skills";
-import { upgradeUnstartedAssessments } from "@/lib/data/agency-skills";
+import { upgradeUnstartedSkills } from "@/lib/data/agency-skills";
 import { checkSelect } from "@/lib/check-catalog";
 import { checklist } from "@/lib/credential-tracker";
 
@@ -31,7 +31,7 @@ export async function employeeJobs(id:string){
     .map(({quantity,_count,responses,...r})=>({...r,remaining:Math.max(0,quantity-_count.responses),response:responses[0]??null}));
 }
 export async function employeeSkills(id:string){
-  await upgradeUnstartedAssessments(id);
+  await upgradeUnstartedSkills(id);
   const rows=await prisma.skillAssessment.findMany({where:{workerId:id,OR:[{closedAt:null},{submittedAt:{not:null}}]},orderBy:{assignedAt:"desc"}});
   return {levels,declaration,items:rows.map(r=>({id:r.id,title:assessmentTitle(r.specialty,r.revision),sections:sections(r.specialty,r.revision),ratings:toLegacyMobileRatings(r.specialty,r.revision,r.ratings),revision:sections(r.specialty,r.revision).length?1:r.revision,questionnaireRevision:r.revision,version:r.updatedAt.toISOString(),submittedAt:r.submittedAt,approvedAt:r.approvedAt,closedAt:r.closedAt,expires:r.expires}))};
 }

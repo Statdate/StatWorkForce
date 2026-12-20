@@ -46,6 +46,7 @@ export default async function AgencyStaff({ searchParams }: PageProps) {
   return <AgencyShell name={user.firstName} current={due ? "/admin/staff?tab=due" : "/admin/staff"}>
     <Intro title={due ? "Expiring & tasks" : "Agency staff"} notice={notice}
       subtitle={due ? "Missing, expired, pending review or due within 60 days · Open tasks" : "Select a name for credentials, availability and tasks."} />
+    {!due&&<Link className="mb-4 inline-block font-semibold text-sm text-teal-800 underline" href="/admin/staff/skills-catalog">Browse all specialty skills checklists →</Link>}
     <div className="mb-4 grid items-start gap-3 empty:hidden sm:grid-cols-2">
     {!demo && !due && <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm open:col-span-full"><summary className="cursor-pointer font-semibold">Add employee</summary>
       <p className={small+" mt-2"}>The employee will use their email to sign in and create their own password. The invitation expires after 48 hours.</p>

@@ -1,9 +1,9 @@
-import {pacuDetailFields,readPacuDetails,pacuDetailValue} from "@/lib/skills";
+import {detailFields,readAssessmentDetails,pacuDetailValue} from "@/lib/skills";
 
-export function PacuDetailsSummary({details}:{details:unknown}){
-  const values=readPacuDetails(details);
-  const fields=pacuDetailFields.filter(f=>values[f.key]!==undefined);
-  if(!fields.length)return <p className="text-sm text-slate-600">No supplemental PACU information was provided.</p>;
+export function SkillDetailsSummary({details,code,revision}:{details:unknown;code:string;revision:number}){
+  const values=readAssessmentDetails(code,revision,details);
+  const fields=detailFields(code,revision).filter(f=>values[f.key]!==undefined);
+  if(!fields.length)return <p className="text-sm text-slate-600">No supplemental information was provided.</p>;
   return <div className="space-y-2 text-sm">
     {[...new Set(fields.map(f=>f.group))].map(group=><section key={group}>
       <h4 className="font-semibold">{group}</h4>

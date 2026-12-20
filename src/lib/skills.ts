@@ -1,10 +1,19 @@
-// Revision 1 is immutable. Keep historical questionnaires when publishing a revision.
+// Every published revision is immutable; saved rating positions are tied to it.
+import catalogData from "./skill-catalog-2026-12.json";
+type DetailKind="years"|"text"|"yesno";
+type DetailField={group:string;key:string;label:string;kind:DetailKind};
+type CatalogItem={label:string;kind:"rating"|DetailKind;key?:string};
+type CatalogTemplate={name:string;revision:number;categories:{title:string;items:CatalogItem[]}[]};
+const masterCatalog:Record<string,CatalogTemplate>=catalogData as Record<string,CatalogTemplate>;
+const templateFor=(code:string)=>Object.hasOwn(masterCatalog,code)?masterCatalog[code]:undefined;
+export const MAX_SKILL_RATINGS=500;
 export const levels=["No experience","Limited experience · Requires assistance","Performs with minimal assistance","Performs independently","Expert · Can teach others"];
 export const declaration="I attest that these ratings accurately describe my own experience. They are not independent validation of my clinical skills.";
 export const specialties:Record<string,string>={
   RN:"General RN",PACU:"PACU · Phase I & II",PREOP:"Preoperative nursing",ICU:"ICU / Critical care · CVICU",
   TELE:"Telemetry / Progressive care",MEDSURG:"Medical-surgical nursing",ED:"Emergency department",
   OR:"Operating room",GI:"Endoscopy / GI",ASC:"Ambulatory surgery",
+  ...Object.fromEntries(Object.entries(masterCatalog).filter(([code])=>!["PACU","ICU","TELE","MEDSURG","ED","OR","GI"].includes(code)).map(([code,t])=>[code,t.name])),
 };
 const questionnaires:Record<string,string>={
 RN:`Admission|Patient identification|Health history|Medication reconciliation|Allergy assessment|Baseline vital signs|Functional status|Communication needs|Advance directive review
@@ -141,15 +150,21 @@ Infection, skin and wound prevention|Transmission-based isolation and protective
 Comfort, cognition and safety|Spontaneous awakening trials and sedation safety|Richmond Agitation-Sedation Scale (RASS)|Critical-Care Pain Observation Tool (CPOT)|ICU delirium assessment using ICDSC|Alcohol or substance withdrawal and overdose monitoring|Suicide risk precautions and observation|Safe physical restraints and medication-related restraint monitoring|Patient and family education|Goals of care and end-of-life support|Charge nurse responsibilities and escalation
 Population-specific nursing|Neonatal and infant care|Toddler and preschool-age care|School-age pediatric care|Adolescent care|Young and middle-aged adult care|Older adult and geriatric care
 Electronic charting systems|Epic EHR|Oracle Health / Cerner|McKesson clinical systems|MEDITECH EHR|Allscripts / Altera clinical systems|GE clinical charting systems|Other electronic health record platforms|Barcode medication administration`;
-export const latestRevision=(code:string)=>code==="PACU"||code==="ICU"?2:1;
+export const latestRevision=(code:string)=>templateFor(code)?.revision??1;
 export const isExpandedIcu=(code:string,revision:number)=>code==="ICU"&&revision===2;
 export const assessmentTitle=(code:string,revision:number)=>
   code==="ICU"&&revision===1?"ICU / Critical care (original version)":specialties[code]??code;
 export const isExpandedPacu=(code:string,revision:number)=>code==="PACU"&&revision===2;
-export const sections=(code:string,revision=1)=>(isExpandedPacu(code,revision)?pacuV2:isExpandedIcu(code,revision)?icuV2:revision===1?(questionnaires[code]??""):"").split("\n").filter(Boolean).map(line=>{
-  const [title,...items]=line.split("|");
-  return {title,items};
-});
+export function sections(code:string,revision=1){
+  const template=templateFor(code);
+  if(template?.revision===revision)return template.categories.map(c=>({
+    title:c.title,items:c.items.filter(i=>i.kind==="rating").map(i=>i.label)
+  })).filter(c=>c.items.length);
+  return (isExpandedPacu(code,revision)?pacuV2:isExpandedIcu(code,revision)?icuV2:revision===1&&Object.hasOwn(questionnaires,code)?questionnaires[code]:"").split("\n").filter(Boolean).map(line=>{
+    const [title,...items]=line.split("|");
+    return {title,items};
+  });
+}
 export const skills=(code:string,revision=1)=>sections(code,revision).flatMap(s=>s.items);
 const pacuLevels=[
   {value:1,label:"No experience · Needs training and supervision"},
@@ -197,12 +212,24 @@ export const pacuDetailFields=[
   {group:"Current certifications (self-reported)",key:"capaCpan",label:"CAPA or CPAN",kind:"yesno"},
   {group:"Current certifications (self-reported)",key:"otherCert",label:"Other certification",kind:"text"},
 ] as const;
-export type PacuDetails=Record<string,string>;
-export function parsePacuDetails(input:unknown):PacuDetails|null{
+export type AssessmentDetails=Record<string,string>;
+// The existing pacuDetails JSON database column is used for all versioned
+// supplemental responses; legacy PACU keys remain unchanged.
+export type PacuDetails=AssessmentDetails;
+export function detailFields(code:string,revision:number):readonly DetailField[]{
+  if(isExpandedPacu(code,revision))return pacuDetailFields;
+  const template=templateFor(code);
+  if(template?.revision!==revision)return [];
+  return template.categories.flatMap(c=>c.items.flatMap(i=>i.kind==="rating"||!i.key?[]:[{
+    group:c.title,key:i.key,label:i.label,kind:i.kind
+  }]));
+}
+function parseDetails(fields:readonly DetailField[],input:unknown):AssessmentDetails|null{
   if(!input||typeof input!=="object"||Array.isArray(input))return null;
-  const result:PacuDetails={};
+  const result:AssessmentDetails={};
+  const byKey=new Map(fields.map(f=>[f.key,f]));
   for(const [key,raw] of Object.entries(input)){
-    const field=pacuDetailFields.find(f=>f.key===key);
+    const field=byKey.get(key);
     if(!field||typeof raw!=="string"||raw.length>160)return null;
     const value=raw.trim();
     if(!value)continue;
@@ -212,8 +239,23 @@ export function parsePacuDetails(input:unknown):PacuDetails|null{
   }
   return result;
 }
+export const parsePacuDetails=(input:unknown)=>parseDetails(pacuDetailFields,input);
 export const readPacuDetails=(input:unknown)=>parsePacuDetails(input)??{};
+export const parseAssessmentDetails=(code:string,revision:number,input:unknown)=>parseDetails(detailFields(code,revision),input);
+export const readAssessmentDetails=(code:string,revision:number,input:unknown)=>parseAssessmentDetails(code,revision,input)??{};
 export const pacuDetailValue=(kind:string,value:string)=>kind==="yesno"?(value==="yes"?"Yes":"No"):kind==="years"?value+" years":value;
+
+// A revision upgrade must be lossless: any touched, signed, closed or approved
+// record keeps the version under which its responses were created.
+export function untouchedUpgrade(record:{specialty:string;revision:number;ratings:number[];pacuDetails:unknown;closedAt:Date|null;submittedAt:Date|null;approvedAt:Date|null}){
+  const revision=latestRevision(record.specialty);
+  if(revision<=record.revision||record.closedAt||record.submittedAt||record.approvedAt)return null;
+  if(record.pacuDetails!=null&&(typeof record.pacuDetails!=="object"||Array.isArray(record.pacuDetails)||Object.keys(record.pacuDetails).length))return null;
+  const oldCount=skills(record.specialty,record.revision).length;
+  if(!oldCount||record.ratings.length!==oldCount||record.ratings.some(v=>v!==-1))return null;
+  const ratings=skills(record.specialty,revision).map(()=>-1);
+  return ratings.length?{revision,ratings}:null;
+}
 
 export function anniversary(date:string){
   const d=new Date(date);

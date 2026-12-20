@@ -5,7 +5,7 @@ const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
 const {skills,sections,latestRevision,ratingOptions,ratingLabel,ratingsValid,sectionForRating,pacuDetailFields,parsePacuDetails,toLegacyMobileRatings,fromLegacyMobileRatings}=load("../src/lib/skills.ts",import.meta.url);
 
 test("PACU v2 covers 97 skills in the 15 reference categories without changing legacy checklists",()=>{
-  assert.equal(latestRevision("PACU"),2);
+  assert.equal(latestRevision("PACU"),3);
   assert.equal(latestRevision("RN"),1);
   assert.equal(skills("PACU",1).length,96);
   assert.equal(skills("RN",1).length,80);

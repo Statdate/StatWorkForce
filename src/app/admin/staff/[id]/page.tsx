@@ -54,6 +54,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <div className={line+" my-3"}>
         <p className={small}>{n.email?"Assigning emails "+n.email:"Portal only · No email linked"}</p>
         <Link className={subtle} href={"/admin/staff/"+id+"/skills"}>Review assessments &amp; reports →</Link>
+        <Link className={subtle} href="/admin/staff/skills-catalog">Browse checklist catalog →</Link>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
       {Object.entries(specialties).map(([code,title])=>{

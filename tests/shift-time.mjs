@@ -50,10 +50,11 @@ test("branded HTML escapes input, keeps private links intact and has a text alte
 });
 
 import * as questionBank from "../src/lib/skills.ts";
-test("all ten skill sets are complete with eight questions per section and annual renewal",()=>{
+test("all ten original revision-one skill sets remain unchanged, with annual renewal",()=>{
   const {skills,sections,specialties,anniversary}=questionBank.default??questionBank;
-  assert.equal(Object.keys(specialties).length,10);
-  for(const key of Object.keys(specialties)){
+  const original=["RN","PACU","PREOP","ICU","TELE","MEDSURG","ED","OR","GI","ASC"];
+  assert.ok(original.every(code=>Object.hasOwn(specialties,code)));
+  for(const key of original){
     assert.equal(skills(key).length,key==="PACU"?96:80);
     assert.ok(sections(key).every(g=>g.items.length===8&&g.items.every(Boolean)));
     assert.equal(new Set(skills(key)).size,skills(key).length);

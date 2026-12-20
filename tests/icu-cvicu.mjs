@@ -6,7 +6,7 @@ test("ICU/CVICU v2 preserves revision 1 while expanding to 145 skills",()=>{
   assert.equal(skills("ICU",1).length,80);
   assert.equal(skills("ICU",1)[0],"Organ system assessment");
   assert.equal(skills("ICU",1).at(-1),"Step-down readiness");
-  assert.equal(latestRevision("ICU"),2);
+  assert.equal(latestRevision("ICU"),3);
   const groups=sections("ICU",2), revised=skills("ICU",2);
   assert.equal(groups.length,14);
   assert.equal(revised.length,145);
@@ -18,10 +18,10 @@ test("ICU/CVICU v2 preserves revision 1 while expanding to 145 skills",()=>{
   assert.ok(assessmentTitle("ICU",2).includes("CVICU"));
   for(const code of Object.keys(specialties)){
     const revision=latestRevision(code);
-    assert.equal(revision,code==="ICU"||code==="PACU"?2:1);
     assert.ok(skills(code,revision).length>0);
   }
-  assert.deepEqual(skills("ICU",3),[]);
+  assert.ok(skills("ICU",3).length>0);
+  assert.deepEqual(skills("ICU",99),[]);
   assert.equal(skills("PACU",2).length,97);
 });
 test("ICU rating index and section navigation follow variable section sizes",()=>{

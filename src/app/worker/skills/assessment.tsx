@@ -1,11 +1,11 @@
 "use client";
 
 import {useState,useRef,useTransition} from "react";
-import {declaration,sections,ratingOptions,sectionForRating,isExpandedPacu,pacuDetailFields,type PacuDetails} from "@/lib/skills";
+import {declaration,sections,ratingOptions,sectionForRating,isExpandedPacu,detailFields,type AssessmentDetails} from "@/lib/skills";
 import {saveSkills} from "./actions";
 
-export function Assessment({id,code,revision,initial,initialDetails,version,name}:{id:string;code:string;revision:number;initial:number[];initialDetails:PacuDetails;version:string;name:string}){
-  const groups=sections(code,revision),options=ratingOptions(code,revision),expanded=isExpandedPacu(code,revision);
+export function Assessment({id,code,revision,initial,initialDetails,version,name}:{id:string;code:string;revision:number;initial:number[];initialDetails:AssessmentDetails;version:string;name:string}){
+  const groups=sections(code,revision),options=ratingOptions(code,revision),expanded=isExpandedPacu(code,revision),fields=detailFields(code,revision);
   const [ratings,set]=useState(initial),[stamp,update]=useState(version),[details,setDetails]=useState(initialDetails);
   const [index,go]=useState(()=>initial.includes(-1)?sectionForRating(groups,initial.indexOf(-1)):groups.length-1);
   const [message,tell]=useState(""),[attest,sign]=useState(false),[busy,start]=useTransition();
@@ -16,7 +16,7 @@ export function Assessment({id,code,revision,initial,initialDetails,version,name
   function save(next:number,submit=false){
     start(async()=>{
       try{
-        const result=await saveSkills({id,ratings,version:stamp,attest:submit,...(expanded?{pacuDetails:details}:{})});
+        const result=await saveSkills({id,ratings,version:stamp,attest:submit,...(fields.length?{pacuDetails:details}:{})});
         if(!result.version){tell(result.error??"Could not save.");return;}
         update(result.version);tell(submit?"Submitted.":"Progress saved.");
         if(index!==next){go(next);top.current?.scrollIntoView({block:"start"});}
@@ -24,20 +24,21 @@ export function Assessment({id,code,revision,initial,initialDetails,version,name
     });
   }
   if(!groups.length||ratings.length!==groups.reduce((n,g)=>n+g.items.length,0))return <p className="mt-4 text-sm">This checklist version is unavailable. Contact Stat Workforce before continuing.</p>;
-  const detailGroups=[...new Set(pacuDetailFields.map(f=>f.group))];
+  const detailGroups=[...new Set(fields.map(f=>f.group))];
   return <div ref={top} className="mt-4 scroll-mt-4 text-sm">
     <p className="flex justify-between font-semibold"><span>Section {index+1} of {groups.length}</span>{count} / {ratings.length} rated</p>
     <progress aria-label="Skills completed" className="my-2 h-2 w-full accent-teal-700" value={count} max={ratings.length}/>
     <fieldset disabled={busy} className="min-w-0">
-      {expanded&&<div className="mb-3 space-y-2">
+      {!!fields.length&&<div className="mb-3 space-y-2">
         {detailGroups.map(group=><details key={group} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
           <summary className="cursor-pointer font-semibold">{group} · optional</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {pacuDetailFields.filter(f=>f.group===group).map(f=><label key={f.key} className="block text-sm font-medium">{f.label}
+            {fields.filter(f=>f.group===group).map(f=><label key={f.key} className="block text-sm font-medium">{f.label}
               {f.kind==="yesno"?<select aria-label={f.label} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2" value={details[f.key]??""} onChange={e=>{setDetails(d=>({...d,[f.key]:e.target.value}));sign(false);tell("Unsaved changes");}}><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option></select>:
                 <input className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2" type={f.kind==="years"?"number":"text"} min={f.kind==="years"?0:undefined} max={f.kind==="years"?80:undefined} step={f.kind==="years"?0.01:undefined} maxLength={f.kind==="text"?160:undefined} value={details[f.key]??""} onChange={e=>{setDetails(d=>({...d,[f.key]:e.target.value}));sign(false);tell("Unsaved changes");}}/>}
             </label>)}
-            {group.startsWith("Current certifications")&&<p className="text-xs text-slate-600 sm:col-span-2">For self-report only. Upload certificates separately for credential verification.</p>}
+            {fields.some(f=>f.group===group&&f.kind==="years")&&<p className="text-xs text-slate-600 sm:col-span-2">Enter years of experience for these settings.</p>}
+            {/certif|credential/i.test(group)&&<p className="text-xs text-slate-600 sm:col-span-2">For self-report only. Upload certificates separately for credential verification.</p>}
           </div>
         </details>)}
       </div>}
