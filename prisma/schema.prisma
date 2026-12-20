@@ -199,6 +199,7 @@ model User {
   // it, so the most recently signed-in device gets the alert). Null on web-
   // only accounts and before the mobile app registers one.
   expoPushToken String?
+  adminPushEnabled Boolean?
   pushRegistry Boolean @default(false)
   pushTravel Boolean @default(false)
   employeePushes EmployeePush[]

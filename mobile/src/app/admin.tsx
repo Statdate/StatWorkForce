@@ -5,7 +5,9 @@ import {Linking,Platform,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 import {useAuth} from "@/lib/auth-context";
-import {registerForPushNotificationsAsync} from "@/lib/push-notifications";
+import {AdminPreferences} from "@/components/admin-preferences";
+import {getItem,setItem} from "@/lib/storage";
+import {CompactUI} from "@/components/employee-ui";
 import {ApiError,getBoard,manageShift,type Board,type Worker,type Candidate,type StaffingRequest} from "@/lib/api";
 import {Btn,Card,Field,Message,Screen,Tag,Txt,palette,s,useSync} from "@/components/employee-ui";
 
@@ -38,6 +40,12 @@ function Match({r,c,w,submit,busy}:{r:StaffingRequest;c:Candidate;w:Worker;submi
 
 export default function Admin(){
   const {signOut}=useAuth();
+  const [compact,setCompact]=useState(true),[pending,filterPending]=useState(false);
+  useEffect(()=>{void getItem("admin_text").then(v=>setCompact(v!=="standard")).catch(()=>{});},[]);
+  async function resize(value:boolean){
+    await setItem("admin_text",value?"compact":"standard");
+    setCompact(value);
+  }
   const [board,setBoard]=useState<Board|null>(null),[tab,show]=useState("Requests"),[selected,select]=useState("");
   const [query,search]=useState(""),[message,tell]=useState(""),[error,fail]=useState(""),[saving,busy]=useState(false);
   const seq=useRef(0);
@@ -49,7 +57,16 @@ export default function Admin(){
   useSync(load);
   useEffect(()=>{
     if(Platform.OS==="web")return;
-    const sub=Notifications.addNotificationResponseReceivedListener(()=>{show("Alerts");void load();});
+    const open=(response:Notifications.NotificationResponse)=>{
+      const data=response.notification.request.content.data;
+      if(data?.admin!==true)return;
+      Notifications.clearLastNotificationResponse();
+      const id=typeof data.requestId==="string"?data.requestId:"";
+      show(id?"Requests":"Alerts");select(id);tell("");void load();
+    };
+    const sub=Notifications.addNotificationResponseReceivedListener(open);
+    const last=Notifications.getLastNotificationResponse();
+    if(last)open(last);
     return ()=>sub.remove();
   },[load]);
   async function submit(r:StaffingRequest,body:object){
@@ -61,17 +78,21 @@ export default function Admin(){
   }
   const detail=board?.requests.find(r=>r.id===selected);
   const workers=board?.workers.filter(w=>[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
-  return <SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
-    <View style={{padding:12,gap:8}}>
+  const requests=board?.requests.filter(r=>!pending||!r.reviewed)??[];
+  return <CompactUI.Provider value={compact}><SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
+    <View style={{paddingHorizontal:12,paddingVertical:6,gap:5}}>
       <View style={[s.row,{justifyContent:"space-between"}]}><Txt bold size={20}>Stat Workforce Admin</Txt><Btn title="Sign out" secondary onPress={signOut}/></View>
-      <View style={{flexDirection:"row",gap:4}}>{["Requests","Workers","Alerts"].map(t=><View key={t} style={{flex:1}}><Btn title={t} secondary={tab!==t} onPress={()=>{show(t);select("");tell("");search("");void load();}}/></View>)}</View>
+      <View style={{flexDirection:"row",gap:4}}>{["Requests","Workers","Alerts","Settings"].map(t=><View key={t} style={{flex:1}}><Btn title={t} secondary={(tab==="Timecards"?"Workers":tab)!==t} onPress={()=>{show(t);select("");tell("");search("");void load();}}/></View>)}</View>
       {error||message?<Message text={error||message}/>:null}
     </View>
-    <Screen key={tab+(tab==="Requests"?selected:"")} refresh={load}>
-      {!board?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
-      {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Upcoming requests ({board.requests.length})</Txt>
-        {!board.requests.length?<Txt muted>No upcoming requests.</Txt>:null}
-        {board.requests.map(r=><Card key={r.id}>
+    <Screen key={tab+(tab==="Requests"?selected:"")} refresh={tab==="Settings"?undefined:load}>
+      {tab==="Settings"?<AdminPreferences compact={compact} resize={resize}/>:null}
+      {!board&&tab!=="Settings"?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
+      {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Upcoming requests ({requests.length})</Txt>
+        <View style={s.row}><Btn title="All requests" secondary={pending} onPress={()=>filterPending(false)}/>
+          <Btn title={"Needs review ("+board.requests.filter(r=>!r.reviewed).length+")"} secondary={!pending} onPress={()=>filterPending(true)}/></View>
+        {!requests.length?<Txt muted>{pending?"All caught up.":"No upcoming requests."}</Txt>:null}
+        {requests.map(r=><Card key={r.id}>
           <View style={s.row}><Tag text={r.listing?"Agency posting":"Hospital request"}/><Tag text={r.reviewed?"Reviewed":"Needs review"} tone={r.reviewed?"good":"warn"}/></View>
           <Txt bold size={19}>{r.facility}</Txt><Txt>{r.unit} · {r.role} · {r.weeks?r.weeks+" weeks":"Registry"}</Txt>
           <Txt>{r.when}</Txt><Txt muted>{r.remaining} open · {r.candidates.filter(c=>c.accepted).length} accepted · {r.candidates.filter(c=>c.offer&&!c.accepted).length} pending</Txt>
@@ -85,7 +106,7 @@ export default function Admin(){
           <Txt>{detail.remaining} of {detail.quantity} open</Txt>
           {detail.notes?<Txt>{detail.notes}</Txt>:null}
           {detail.reviewed?<Tag text="Reviewed" tone="good"/>:<Btn title="Mark reviewed" disabled={saving||!!error} onPress={()=>void submit(detail,{action:"review"})}/>}
-          <Txt muted>Reviewing keeps hospital requests private. Choose a nurse to approve a match and send an offer.</Txt>
+          <Txt muted>Marking a request reviewed does not assign a nurse. Choose a nurse to send an offer.</Txt>
           <Txt bold size={18}>Nurses and offers</Txt>
           {!detail.candidates.length?<Txt muted>No eligible nurses found.</Txt>:null}
           {detail.candidates.map(c=>{
@@ -108,7 +129,7 @@ export default function Admin(){
       {board&&tab==="Timecards"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards}/></>:null}
       {board&&tab==="Alerts"?<>
         <Txt bold size={22}>Staffing activity</Txt>
-        {board.push?<Btn title="Enable device alerts" onPress={async()=>tell(await registerForPushNotificationsAsync(true)?"Device registered.":"Check notification permissions.")}/>:<Txt muted>Device alerts are off. Updates appear here.</Txt>}
+        <Btn secondary title="Notification settings" onPress={()=>{show("Settings");tell("");}}/>
         {!board.alerts.length?<Txt>No recent activity.</Txt>:null}
         {board.alerts.map(a=><Card key={a.id}>
           <Txt bold>{a.title}</Txt><Txt>{a.body}</Txt><Txt muted size={13}>{new Date(a.sentAt).toLocaleString()}</Txt>
@@ -116,5 +137,5 @@ export default function Admin(){
         </Card>)}
       </>:null}
     </Screen>
-  </SafeAreaView>;
+  </SafeAreaView></CompactUI.Provider>;
 }

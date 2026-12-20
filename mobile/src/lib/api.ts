@@ -461,3 +461,10 @@ export type StaffingRequest={id:string;version:string;facility:string;city:strin
 export type Board={today:string;options:Record<string,string>;cards:Timecard[];workers:Worker[];requests:StaffingRequest[];push:boolean;alerts:{id:string;title:string;body:string|null;sentAt:string;payload:{requestId?:string}|null}[]};
 export const getBoard=()=>request<Board>("/api/employee/admin");
 export const manageShift=(body:object)=>request<{message:string}>("/api/employee/admin",{method:"POST",body:JSON.stringify(body)});
+
+export type AdminProfile={firstName:string;lastName:string;email:string;phone:string};
+export type AdminSettings=AdminProfile & {available:boolean;enabled:boolean;here:boolean};
+const settingsPath="/api/employee/admin/settings";
+export const getAdminSettings=(device?:string)=>request<AdminSettings>(settingsPath,{method:"POST",body:JSON.stringify({action:"status",device})});
+export const updateAdminSettings=(change:({action:"profile"} & Omit<AdminProfile,"email">)|{action:"enable";device:string}|{action:"disable"})=>
+  request<{ok:true}>(settingsPath,{method:"POST",body:JSON.stringify(change)});
