@@ -749,7 +749,7 @@ test("public application, pending status, review, resend and email confirmation"
   await agency.getByText(/Activation checklists · Automatic · 3/).click();
   const plan=agency.locator("form").filter({hasText:"Save checklist settings"});
   await field(plan,"Choose checklists").check();
-  await field(plan,"ICU / Critical care").uncheck();
+  await field(plan,"ICU / Critical care · CVICU").uncheck();
   await button(plan,"Save checklist settings").click();
   await see(agency,"Activation checklists · Custom · 2");
   await button(agency,"Approve & invite").click();
@@ -1314,7 +1314,31 @@ test("assign, save, attest, review and generate a restricted hospital skills rep
   assert.equal(await db.skillAssessment.count({where:{workerId:worker.id,closedAt:null}}),3);
   await button(agency,"Assign ICU").click();
   await agency.getByRole("link",{name:"In progress"}).nth(3).waitFor();
+  const icu=await db.skillAssessment.findFirstOrThrow({where:{workerId:worker.id,specialty:"ICU",closedAt:null}});
+  assert.equal(icu.revision,2);
+  assert.equal(icu.ratings.length,145);
+  // Simulate a pending untouched v1 ICU record; opening Skills upgrades its
+  // revision and rating array without replacing its assignment ID.
+  await db.skillAssessment.update({where:{id:icu.id},data:{revision:1,ratings:skills("ICU",1).map(()=>-1)}});
+  await open(nurse,"/worker/skills");
+  await nurse.getByText(/ICU \/ Critical care · CVICU/).first().click();
+  const icuQuestions=skills("ICU",2);
+  await button(nurse,icuQuestions[0]+" · 4").click();
+  await button(nurse,"Save & next").click();await see(nurse,"Section 2 of 14");
+  await button(nurse,icuQuestions[8]+" · 3").click();
+  await button(nurse,"Save & next").click();await see(nurse,"Section 3 of 14");
+  const savedICU=await db.skillAssessment.findUniqueOrThrow({where:{id:icu.id}});
+  assert.equal(savedICU.revision,2);
+  assert.equal(savedICU.ratings[0],4);
+  assert.equal(savedICU.ratings[8],3);
+  assert.equal(savedICU.ratings[9],-1);
+  // A partially rated legacy ICU form must keep its revision and response.
+  const oldRatings=skills("ICU",1).map((_,i)=>i===0?4:-1);
+  await db.skillAssessment.update({where:{id:icu.id},data:{revision:1,ratings:oldRatings}});
   await open(agency,path+"/skills");
+  const preserved=await db.skillAssessment.findUniqueOrThrow({where:{id:icu.id}});
+  assert.equal(preserved.revision,1);
+  assert.deepEqual(preserved.ratings,oldRatings);
   agency.once("dialog",d=>d.accept());
   await button(agency.locator("#ICU"),"Withdraw assignment").click();
   await agency.locator("#ICU").waitFor({state:"detached"});
