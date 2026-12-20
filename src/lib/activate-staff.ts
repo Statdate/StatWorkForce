@@ -6,7 +6,7 @@ import {staffId} from "./agency-scope";
 import {prisma} from "./prisma";
 import {addOnboardingChecks} from "./onboarding-checks";
 import {activationSkills} from "./activation-skills";
-import {skills} from "./skills";
+import {newSkillAssessment} from "./skills";
 import {emailAssessment} from "./staff-mail";
 
 // Call only after atomically consuming an approved invitation.
@@ -40,7 +40,7 @@ export async function activateRecord(tx:Prisma.TransactionClient,record:StaffEnr
         await tx.skillAssessment.createMany({skipDuplicates:true,data:codes.map(code=>({
           workerId:user.id,currentKey:user.id+":"+code,specialty:code,
           assignedBy:record.skillPlan.includes("AUTO")?"activation":"activation-override",
-          ratings:skills(code).map(()=>-1)
+          ...newSkillAssessment(code)
         }))});
       }
       return user;
