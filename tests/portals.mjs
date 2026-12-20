@@ -1045,6 +1045,59 @@ test("owner batch availability, facility template, verification and private rene
   await db.$disconnect();
 });
 
+test("agency owner uploads credentials and keeps screening documents private",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const worker=await db.user.findFirstOrThrow({where:{email:staffAccess[0]}});
+  const endpoint="/api/admin/staff/"+worker.id+"/documents";
+  const upload=async text=>agency.locator('input[name="file"]').setInputFiles({name:"example.pdf",mimeType:"application/pdf",buffer:Buffer.from(text)});
+  const submit=async()=>button(agency,"Save document").click();
+  const doc="%PDF-1.4\nSynthetic training record\n%%EOF";
+  const secret="%PDF-1.4\nSynthetic private record\n%%EOF";
+  await open(agency,"/admin/staff/"+worker.id);
+  await button(agency,"Upload document").click();
+  await agency.locator('select[name="choice"]').selectOption("CCRN");
+  await field(agency,"Expiration date").fill(day(180));
+  await upload("invalid");await submit();await see(agency,"could not be recognized");
+  await upload(doc);await submit();await see(agency,"Credential saved.");
+  const c=await db.credential.findFirstOrThrow({where:{userId:worker.id,type:"CCRN",deletedAt:null}});
+  assert.equal(c.reviewStatus,"pending");assert.ok(c.fileUploadedBy&&c.fileUploadedBy!==worker.id);
+  const link="/api/credentials/"+c.id+"/file";
+  assert.equal(await (await nurse.request.get(url+link)).text(),doc);
+  assert.equal((await client.request.get(url+link)).status(),404);
+  await button(agency,"Upload document").click();
+  await agency.locator('select[name="choice"]').selectOption(c.id);
+  await upload(doc+"\n");
+  agency.once("dialog",d=>d.accept());
+  await button(agency,"Replace file").click();await see(agency,"Credential saved.");
+  assert.equal(await (await nurse.request.get(url+link)).text(),doc+"\n");
+  const check=await db.agencyCheck.findFirstOrThrow({where:{workerId:worker.id,key:"TB",active:true}});
+  const privateForm=async()=>{
+    await button(agency,"Upload document").click();
+    await agency.locator('select[name="target"]').selectOption("private");
+    await agency.locator('select[name="check"]').selectOption(check.id);
+    await upload(secret);await submit();
+  };
+  await privateForm();await see(agency,"Saved privately.");
+  const file=await db.staffDocument.findFirstOrThrow({where:{workerId:worker.id,checkId:check.id}});
+  assert.equal(file.uploadedBy,c.fileUploadedBy);
+  const checkNow=await db.agencyCheck.findUniqueOrThrow({where:{id:check.id}});
+  assert.equal(+checkNow.updatedAt,+check.updatedAt);
+  const path=url+endpoint+"?file="+file.id;
+  assert.equal(await (await agency.request.get(path)).text(),secret);
+  for(const p of [client,nurse]){
+    assert.equal((await p.request.get(path)).status(),403);
+    assert.equal((await p.request.post(url+endpoint,{headers:{"x-staff-document":"1"},multipart:{target:"archive",document:file.id}})).status(),403);
+  }
+  await privateForm();await see(agency,"already in the private folder");
+  await agency.getByText("Private records · 1",{exact:true}).click();
+  agency.once("dialog",d=>d.accept());await button(agency,"Archive").click();await see(agency,"File archived.");
+  assert.equal((await agency.request.get(path)).status(),404);
+  await db.staffDocument.delete({where:{id:file.id}});
+  await db.credential.delete({where:{id:c.id}});
+  await db.$disconnect();
+});
+
 test("private declinations, grouped email and independent review",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
