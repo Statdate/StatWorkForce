@@ -25,7 +25,7 @@ export async function sheetRows(workerId?:string){
       clientId:r.request.clientId,corrections:r.corrections,card:{requestId:r.requestId,workerId:r.workerId,name:r.worker.firstName+" "+r.worker.lastName,
       facility:r.request.client.facilityName,unit:r.request.unit,when:shift(r.request),state,
       actions:workerId&&state!=="No punches"?next(last).map(kind=>({kind,label:label[kind]})):[],
-      punches:events.map(p=>({late:p.late,label:label[p.kind],time:p.recordedAt.toLocaleString("en-US",{timeZone:"America/Los_Angeles",timeZoneName:"short",hourCycle:"h23"})}))}};
+      punches:events.map(p=>({late:p.late,label:label[p.kind],time:stamp(p.recordedAt),originalTime:p.originalTime?stamp(p.originalTime):null}))}};
   }).sort((a,b)=>Number(["Completed","No punches"].includes(a.card.state))-Number(["Completed","No punches"].includes(b.card.state)));
 }
 export async function timecards(workerId?:string){

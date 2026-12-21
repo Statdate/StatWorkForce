@@ -1823,6 +1823,94 @@ test("staff weekly form and reviewed late punches preserve original records",asy
   await p.close();await db.$disconnect();
 });
 
+test("mobile timecard correction API retains immutable punches and meals across administrator decisions",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {parsePacificTime,addDays}=load("../src/lib/shift-time.ts",import.meta.url);
+  const {buildCorrectionRequest,timecardTotal}=load("../mobile/src/lib/timecard-corrections.ts",import.meta.url);
+  const worker=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
+  const api=url+"/api/employee";
+  const headersFor=async(email,password)=>{
+    const login=await fetch(api+"/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+    assert.equal(login.status,200);
+    return {Authorization:"Bearer "+(await login.json()).token,"Content-Type":"application/json"};
+  };
+  const staffHeaders=await headersFor(...staffAccess),ownerHeaders=await headersFor(email,currentOwnerPassword);
+  const date=day(-46),nextDate=addDays(date,1);
+  const at=(d,t,seconds=0)=>new Date(+parsePacificTime(d+"T"+t)+seconds*1000);
+  const facility=await db.agencyHospital.create({data:{facilityName:"Mobile corrected timecard fixture",status:"APPROVED"}});
+  const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Overnight correction",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:at(date,"19:00"),endsAt:at(nextDate,"07:00"),responses:{create:{workerId:worker.id,matchedAt:new Date(),acceptedAt:new Date()}}}});
+  const key={requestId:job.id,workerId:worker.id};
+  try{
+    await db.agencyPunch.createMany({data:[
+      ["IN",at(date,"19:00",15)],["MEAL_START",at(date,"23:30")],["MEAL_END",at(nextDate,"00:00")],
+      ["MEAL_START",at(nextDate,"03:00")],["MEAL_END",at(nextDate,"03:15")],["OUT",at(nextDate,"07:00",45)]
+    ].map(([kind,recordedAt],i)=>({...key,kind,recordedAt,sequence:i+1}))});
+    const originals=await db.agencyPunch.findMany({where:key,orderBy:{sequence:"asc"}});
+    const getCard=async(admin=false)=>{
+      const res=await fetch(api+(admin?"/admin":""),{headers:admin?ownerHeaders:staffHeaders});
+      assert.equal(res.status,200);
+      const c=(await res.json()).cards.find(c=>c.requestId===job.id&&c.workerId===worker.id);
+      assert.ok(c);
+      return c;
+    };
+    const post=(headers,body)=>fetch(api+"/workspace",{method:"POST",headers,body:JSON.stringify(body)});
+    const initial=await getCard();
+    const base=initial.ms;
+    assert.equal(timecardTotal([initial]),"11h 15m 30s");
+    assert.equal(initial.punches.length,6);
+    assert.ok(initial.punches.every(p=>p.originalTime===null&&!p.late));
+    const edit={clockIn:{date,time:"18:45"},clockOut:{date:nextDate,time:"07:15"}};
+    const body=buildCorrectionRequest(initial,edit,"Correct both clock times");
+    const bad=buildCorrectionRequest(initial,{clockOut:{date:nextDate,time:"02:00"}},"Invalid meal order");
+    assert.equal((await post(staffHeaders,bad)).status,409);
+    assert.equal((await post(ownerHeaders,body)).status,401);
+    assert.equal((await post(staffHeaders,body)).status,200);
+    let pending=await getCard(true);
+    let correction=pending.corrections.find(c=>c.approved===null);
+    assert.ok(correction);
+    assert.equal(pending.ms,base);
+    assert.equal((await getCard()).ms,base);
+    assert.equal((await post(staffHeaders,body)).status,409);
+    const decision=(id,approve)=>({action:"reviewLate",id,approve});
+    assert.equal((await post(staffHeaders,decision(correction.id,true))).status,401);
+    assert.equal((await post(ownerHeaders,decision(correction.id,false))).status,200);
+    const declined=await getCard();
+    assert.equal(declined.ms,base);
+    assert.deepEqual(declined.punches,initial.punches);
+    assert.equal(declined.corrections.find(c=>c.id===correction.id).approved,false);
+    assert.equal((await post(staffHeaders,buildCorrectionRequest(declined,edit,"Resubmit corrected times"))).status,200);
+    pending=await getCard(true);
+    correction=pending.corrections.find(c=>c.approved===null);
+    assert.ok(correction);
+    assert.equal(pending.ms,base);
+    assert.equal((await post(ownerHeaders,decision(correction.id,true))).status,200);
+    assert.equal((await post(ownerHeaders,decision(correction.id,true))).status,409);
+    const approved=await getCard();
+    assert.equal(timecardTotal([approved]),"11h 45m 0s");
+    assert.equal(approved.punches.length,6);
+    assert.deepEqual(approved.punches.slice(1,-1),initial.punches.slice(1,-1));
+    assert.equal(approved.punches[0].originalTime,initial.punches[0].time);
+    assert.equal(approved.punches.at(-1).originalTime,initial.punches.at(-1).time);
+    assert.equal(approved.punches[0].late,true);
+    assert.deepEqual((await getCard(true)).punches,approved.punches);
+    assert.equal((await post(staffHeaders,buildCorrectionRequest(approved,{clockOut:{date:nextDate,time:"07:30"}},"Correct clock out only"))).status,200);
+    correction=(await getCard(true)).corrections.find(c=>c.approved===null);
+    assert.equal((await getCard()).ms,approved.ms);
+    assert.equal((await post(ownerHeaders,decision(correction.id,true))).status,200);
+    const final=await getCard();
+    assert.equal(timecardTotal([final]),"12h 0m 0s");
+    assert.equal(final.punches.at(-1).originalTime,initial.punches.at(-1).time);
+    assert.deepEqual(final.punches.slice(1,-1),initial.punches.slice(1,-1));
+    assert.deepEqual(await db.agencyPunch.findMany({where:key,orderBy:{sequence:"asc"}}),originals);
+    const history=await db.latePunch.findMany({where:key});
+    assert.equal(history.length,3);
+    assert.equal(history.filter(c=>c.approved===true).length,2);
+    assert.ok(history.every(c=>c.reviewedAt&&c.reviewedBy));
+  }finally{await db.$disconnect();}
+});
+
 test("employee portal requests, private publication and authorization",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
