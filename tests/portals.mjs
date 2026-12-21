@@ -1823,6 +1823,83 @@ test("staff weekly form and reviewed late punches preserve original records",asy
   await p.close();await db.$disconnect();
 });
 
+test("mobile timecard corrections require owner approval and preserve original device punches",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {parsePacificTime}=load("../src/lib/shift-time.ts",import.meta.url);
+  const {stamp}=load("../src/lib/time-sheet.ts",import.meta.url);
+  const {correctionPayload}=load("../mobile/src/lib/timecard-corrections.ts",import.meta.url);
+  const api=url+"/api/employee";
+  const auth=async(address,password)=>{
+    const res=await fetch(api+"/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:address,password})});
+    assert.equal(res.status,200);
+    return {"Content-Type":"application/json",Authorization:"Bearer "+(await res.json()).token};
+  };
+  const staffHeaders=await auth(...staffAccess);
+  const ownerHeaders=await auth(email,currentOwnerPassword);
+  const worker=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
+  const facility=await db.agencyHospital.create({data:{facilityName:"Mobile correction fixture",status:"APPROVED"}});
+  const date=day(-28),at=time=>parsePacificTime(date+"T"+time);
+  const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Mobile correction",specialty:"PACU",nurseType:"RN",quantity:1,
+    startsAt:at("07:00"),endsAt:at("16:00"),responses:{create:{workerId:worker.id,matchedAt:new Date(),acceptedAt:new Date()}}}});
+  const where={requestId:job.id,workerId:worker.id};
+  const raw=()=>db.agencyPunch.findMany({where,orderBy:{sequence:"asc"}});
+  const post=(headers,body)=>fetch(api+"/workspace",{method:"POST",headers,body:JSON.stringify(body)});
+  const card=async(headers,admin=false)=>{
+    const resp=await fetch(api+(admin?"/admin":""),{headers});
+    assert.equal(resp.status,200);
+    const found=(await resp.json()).cards.find(c=>c.requestId===job.id&&c.workerId===worker.id);
+    assert.ok(found);
+    return found;
+  };
+  try{
+    await db.agencyPunch.createMany({data:["IN","MEAL_START","MEAL_END","OUT"].map((kind,i)=>({...where,kind,sequence:i+1,
+      recordedAt:at(["07:00","11:00","11:30","15:30"][i])}))});
+    const original=await raw();
+    const initial=await card(staffHeaders);
+    assert.equal(initial.ms,8*3600000);
+    const payload=correctionPayload(job.id,{clockIn:{date,time:"06:45"},clockOut:{date,time:"16:15"}},"Correct actual working hours");
+    assert.equal((await post(staffHeaders,payload)).status,200);
+    assert.equal((await post(staffHeaders,payload)).status,409); // one pending request
+    let waiting=await card(staffHeaders);
+    assert.equal(waiting.ms,initial.ms);
+    assert.deepEqual(waiting.punches,initial.punches);
+    let correction=waiting.corrections.find(c=>c.approved===null);
+    assert.ok(correction);
+    assert.equal((await post(staffHeaders,{action:"reviewLate",id:correction.id,approve:true})).status,401);
+    const adminWaiting=await card(ownerHeaders,true);
+    assert.equal(adminWaiting.corrections.find(c=>c.id===correction.id).approved,null);
+    assert.equal((await post(ownerHeaders,{action:"reviewLate",id:correction.id,approve:false})).status,200);
+    assert.equal((await card(staffHeaders)).ms,initial.ms);
+    assert.equal((await card(staffHeaders)).corrections.find(c=>c.id===correction.id).approved,false);
+    assert.equal((await post(staffHeaders,payload)).status,200);
+    waiting=await card(staffHeaders);
+    correction=waiting.corrections.find(c=>c.approved===null);
+    assert.ok(correction);
+    assert.equal((await post(ownerHeaders,{action:"reviewLate",id:correction.id,approve:true})).status,200);
+    assert.equal((await post(ownerHeaders,{action:"reviewLate",id:correction.id,approve:true})).status,409);
+    for(const view of [await card(staffHeaders),await card(ownerHeaders,true)]){
+      assert.equal(view.ms,9*3600000);
+      assert.equal(view.punches.length,4);
+      assert.deepEqual(view.punches.slice(1,3),initial.punches.slice(1,3));
+      assert.equal(view.punches[0].time,stamp(at("06:45")));
+      assert.equal(view.punches[0].originalTime,initial.punches[0].time);
+      assert.equal(view.punches[3].originalTime,initial.punches[3].time);
+      assert.equal(view.corrections.find(c=>c.id===correction.id).approved,true);
+      assert.ok(view.punches[0].late&&view.punches[3].late);
+    }
+    const invalid=correctionPayload(job.id,{clockOut:{date,time:"10:00"}},"Lunch outside shift");
+    assert.equal((await post(staffHeaders,invalid)).status,409);
+    assert.deepEqual(await raw(),original);
+  }finally{
+    await db.latePunch.deleteMany({where});
+    await db.agencyPunch.deleteMany({where});
+    await db.agencyRequest.delete({where:{id:job.id}});
+    await db.agencyHospital.delete({where:{id:facility.id}});
+    await db.$disconnect();
+  }
+});
+
 test("employee portal requests, private publication and authorization",async()=>{
   const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
   const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);

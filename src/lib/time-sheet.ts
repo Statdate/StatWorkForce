@@ -52,3 +52,10 @@ export function monday(date:Date){
   return addDays(day,-((new Date(day).getUTCDay()+6)%7));
 }
 export const stamp=(date:Date)=>date.toLocaleString("en-US",{timeZone:"America/Los_Angeles",timeZoneName:"short",hourCycle:"h23"});
+
+// Additive mobile response: current approved time plus the original device punch,
+// if a clock correction replaced one. Prior approved requests remain in history.
+export function displayTimecardPunch(p:ReturnType<typeof timeline>[number],label:string){
+  return {kind:p.kind,late:p.late,label,time:stamp(p.recordedAt),
+    originalTime:p.originalTime?stamp(p.originalTime):null};
+}
