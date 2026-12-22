@@ -1,6 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
-import logo from "./stat-workforce-stacked-logo.png";
+import { BrandLogo } from "@/components/brand-logo";
 import styles from "./staffing.module.css";
 
 const links = [
@@ -13,11 +12,7 @@ const links = [
 function Wordmark() {
   return (
     <Link href="/" className={styles.wordmark} aria-label="Stat Workforce home">
-      <Image
-        src={logo}
-        alt=""
-        unoptimized
-      />
+      <BrandLogo alt="" />
     </Link>
   );
 }

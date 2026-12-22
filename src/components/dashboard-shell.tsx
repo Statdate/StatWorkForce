@@ -1,5 +1,4 @@
-import Image from "next/image";
-import logo from "@/app/(staffing)/stat-workforce-stacked-logo.png";
+import { BrandLogo } from "@/components/brand-logo";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { StaffMobileMenu } from "./staff-mobile-menu";
@@ -19,7 +18,7 @@ export function DashboardShell({
   if(roleLabel==="Agency staff")return <div className="min-h-dvh bg-[#f3f6fa] text-[#12253a] [color-scheme:light] [font-family:var(--font-geist-sans),Arial,sans-serif] lg:grid lg:grid-cols-[225px_minmax(0,1fr)] print:block">
     <aside className="relative z-20 bg-[#152c41] text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto print:hidden">
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 lg:px-5 lg:py-5">
-        <Link href="/worker" aria-label="Stat Workforce employee home" className="rounded-lg bg-white px-3 py-2"><Image src={logo} alt="Stat Workforce" unoptimized className="h-auto w-28"/></Link>
+        <Link href="/worker" aria-label="Stat Workforce employee home" className="rounded-lg bg-white px-3 py-2"><BrandLogo className="w-28" /></Link>
         <StaffMobileMenu>{nav}</StaffMobileMenu>
       </div>
       <div className="hidden px-3 py-4 lg:block">{nav}</div>
@@ -48,7 +47,7 @@ export function DashboardShell({
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Link href="/" className="font-semibold text-slate-900">
-              <Image src={logo} alt="Stat Workforce" unoptimized className="h-auto w-32 min-w-24" />
+              <BrandLogo className="w-32 min-w-24" />
             </Link>
             <span className="rounded-full bg-teal-50 px-2.5 py-1 text-center text-[11px] font-bold uppercase tracking-wide text-teal-800">
               {roleLabel}

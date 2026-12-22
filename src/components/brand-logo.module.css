@@ -1,0 +1,29 @@
+.mark {
+  display: block;
+}
+
+.mark img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  .mark {
+    position: relative;
+    background: #0c2238;
+    border-radius: 3px;
+    box-shadow: 0 0 0 5px #0c2238;
+  }
+
+  /* Only the lettering between STAT and the underline (rows 124–186 of 225). */
+  .mark::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../app/(staffing)/stat-workforce-stacked-logo.png") center / 100% 100% no-repeat;
+    filter: brightness(0) invert(1);
+    clip-path: inset(55% 0 17%);
+    pointer-events: none;
+  }
+}

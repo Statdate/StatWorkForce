@@ -1,8 +1,7 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { logout } from "../actions/auth";
-import logo from "../(staffing)/stat-workforce-stacked-logo.png";
+import { BrandLogo } from "@/components/brand-logo";
 import { Alerts } from "./alerts";
 
 const sections = [
@@ -32,7 +31,7 @@ export function AgencyShell({ current, name, children }: Props) {
   return <div className="min-h-dvh bg-[#f5f7fa] text-[#12293e] [color-scheme:light] [font-family:var(--font-geist-sans),Arial,sans-serif] lg:grid lg:grid-cols-[218px_minmax(0,1fr)] print:block">
     <header className="border-b border-slate-200 bg-white px-4 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:border-r lg:border-b-0 print:hidden">
       <div className="flex items-center justify-between gap-2 py-3 lg:py-7 lg:pl-3">
-        <Link href="/" aria-label="Stat Workforce home"><Image src={logo} alt="Stat Workforce" unoptimized className="h-auto w-24 lg:w-32"/></Link>
+        <Link href="/" aria-label="Stat Workforce home"><BrandLogo className="w-24 lg:w-32" /></Link>
         <details className="group lg:hidden">
           <summary aria-label="Menu" className="cursor-pointer list-none rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold group-open:bg-slate-100">Menu ☰</summary>
           <div className="absolute inset-x-0 top-[70px] z-40 border-y border-slate-200 bg-white p-3 shadow-xl">{links}</div>

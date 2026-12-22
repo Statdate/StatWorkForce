@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import logo from "../(staffing)/stat-workforce-stacked-logo.png";
+import { BrandLogo } from "@/components/brand-logo";
 import recovery from "../(staffing)/hospital-team.webp";
 import corridor from "../(staffing)/surgical-corridor.webp";
 
@@ -27,7 +27,7 @@ export function PortalFrame({
         </div>
         <div className="flex min-h-dvh flex-col justify-center px-6 py-10 sm:min-h-[620px] sm:px-12 lg:px-16">
           <Link href="/" aria-label="Stat Workforce home" className="mb-8 inline-block w-fit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4">
-            <Image src={logo} alt="Stat Workforce" unoptimized className="h-auto w-40" />
+            <BrandLogo className="w-40" />
           </Link>
           {children}
         </div>
