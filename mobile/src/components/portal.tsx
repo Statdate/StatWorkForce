@@ -16,15 +16,22 @@ function Choice({label,items,value,select}:{label:string;items:Values;value:stri
     {open?Object.entries(items).map(([id,title])=><Btn key={id} secondary={value!==id} title={title} onPress={()=>{select(id);set(false);}}/>):null}
   </View>;
 }
-export function Portal({workers}:{workers?:Worker[]}){
+export function Portal({workers,initialMode="Requests",focusId}:{workers?:Worker[];initialMode?:"Requests"|"Documents";focusId?:string}){
   const [data,set]=useState<PortalSummary>(),[msg,tell]=useState(""),[busy,wait]=useState(false);
-  const [mode,change]=useState("Requests"),[form,edit]=useState<Values>({}),[file,attach]=useState<Attachment>();
+  const [mode,change]=useState<string>(initialMode),[form,edit]=useState<Values>({}),[file,attach]=useState<Attachment>();
   const [row,expand]=useState(""),[worker,pick]=useState("");
   const [error,fail]=useState("");
+  const focus=useRef(focusId);
   const seq=useRef(0);
   const load=useCallback(async()=>{
     const id=++seq.current;
-    try{const result=await portalSummary();if(seq.current===id){set(result);fail("");}}
+    try{const result=await portalSummary();if(seq.current===id){set(result);fail("");
+      if(focus.current){
+        const selected=result.requests.find(r=>r.id===focus.current);
+        if(selected){expand(selected.id);edit({version:selected.updatedAt});}
+        else if(!result.documents.some(d=>d.id===focus.current))tell("This item is no longer available.");
+        focus.current=undefined;
+      }}}
     catch(e){if(seq.current===id){set(undefined);fail(e instanceof Error?e.message:"Could not load portal.");}}
   },[]);
   useSync(load,false);
@@ -53,7 +60,8 @@ export function Portal({workers}:{workers?:Worker[]}){
   const update=(key:string)=>(v:string)=>edit(prev=>({...prev,[key]:v}));
   const field=(key:string,label:string,maxLength:number)=><Field label={label} value={form[key]??""} onChangeText={update(key)} maxLength={maxLength} multiline={maxLength>200}/>;
   const menu=(key:string,label:string,items:Values)=><Choice label={label} items={items} value={form[key]} select={update(key)}/>;
-  const docs=data.documents.filter(d=>!workers||d.workerId===worker);
+  const first=(a:{id:string},b:{id:string})=>Number(b.id===focusId)-Number(a.id===focusId);
+  const docs=data.documents.filter(d=>!workers||d.workerId===worker).sort(first);
   return <>
     <Txt bold size={20}>Employee portal</Txt>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
@@ -77,7 +85,7 @@ export function Portal({workers}:{workers?:Worker[]}){
     </Card>:mode==="Requests"?<>
       <Btn secondary title="Refresh requests" onPress={()=>void load()}/>
       {!data.requests.length?<Txt muted>No requests yet.</Txt>:null}
-      {data.requests.map(r=><Card key={r.id}>
+      {[...data.requests].sort(first).map(r=><Card key={r.id}>
         <Tag text={data.statusLabels[r.status]??r.status}/>
         {workers?<Txt bold>{r.name}</Txt>:null}
         <Txt muted>{r.category} · {new Date(r.updatedAt).toLocaleDateString()}</Txt>

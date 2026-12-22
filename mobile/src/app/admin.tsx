@@ -176,7 +176,7 @@ export default function Admin(){
         </Card>}
       </>:null}
       {board&&tab==="Workers"?<>
-        <Btn secondary title="Employee requests & documents" onPress={()=>show("Portal")}/>
+        <Btn secondary title="Employee requests & documents" onPress={()=>{markAlert(false);show("Portal");}}/>
         <Btn title={"Shift timecards · "+board.cards.filter(c=>c.corrections?.some(v=>v.approved===null)).length+" pending"} secondary onPress={()=>show("Timecards")}/>
         <Field label="Find workers" placeholder="Name, specialty or phone" value={query} onChangeText={search}/>
         <Txt muted>{workers.length} active workers</Txt>
@@ -188,25 +188,30 @@ export default function Admin(){
           {selected===w.id?w.hours.map(h=><Txt key={h}>{h}</Txt>):null}
         </Card>)}
       </>:null}
-      {board&&tab==="Timecards"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards} reviewReload={load}/></>:null}
-      {board&&tab==="Portal"?<><Btn title="‹ Workers" secondary onPress={()=>show("Workers")}/><Portal workers={board.workers}/></>:null}
+      {board&&tab==="Timecards"?<><Btn title={fromAlert?"‹ Alerts":"‹ Workers"} secondary onPress={()=>{show(fromAlert?"Alerts":"Workers");select("");markAlert(false);}}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards} reviewReload={load}/></>:null}
+      {board&&tab==="Portal"?<><Btn title={fromAlert?"‹ Alerts":"‹ Workers"} secondary onPress={()=>{show(fromAlert?"Alerts":"Workers");select("");markAlert(false);}}/><Portal workers={board.workers} focusId={fromAlert?selected:undefined}/></>:null}
       {board&&tab==="Alerts"?<>
         <Txt bold size={22}>Staffing activity</Txt>
         <Btn secondary title="Notification settings" onPress={()=>{show("Settings");tell("");}}/>
         {!board.alerts.length?<Txt>No recent activity.</Txt>:null}
         {board.alerts.map(a=>{
           const id=a.payload?.requestId;
-          const portal=/expense request|employee help request/i.test(a.title);
+          const portal=a.payload?.portalId||/expense request|employee help request/i.test(a.title);
+          const destination=portal?"Portal":/time ?card|punch|timesheet/i.test(a.title)?"Timecards":
+            /credential|license|employee|worker|application|staff profile/i.test(a.title)?"Workers":"Requests";
           const content=<Card>
             <Txt bold>{a.title}</Txt>{a.body?<Txt>{a.body}</Txt>:null}
             <Txt muted size={13}>{new Date(a.sentAt).toLocaleString()}</Txt>
-            {id||portal?<Txt bold size={14}>View request ›</Txt>:null}
+            <Txt bold size={14}>View details ›</Txt>
           </Card>;
-          return id||portal?<Pressable key={a.id} accessibilityRole="button"
-            accessibilityLabel={[a.title,a.body,"View request"].filter(Boolean).join(". ")}
-            onPress={()=>id?openAlert(id):show("Portal")} style={({pressed})=>({opacity:pressed?0.65:1})}>
+          return <Pressable key={a.id} accessibilityRole="button"
+            accessibilityLabel={[a.title,a.body,"View details"].filter(Boolean).join(". ")}
+            onPress={()=>{
+              if(id&&!portal&&destination!=="Timecards")return openAlert(id);
+              markAlert(true);select(a.payload?.portalId||"");search("");tell("");filterPending(false);show(destination);void load();
+            }} style={({pressed})=>({opacity:pressed?0.65:1})}>
             {content}
-          </Pressable>:<View key={a.id}>{content}</View>;
+          </Pressable>;
         })}
       </>:null}
     </Screen>

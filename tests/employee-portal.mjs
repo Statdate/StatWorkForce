@@ -1,3 +1,4 @@
+import "./notification-target.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {dateFromInput,expenseCents,nextStatuses,usd} from "../src/lib/employee-portal.ts";

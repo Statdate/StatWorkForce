@@ -20,10 +20,17 @@ export function brandedEmail(subject:string,text:string,items:Deadline[]=[]) {
     }
     return '<p style="margin:16px 0">'+escapeHtml(p).replaceAll("\n","<br>")+"</p>";
   }).join("");
-  return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+  return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@media (prefers-color-scheme: dark) {
+  .sw-light { display:none !important; }
+  .sw-dark { display:block !important; max-height:none !important; overflow:visible !important; }
+}
+</style></head>
 <body style="margin:0;background:#eef3f6;padding:24px 10px;font:16px/1.55 Arial,sans-serif;color:#33485b">
 <table role="presentation" width="100%" cellspacing="0" align="center" style="max-width:560px;background:white;border-radius:16px;border-top:5px solid #ab183c;margin:auto">
-<tr><td style="padding:26px 6% 12px;overflow-wrap:anywhere"><img width="144" src="${site}/stat-email-logo.png" alt="Stat Workforce">
+<tr><td style="padding:26px 6% 12px;overflow-wrap:anywhere"><img class="sw-light" width="154" style="display:block" src="${site}/api/brand/light/stat-email-logo.png" alt="Stat Workforce">
+<!--[if !mso]><!--><img class="sw-dark" width="154" style="display:none;max-height:0;overflow:hidden;mso-hide:all;border-radius:6px" src="${site}/api/brand/dark/stat-email-logo.png" alt="Stat Workforce"><!--<![endif]-->
 <h1 style="font:bold 24px/1.25 Arial,sans-serif;color:#102d44;margin:22px 0 12px">${escapeHtml(subject)}</h1>${body}</td></tr>
 <tr><td style="border-top:1px solid #e4ebef;padding:18px 6%;font-size:13px;color:#496478">Stat Workforce &nbsp;·&nbsp; (661) 235-3941<br><a style="color:#31536a" href="mailto:support@statworkforce.com">support@statworkforce.com</a></td></tr></table></body></html>`;
 }

@@ -1,5 +1,6 @@
+import { BrandLogo } from "@/components/brand-logo";
 import {useEffect,useRef,useState} from 'react';
-import {AppState,Image,KeyboardAvoidingView,Platform,View,Linking,ScrollView,Switch} from 'react-native';
+import {AppState,KeyboardAvoidingView,Platform,View,Linking,ScrollView,Switch} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useAuth} from '@/lib/auth-context';
 import {biometricLabel,isBiometricAvailable,isBiometricEnabled} from '@/lib/biometric';
@@ -57,7 +58,7 @@ export function LoginPanel(){
     <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:24,maxWidth:480,width:'100%',alignSelf:'center',gap:20}}>
         <View style={{alignItems:'center',gap:10}}>
-          <Image source={require('../../assets/images/stat-workforce-logo.png')} resizeMode="contain" style={{width:220,height:110}}/>
+          <BrandLogo width={220} height={110} />
           <Txt size={28} bold>{isLocked?'Welcome back':'Work your way.'}</Txt>
           <Txt muted>Sign in to Stat Workforce.</Txt>
         </View>

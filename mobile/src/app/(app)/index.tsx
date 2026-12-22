@@ -10,20 +10,31 @@ import { employeeAction,type EmployeeJob } from '@/lib/api';
 const day=(d:string)=>new Date(d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'America/Los_Angeles'});
 const time=(d:string)=>new Date(d).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles'});
 export default function Work(){
+  const params=useLocalSearchParams<{job?:string;portal?:string;screenFromAlert?:string;record?:string;noticeId?:string}>();
+  return <WorkView key={params.noticeId||"work"} {...params}/>;
+}
+function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:string;screenFromAlert?:string;record?:string}){
   const {data,busy,error,load}=useEmployee(true);
-  const {job,portal}=useLocalSearchParams<{job?:string;portal?:string}>();
-  const [hours,setHours]=useState(false);
-  const [tab,setTab]=useState('registry'),[message,setMessage]=useState(''),[saving,setSaving]=useState(false);
+  const [hours,setHours]=useState(screenFromAlert==="availability");
+  const [tab,setTab]=useState<string>(screenFromAlert==="travel"||screenFromAlert==="activity"?screenFromAlert:"registry"),[message,setMessage]=useState(''),[saving,setSaving]=useState(false);
   if(!data)return <Loading error={error} load={load}/>;
-  if(portal&&!job)return <Screen><Btn secondary title="‹ My work" onPress={()=>router.setParams({portal:""})}/><Portal/></Screen>;
-  if(hours&&!job)return <Availability back={()=>{setHours(false);void load();}}/>;
+  function clearAlert(){router.setParams({job:"",portal:"",noticeId:"",record:"",screenFromAlert:""});}
+  const back=<Btn secondary title="‹ My work" onPress={clearAlert}/>;
+  if(portal&&!job)return <Screen>{back}<Portal initialMode={portal==="Documents"?"Documents":"Requests"} focusId={record}/></Screen>;
+  if(!job&&screenFromAlert==="clock"){
+    const cards=record?data.cards.filter(c=>c.requestId===record):data.cards;
+    return <Screen refresh={load}>{back}{record&&!cards.length?<Txt>That shift is unavailable. Showing all timecards.</Txt>:null}
+      <Timecards cards={cards.length?cards:data.cards} reload={load}/></Screen>;
+  }
+  if(!job&&screenFromAlert==="tasks")return <Screen refresh={load}>{back}{data.tasks?.length?<MyTasks expanded tasks={data.tasks} today={data.today??""}/>:<Txt>No outstanding tasks.</Txt>}</Screen>;
+  if(hours&&!job)return <Availability back={()=>{setHours(false);clearAlert();void load();}}/>;
   const activity=(j:EmployeeJob)=>!!(j.response?.interestedAt||j.response?.matchedAt);
   const offers=data.jobs.filter(j=>j.response?.matchedAt&&!j.response?.acceptedAt);
   const visible=job?data.jobs.filter(j=>j.id===job):data.jobs.filter(j=>tab==='activity'?activity(j):!activity(j)&&(tab==='travel'?!!j.weeks:!j.weeks));
   async function act(body:object){setSaving(true);setMessage('');try{const r=await employeeAction(body);setMessage(r.message??'Saved.');await load();}catch(e){setMessage(e instanceof Error?e.message:'Try again.');}finally{setSaving(false);}}
   const card=data.cards.find(c=>c.requestId===job);
   const active=data.cards.filter(c=>!["Completed","No punches"].includes(c.state));
-  function goBack(){setHours(false);router.setParams({job:""});}
+  function goBack(){setHours(false);clearAlert();}
   if(job&&!visible.length)return <Screen refresh={load}>
     <Btn title="‹ All work" secondary onPress={goBack}/>
     {card?<Timecards cards={[card]} reload={load}/>:<Message text={error||"This opening is no longer available. Check My work for your current offers."}/>}
@@ -34,7 +45,7 @@ export default function Work(){
     <Btn title={active.length?"Time clock · "+active.length+" active":"Time clock & completed shifts"} secondary={!active.length} onPress={()=>setTab("clock")}/>
     {tab==="clock"?<><Timecards cards={data.cards} reload={load}/><Btn secondary title="Back to openings" onPress={()=>setTab("registry")}/></>:null}
     {tab!=="clock"?<><MyTasks tasks={data.tasks??[]} today={data.today??""}/>
-      <Btn secondary title="Documents, expenses & help" onPress={()=>router.setParams({portal:"open"})}/></>:null}
+      <Btn secondary title="Documents, expenses & help" onPress={()=>router.setParams({portal:"open",record:""})}/></>:null}
     <Btn title="Add availability" onPress={()=>setHours(true)}/>
     {offers.length>0&&tab!=='activity'?<Card><Tag text="Response needed" tone="warn"/><Txt bold size={20}>{offers.length} new assignment {offers.length===1?'offer':'offers'}</Txt><Btn title="Review offers" onPress={()=>setTab('activity')}/></Card>:null}
     <View style={{flexDirection:'row',backgroundColor:'#e7ebef',borderRadius:13,padding:4,gap:3}}>

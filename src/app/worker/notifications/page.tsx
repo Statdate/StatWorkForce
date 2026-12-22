@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { notificationTarget } from "@/lib/notification-target";
 import { getCurrentUser } from "@/lib/dal";
 import { ensureCredentialExpiryNotifications, getMyNotifications } from "@/lib/data/notifications";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -20,15 +22,16 @@ export default async function WorkerNotificationsPage() {
     <DashboardShell roleLabel={agency?"Agency staff":"Worker"} userName={`${user.firstName} ${user.lastName}`} nav={nav}>
       <h1 className="text-2xl font-semibold text-slate-900">Notifications</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Credential expiration reminders arrive here (and in the mobile app) starting 2 months
-        before a credential expires.
+        Select an update to open the related page.
       </p>
 
       <div className="mt-6 space-y-3">
         {notifications.map((notification) => (
-          <div
+          <Link
+            href={notificationTarget(notification, agency).href}
+            prefetch={false}
             key={notification.id}
-            className={`rounded-lg border p-4 shadow-sm ${
+            className={`block rounded-lg border p-4 shadow-sm hover:border-teal-600 focus-visible:outline-teal-700 ${
               notification.readAt
                 ? "border-slate-200 bg-white"
                 : "border-amber-200 bg-amber-50"
@@ -47,7 +50,8 @@ export default async function WorkerNotificationsPage() {
               {notification.sentAt.toLocaleDateString()}{" "}
               {notification.sentAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </p>
-          </div>
+            <span className="mt-2 block text-sm font-semibold text-teal-800">View details →</span>
+          </Link>
         ))}
         {notifications.length === 0 && (
           <p className="text-sm text-slate-500">Nothing yet — you&apos;re all caught up.</p>

@@ -1,3 +1,4 @@
+import {notificationTarget} from "@/lib/notification-target";
 import {staffTasks} from "@/lib/data/deadlines";
 import {services} from "@/lib/agency";
 import {localDate} from "@/lib/shift-time";
@@ -26,7 +27,8 @@ export async function GET(request:Request){
   const [profile,jobs,skills,credentials,checklist,notifications]=await Promise.all([employeeProfile(user.id),employeeJobs(user.id),employeeSkills(user.id),getCredentialsForUser(user.id),employeeChecklist(user.id),prisma.notification.findMany({where:{userId:user.id},orderBy:{sentAt:"desc"},take:50,select:{id:true,title:true,body:true,sentAt:true,type:true,payload:true}})]);
   return response({services,tasks:await staffTasks(user.id),today:localDate(new Date()),profile,jobs,skills,credentials,checklist,cards:await timecards(user.id),notifications:notifications.map(({payload,...n})=>{
     const meta=payload&&typeof payload==="object"&&!Array.isArray(payload)?payload:{};
-    return {...n,requestId:typeof meta.requestId==="string"?meta.requestId:null,credentialId:typeof meta.credentialId==="string"?meta.credentialId:null};
+    const {section,record}=notificationTarget({...n,payload});
+    return {...n,section,record,requestId:typeof meta.requestId==="string"?meta.requestId:null,credentialId:typeof meta.credentialId==="string"?meta.credentialId:null};
   })});
 }
 const requestSchema=z.discriminatedUnion("action",[

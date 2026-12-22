@@ -121,7 +121,7 @@ export function CredentialDesk({ records, today, missing }: { missing:string[]; 
         {filter === "All" ? "Add your first credential. You can attach a document now or later." : "No credentials in this view."}</div>}
       {visible.map(c=>{
         const left=days(c);
-        return <article key={c.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        return <article key={c.id} id={"credential-"+c.id} className="scroll-mt-20 target:ring-2 target:ring-teal-600 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-3 p-5">
             <div className="min-w-0 space-y-1 break-words">
               <h2 className="text-xl font-bold tracking-tight">{credentialDisplayName(c)}</h2>

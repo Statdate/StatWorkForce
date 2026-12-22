@@ -1,6 +1,5 @@
-import Image from "next/image";
+import {BrandLogo} from "@/components/brand-logo";
 import Link from "next/link";
-import logo from "@/app/(staffing)/stat-workforce-stacked-logo.png";
 import {DashboardShell} from "@/components/dashboard-shell";
 import {staffUser} from "@/lib/agency";
 import {addDays,localDate,clock} from "@/lib/shift-time";
@@ -62,7 +61,7 @@ export default async function Timecards({searchParams}:{searchParams:Promise<{sh
       <div className="min-w-0 space-y-4">
         <article className={card+" "+styles.sheet}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#8b1020] pb-3">
-            <Image src={logo} alt="Stat Workforce" unoptimized className="w-28"/>
+            <BrandLogo className="w-28"/>
             <div><h2 className="text-xl font-bold">Weekly timesheet</h2>
               <p className={small}>{first.week} – {addDays(first.week,6)}</p></div>
           </div>

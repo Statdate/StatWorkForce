@@ -98,11 +98,12 @@ export async function POST(request:Request){
         receipt=file.bytes;receiptMime=file.mime;
       }
       await prisma.$transaction(async tx=>{
-        const result=await tx.employeePortalRequest.createMany({skipDuplicates:true,data:[{workerId:user.id,submissionKey,kind,category,subject,details,assignmentId,amountCents,expenseDate,receipt,receiptMime}]});
-        if(result.count){
+        const [created]=await tx.employeePortalRequest.createManyAndReturn({skipDuplicates:true,select:{id:true},data:[{workerId:user.id,submissionKey,kind,category,subject,details,assignmentId,amountCents,expenseDate,receipt,receiptMime}]});
+        if(created){
+          const portalId=created.id;
           const email=ownerEmail();
           const owner=email?await tx.user.findFirst({where:{email:{equals:email,mode:"insensitive"},isActive:true,accountType:"ADMIN"},select:{id:true}}):null;
-          if(owner)await tx.notification.create({data:{userId:owner.id,type:"GENERAL",title:reimbursement?"Expense request received":"Employee help request received",body:user.firstName+" "+user.lastName+" submitted a request. Review it in Employee portal."}});
+          if(owner)await tx.notification.create({data:{userId:owner.id,type:"GENERAL",payload:{portalId},title:reimbursement?"Expense request received":"Employee help request received",body:user.firstName+" "+user.lastName+" submitted a request. Review it in Employee portal."}});
         }
       });
     }else if(staff&&op==="preferences"){
@@ -124,7 +125,7 @@ export async function POST(request:Request){
       if((status==="DECLINED"||status==="PAID")&&!note)return error("Add the reason or payment reference.");
       const updated=await prisma.$transaction(async tx=>{
         const result=await tx.employeePortalRequest.updateMany({where:{id,updatedAt:row.updatedAt,worker:team(false)},data:{status,reviewNote:note||null,reviewedBy:user.id}});
-        if(result.count)await tx.notification.create({data:{userId:row.workerId,type:"GENERAL",title:"Your "+(row.kind==="SUPPORT"?"help":"expense")+" request was updated",body:statusLabels[status]+". Open your employee portal for details."}});
+        if(result.count)await tx.notification.create({data:{userId:row.workerId,type:"GENERAL",payload:{portalId:id},title:"Your "+(row.kind==="SUPPORT"?"help":"expense")+" request was updated",body:statusLabels[status]+". Open your employee portal for details."}});
         return result.count;
       });
       if(!updated)return error("Request changed. Refresh and try again.",409);
@@ -134,8 +135,8 @@ export async function POST(request:Request){
       if(!await prisma.user.findFirst({where:{...team(false),id:workerId},select:{id:true}}))return error("Choose active agency staff.");
       const file=await attachment(f,true);if(!file)return error("Select a valid PDF up to 10 MB.");
       await prisma.$transaction(async tx=>{
-        await tx.employeePortalDocument.create({data:{workerId,kind,title,documentDate,data:file.bytes,publishedBy:user.id}});
-        await tx.notification.create({data:{userId:workerId,type:"GENERAL",title:"New employee document",body:"A document is available in your employee portal."}});
+        const doc=await tx.employeePortalDocument.create({data:{workerId,kind,title,documentDate,data:file.bytes,publishedBy:user.id},select:{id:true}});
+        await tx.notification.create({data:{userId:workerId,type:"GENERAL",payload:{portalId:doc.id,kind},title:"New employee document",body:"A document is available in your employee portal."}});
       });
     }else if(admin&&op==="archive"){
       const result=await prisma.employeePortalDocument.updateMany({where:{id:v("id"),worker:team(false),archivedAt:null},data:{archivedAt:new Date()}});

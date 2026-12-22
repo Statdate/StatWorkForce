@@ -9,8 +9,8 @@ function Due({date,today}:{date:string;today:string}){
   return date?<Tag tone={date<today?"bad":date===today?"warn":"neutral"}
     text={(date<today?"Overdue":date===today?"Due today":"Due")+" · "+expirationLabel(date)}/>:null;
 }
-export function MyTasks({tasks,today}:{tasks:Task[];today:string}){
-  const [open,set]=useState(false);
+export function MyTasks({tasks,today,expanded=false}:{tasks:Task[];today:string;expanded?:boolean}){
+  const [open,set]=useState(expanded);
   if(!tasks.length)return null;
   const urgent=tasks.filter(t=>t.due&&t.due<=today).length;
   return <Card>
