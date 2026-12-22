@@ -37,8 +37,8 @@ function Missing({card,send,busy}:{card:Timecard;send:(body:object)=>Promise<boo
   </>;
 }
 type Reload=()=>Promise<void>;
-function ShiftCard({c,reload,reviewReload}:{c:Timecard;reload?:Reload;reviewReload?:Reload}){
-  const [open,toggle]=useState(false),[busy,set]=useState(false),[msg,tell]=useState("");
+function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initiallyOpen?:boolean;reload?:Reload;reviewReload?:Reload}){
+  const [open,toggle]=useState(initiallyOpen),[busy,set]=useState(false),[msg,tell]=useState("");
   async function run(fn:()=>Promise<unknown>){
     if(busy)return false;
     set(true);tell("");
@@ -70,14 +70,17 @@ function ShiftCard({c,reload,reviewReload}:{c:Timecard;reload?:Reload;reviewRelo
     {msg?<Message text={msg}/>:null}
   </Card>;
 }
-export function Timecards({cards,reload,reviewReload}:{cards:Timecard[];reload?:Reload;reviewReload?:Reload}){
+export function Timecards({cards,reload,reviewReload,focusId}:{cards:Timecard[];focusId?:string;reload?:Reload;reviewReload?:Reload}){
   const [history,setHistory]=useState(false),[week,choose]=useState("");
   const weeks=Array.from(new Set(cards.map(c=>c.week??"").filter(Boolean))).sort().reverse();
   const past=(c:Timecard)=>["Completed","No punches"].includes(c.state)&&!pending(c);
   const ended=cards.filter(past),show=cards.filter(c=>!past(c)).sort((a,b)=>Number(pending(b))-Number(pending(a)));
   const selected=weeks.includes(week)?week:weeks[0];
   const render=(c:Timecard)=><ShiftCard key={c.requestId+":"+c.workerId} c={c} reload={reload} reviewReload={reviewReload}/>;
+  const focused=focusId?cards.filter(c=>c.requestId===focusId):[];
+  if(focused.length)return <>{focused.map(c=><ShiftCard initiallyOpen key={c.requestId+":"+c.workerId} c={c} reload={reload} reviewReload={reviewReload}/>)}</>;
   return <>
+    {focusId?<Txt>This shift is unavailable. Showing all timecards.</Txt>:null}
     <Txt muted size={13}>Pacific time · Totals include completed shifts and approved corrections. Original punches stay on file.</Txt>
     {!show.length?<Txt muted>No active shifts or pending reviews.</Txt>:show.map(render)}
     <Btn secondary title={history?"Hide history":"Completed shifts & history ("+ended.length+")"} onPress={()=>setHistory(!history)}/>

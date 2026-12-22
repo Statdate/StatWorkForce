@@ -177,7 +177,7 @@ export default function Admin(){
       </>:null}
       {board&&tab==="Workers"?<>
         <Btn secondary title="Employee requests & documents" onPress={()=>{markAlert(false);show("Portal");}}/>
-        <Btn title={"Shift timecards · "+board.cards.filter(c=>c.corrections?.some(v=>v.approved===null)).length+" pending"} secondary onPress={()=>show("Timecards")}/>
+        <Btn title={"Shift timecards · "+board.cards.filter(c=>c.corrections?.some(v=>v.approved===null)).length+" pending"} secondary onPress={()=>{markAlert(false);show("Timecards");}}/>
         <Field label="Find workers" placeholder="Name, specialty or phone" value={query} onChangeText={search}/>
         <Txt muted>{workers.length} active workers</Txt>
         {workers.map(w=><Card key={w.id}>
@@ -188,7 +188,7 @@ export default function Admin(){
           {selected===w.id?w.hours.map(h=><Txt key={h}>{h}</Txt>):null}
         </Card>)}
       </>:null}
-      {board&&tab==="Timecards"?<><Btn title={fromAlert?"‹ Alerts":"‹ Workers"} secondary onPress={()=>{show(fromAlert?"Alerts":"Workers");select("");markAlert(false);}}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards} reviewReload={load}/></>:null}
+      {board&&tab==="Timecards"?<><Btn title={fromAlert?"‹ Alerts":"‹ Workers"} secondary onPress={()=>{show(fromAlert?"Alerts":"Workers");select("");markAlert(false);}}/><Txt bold size={22}>Timecards</Txt><Timecards cards={board.cards} focusId={fromAlert?selected:undefined} reviewReload={load}/></>:null}
       {board&&tab==="Portal"?<><Btn title={fromAlert?"‹ Alerts":"‹ Workers"} secondary onPress={()=>{show(fromAlert?"Alerts":"Workers");select("");markAlert(false);}}/><Portal workers={board.workers} focusId={fromAlert?selected:undefined}/></>:null}
       {board&&tab==="Alerts"?<>
         <Txt bold size={22}>Staffing activity</Txt>
@@ -208,7 +208,7 @@ export default function Admin(){
             accessibilityLabel={[a.title,a.body,"View details"].filter(Boolean).join(". ")}
             onPress={()=>{
               if(id&&!portal&&destination!=="Timecards")return openAlert(id);
-              markAlert(true);select(a.payload?.portalId||"");search("");tell("");filterPending(false);show(destination);void load();
+              markAlert(true);select(destination==="Timecards"?id||"":a.payload?.portalId||"");search("");tell("");filterPending(false);show(destination);void load();
             }} style={({pressed})=>({opacity:pressed?0.65:1})}>
             {content}
           </Pressable>;

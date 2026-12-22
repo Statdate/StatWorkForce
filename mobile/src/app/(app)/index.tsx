@@ -22,9 +22,7 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
   const back=<Btn secondary title="‹ My work" onPress={clearAlert}/>;
   if(portal&&!job)return <Screen>{back}<Portal initialMode={portal==="Documents"?"Documents":"Requests"} focusId={record}/></Screen>;
   if(!job&&screenFromAlert==="clock"){
-    const cards=record?data.cards.filter(c=>c.requestId===record):data.cards;
-    return <Screen refresh={load}>{back}{record&&!cards.length?<Txt>That shift is unavailable. Showing all timecards.</Txt>:null}
-      <Timecards cards={cards.length?cards:data.cards} reload={load}/></Screen>;
+    return <Screen refresh={load}>{back}<Timecards cards={data.cards} focusId={record} reload={load}/></Screen>;
   }
   if(!job&&screenFromAlert==="tasks")return <Screen refresh={load}>{back}{data.tasks?.length?<MyTasks expanded tasks={data.tasks} today={data.today??""}/>:<Txt>No outstanding tasks.</Txt>}</Screen>;
   if(hours&&!job)return <Availability back={()=>{setHours(false);clearAlert();void load();}}/>;
@@ -37,7 +35,7 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
   function goBack(){setHours(false);clearAlert();}
   if(job&&!visible.length)return <Screen refresh={load}>
     <Btn title="‹ All work" secondary onPress={goBack}/>
-    {card?<Timecards cards={[card]} reload={load}/>:<Message text={error||"This opening is no longer available. Check My work for your current offers."}/>}
+    {card?<Timecards cards={[card]} focusId={job} reload={load}/>:<Message text={error||"This opening is no longer available. Check My work for your current offers."}/>}
   </Screen>;
   return <Screen key={job||tab} refresh={load} busy={busy}>
     {job?<Btn title="‹ All work" secondary onPress={goBack}/>:<>
