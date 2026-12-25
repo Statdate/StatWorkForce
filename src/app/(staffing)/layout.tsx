@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import styles from "./staffing.module.css";
+import { GoogleTag } from "./google-tag";
 
 const links = [
   ["/jobs", "Travel contracts"],
@@ -20,6 +21,7 @@ function Wordmark() {
 export default function StaffingLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={styles.site}>
+      <GoogleTag />
       <a className={styles.skip} href="#main-content">Skip to content</a>
       <header className={styles.header}>
         <div className={`${styles.shell} ${styles.headerInner}`}>
