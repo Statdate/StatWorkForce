@@ -1872,3 +1872,69 @@ test("employee portal requests, private publication and authorization",async()=>
     assert.equal((await readDocument(doc.id)).status,404);
   }finally{await p.close();await anonymous.close();await db.$disconnect();}
 });
+
+test("ten mobile staff and owner cycles on disposable timecards and portal records",async t=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const api=url+"/api/employee";
+  const loginAs=async(email,password)=>{
+    const res=await fetch(api+"/token",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});
+    assert.equal(res.status,200);
+    return {authorization:"Bearer "+(await res.json()).token};
+  };
+  const staff=await loginAs(...staffAccess),owner=await loginAs(email,currentOwnerPassword);
+  const get=async(path,headers)=>{
+    const response=await fetch(api+path,{headers});
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  const workspace=async(headers,body)=>(await fetch(api+"/workspace",{headers:{...headers,"content-type":"application/json"},method:"POST",body:JSON.stringify(body)})).status;
+  const portal=async(headers,values)=>{
+    const body=new FormData();
+    for(const [key,value] of Object.entries(values))body.set(key,value);
+    return (await fetch(api+"/portal",{method:"POST",headers:{...headers,"x-employee-portal":"1"},body})).status;
+  };
+  const workerId=(await get("",staff)).profile.id;
+  const facility=await db.agencyHospital.create({data:{facilityName:"Correction fixture",status:"APPROVED"}});
+  try{
+    for(let i=1;i<=10;i++)await t.test("round "+i,async()=>{
+      const date=day(-90-i);
+      const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Fixture "+i,specialty:"PACU",nurseType:"RN",quantity:1,
+        startsAt:new Date(date+"T15:00:00Z"),endsAt:new Date(date+"T23:00:00Z"),
+        responses:{create:{workerId,matchedAt:new Date(),acceptedAt:new Date()}}}});
+      const proposal={action:"late",requestId:job.id,clockIn:date+"T08:00",clockOut:date+"T16:30",
+        mealStart:date+"T12:00",mealEnd:date+"T12:30",reason:"Test "+i};
+      assert.equal(await workspace(staff,{...proposal,clockOut:date+"T07:00"}),409);
+      assert.equal(await workspace(staff,proposal),200);
+      assert.equal(await workspace(staff,proposal),409);
+      const card=async()=> (await get("",staff)).cards.find(c=>c.requestId===job.id);
+      const current=(await get("/admin",owner)).cards.find(c=>c.requestId===job.id&&c.workerId===workerId);
+      assert.equal(current.ms,null);
+      assert.equal(current.corrections.length,1);
+      const review={action:"reviewLate",id:current.corrections[0].id,approve:true};
+      assert.equal(await workspace(staff,review),401);
+      assert.equal(await workspace(owner,review),200);
+      assert.equal(await workspace(owner,review),409);
+      assert.equal((await card()).ms,8*3600000);
+      assert.equal(await workspace(staff,{action:"late",requestId:job.id,clockIn:date+"T07:45",clockOut:date+"T16:45",reason:"Adjust both"}),200);
+      const pending=await card();
+      assert.equal(pending.ms,8*3600000);
+      const approve=i%2===0;
+      assert.equal(await workspace(owner,{...review,approve,id:pending.corrections.find(c=>c.approved===null).id}),200);
+      const final=await card();
+      assert.equal(final.ms,(approve?8.5:8)*3600000);
+      assert.equal(final.punches.length,4);
+      const summary="/portal?summary=1";
+      const help={action:"request",kind:"SUPPORT",subject:"CI "+randomUUID(),details:"Test only",category:"Technical support",submissionKey:(await get(summary,staff)).submissionKey};
+      assert.equal(await portal(staff,help),200);
+      assert.equal(await portal(staff,help),200);
+      const matches=(await get(summary,owner)).requests.filter(r=>r.subject===help.subject);
+      assert.equal(matches.length,1);
+      const decision={action:"review",id:matches[0].id,status:"RESOLVED",version:matches[0].updatedAt};
+      assert.equal(await portal(staff,decision),403);
+      assert.equal(await portal(owner,decision),200);
+      assert.equal(await portal(owner,decision),409);
+      assert.equal((await get(summary,staff)).requests.find(r=>r.id===decision.id).status,"RESOLVED");
+    });
+  }finally{await db.$disconnect();}
+});

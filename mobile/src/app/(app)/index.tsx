@@ -33,7 +33,7 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
   const card=data.cards.find(c=>c.requestId===job);
   const active=data.cards.filter(c=>!["Completed","No punches"].includes(c.state));
   function goBack(){setHours(false);clearAlert();}
-  if(job&&!visible.length)return <Screen refresh={load}>
+  if(job&&(card||!visible.length))return <Screen refresh={load}>
     <Btn title="‹ All work" secondary onPress={goBack}/>
     {card?<Timecards cards={[card]} focusId={job} reload={load}/>:<Message text={error||"This opening is no longer available. Check My work for your current offers."}/>}
   </Screen>;
@@ -56,15 +56,16 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
     {!job&&tab==="clock"?null:!visible.length?<Empty title={tab==='activity'?'No activity yet':'Nothing available right now'} detail={tab==='activity'?'Your interest and private offers appear here.':'Enable job notifications from your profile to hear about new openings.'}/>:null}
     {(tab==="clock"&&!job?[]:visible).map(j=>{
       const offer=j.response?.matchedAt&&!j.response?.acceptedAt, accepted=j.response?.acceptedAt,interested=j.response?.interestedAt;
+      const shiftCard=accepted?data.cards.find(c=>c.requestId===j.id):undefined;
       const eligible=data.profile.nurseType===j.nurseType&&data.profile.specialties.includes(j.specialty);
       return <Card key={j.id}>
-        <View style={s.row}><Tag text={j.weeks?'Travel contract':'Registry shift'}/><Tag text={accepted?'Accepted · pending clearance':offer?'Offer pending':interested?(j.weeks?'Interest sent':'Volunteered · awaiting approval'):j.remaining+' open'} tone={accepted?'good':offer?'warn':'neutral'}/></View>
+        <View style={s.row}><Tag text={j.weeks?'Travel contract':'Registry shift'}/><Tag text={accepted?(shiftCard?.state??'Accepted · pending clearance'):offer?'Offer pending':interested?(j.weeks?'Interest sent':'Volunteered · awaiting approval'):j.remaining+' open'} tone={accepted?'good':offer?'warn':'neutral'}/></View>
         <Txt size={21} bold>{j.specialty} {j.nurseType}</Txt><Txt muted>{j.client.facilityName}{j.client.city?' · '+j.client.city:''}</Txt>
         <View style={{borderTopWidth:1,borderColor:palette.line,paddingTop:10,gap:3}}>
           <Txt bold>{day(j.startsAt)} · {time(j.startsAt)} – {time(j.endsAt)}</Txt><Txt muted>{j.weeks?j.weeks+' weeks · '+(j.weeklyHours??'TBD')+' hrs/week · First shift shown':j.unit}</Txt>
         </View>
         {!j.weeks&&!offer&&!accepted?<Txt muted size={13}>Volunteer only if you can work this shift. Admin approval confirms your assignment. Wait for clearance before reporting.</Txt>:null}
-        {offer?<><Btn disabled={saving} title="Accept offer" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'accept'})}/><Btn disabled={saving} secondary title="Decline offer" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'decline'})}/><Txt muted size={12}>Wait for Stat Workforce to confirm clearance before reporting.</Txt></>:accepted?<Txt muted size={13}>Wait for final reporting instructions from Stat Workforce.</Txt>:interested?<Btn disabled={saving} secondary title={j.weeks?"Withdraw interest":"Withdraw volunteer request"} onPress={()=>act({action:'interest',id:j.id,withdraw:true})}/>:<Btn disabled={saving||!eligible} title={eligible?(j.weeks?'Submit interest':'Volunteer for shift'):'Contact Stat Workforce about specialty'} onPress={()=>act({action:'interest',id:j.id,withdraw:false})}/>}
+        {offer?<><Btn disabled={saving} title="Accept offer" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'accept'})}/><Btn disabled={saving} secondary title="Decline offer" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'decline'})}/><Txt muted size={12}>Wait for Stat Workforce to confirm clearance before reporting.</Txt></>:accepted?shiftCard?<Btn secondary title="View timecard" onPress={()=>router.setParams({job:j.id})}/>:<Txt muted>Wait for final reporting instructions from Stat Workforce.</Txt>:interested?<Btn disabled={saving} secondary title={j.weeks?"Withdraw interest":"Withdraw volunteer request"} onPress={()=>act({action:'interest',id:j.id,withdraw:true})}/>:<Btn disabled={saving||!eligible} title={eligible?(j.weeks?'Submit interest':'Volunteer for shift'):'Contact Stat Workforce about specialty'} onPress={()=>act({action:'interest',id:j.id,withdraw:false})}/>}
       </Card>;
     })}
   </Screen>;

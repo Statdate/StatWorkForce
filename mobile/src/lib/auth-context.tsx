@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 import {AppState} from "react-native";
 import { getItem, setItem, deleteItem } from "@/lib/storage";
-import { login as apiLogin, identity, TOKEN_KEY } from "@/lib/api";
+import { ApiError, login as apiLogin, identity, TOKEN_KEY } from "@/lib/api";
 import { registerForPushNotificationsAsync, unregisterEmployeePush } from "@/lib/push-notifications";
 import { isBiometricEnabled, authenticateWithBiometrics, setBiometricEnabled } from "@/lib/biometric";
 
@@ -42,22 +42,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLocked, setIsLocked] = useState(false);
 
   useEffect(() => {
-    (async () => {
-      const token = await getItem(TOKEN_KEY);
-      if (token) {
-        try {
-          const profile=await identity();
-          setUser({...profile,badgeNumber:""});
-          if (await isBiometricEnabled()) {
-            setIsLocked(true);
-          }
-          registerForPushNotificationsAsync();
-        } catch {
-          await deleteItem(TOKEN_KEY);
+    let current=true;
+    async function restore(){
+      try {
+        if (!await getItem(TOKEN_KEY)) return;
+        const profile=await identity();
+        // Do not expose a restored account until the lock preference resolves.
+        const locked=await isBiometricEnabled().catch(()=>true);
+        if (!current) return;
+        setIsLocked(locked);
+        setUser({...profile,badgeNumber:""});
+        void registerForPushNotificationsAsync();
+      } catch (error) {
+        // Keep a valid session during a temporary outage, but show no private UI.
+        if(current && error instanceof ApiError && [401,403].includes(error.status)){
+          await deleteItem(TOKEN_KEY).catch(()=>undefined);
         }
+      } finally {
+        if(current)setIsLoading(false);
       }
-      setIsLoading(false);
-    })();
+    }
+    void restore();
+    return ()=>{current=false;};
   }, []);
 
   useEffect(()=>{
