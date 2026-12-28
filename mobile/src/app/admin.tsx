@@ -97,7 +97,7 @@ export default function Admin(){
       const data=content.data;
       // Previous releases only sent requestId. Resolve it against the owner board.
       const id=typeof data?.requestId==="string"?data.requestId.trim():"";
-      if(!id&&data?.admin!==true)return;
+      if(!data||(!id&&data.admin!==true))return;
       if(lastTap.current===identifier)return;
       lastTap.current=identifier;
       if(data.destination==="Timecards"||data.destination==="Workers"){
