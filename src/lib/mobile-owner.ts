@@ -20,14 +20,14 @@ export const ownerAlertsOn=(u:{adminPushEnabled:boolean|null;expoPushToken:strin
   ownerDeliveryAvailable() && !!u.expoPushToken && (interest
     ? ownerInterestPushEnabled() && u.adminPushEnabled!==false
     : (u.adminPushEnabled ?? (process.env.EXPO_PUSH_ENABLED==="true")));
-export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string,interestTitle?:string){
+export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:string,requestId?:string,interestTitle?:string,workerId?:string){
   const user=await tx.user.findFirst({where:{hospitalId:agencyHospitalId,badgeNumber:ownerBadge},select:identity});
   if(!user||!isOwner(user))return;
-  const row=await tx.notification.create({data:{userId:user.id,type:"GENERAL",title,body,payload:{requestId:requestId??null}}});
+  const row=await tx.notification.create({data:{userId:user.id,type:"GENERAL",title,body,payload:{requestId:requestId??null,workerId:workerId??null}}});
   if(ownerAlertsOn(user,!!interestTitle))after(async()=>{
     // Only deliver committed events, without staffing details on the lock screen.
     const event=await prisma.notification.findUnique({where:{id:row.id},select:{user:{select:identity}}});
     if(event && isOwner(event.user) && ownerAlertsOn(event.user,!!interestTitle) && event.user.expoPushToken===user.expoPushToken)
-      await sendPushToUser(user.id,interestTitle??"Stat Workforce","Open Stat Workforce to review.",{admin:true,requestId:requestId??null},event.user.expoPushToken);
+      await sendPushToUser(user.id,interestTitle??"Stat Workforce","Open Stat Workforce to review.",{admin:true,requestId:requestId??null,workerId:workerId??null,destination:/time ?card|punch/i.test(title)?"Timecards":workerId?"Workers":"Requests"},event.user.expoPushToken);
   });
 }

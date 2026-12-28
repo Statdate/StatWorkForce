@@ -61,7 +61,7 @@ export function checklist<T extends Document>(n: Checklist & { credentials: T[];
   return { rows, totals };
 }
 
-export function clearanceSummary(n:Checklist & {credentials:(Document & {expirationDate:Date})[];agencyChecks:Check[]},
+export function clearanceGaps(n:Checklist & {credentials:(Document & {expirationDate:Date})[];agencyChecks:Check[]},
   request:{clientId:string;client:{clearanceKeys:string[]};unit:string;specialty:string;endsAt:Date},now:Date) {
   const rows=checklist(n,now).rows.filter(r=>{
     if(!r.check)return true;
@@ -71,8 +71,12 @@ export function clearanceSummary(n:Checklist & {credentials:(Document & {expirat
   });
   const required=new Set([...request.client.clearanceKeys,"CLEARANCE",...(n.nurseType==="RN"?["RN_LICENSE"]:[])]);
   const missing=[...required].filter(k=>!rows.some(r=>r.key===k&&(!r.check||r.check.facilityId===request.clientId)));
-  const gaps=rows.filter(r=>r.tone==="red"||r.record?.reviewStatus==="pending"||
+  const gaps=rows.filter(r=>r.tone==="red"||(r.check?.completedOn&&daysLeft(r.check.completedOn,now)>0)||r.record?.reviewStatus==="pending"||
     (r.record&&daysLeft(r.record.expirationDate,request.endsAt)<0)||(r.check?.expires&&daysLeft(r.check.expires,request.endsAt)<0));
-  if(gaps.length||missing.length)return "Review clearance · "+(gaps.length+missing.length)+" outstanding";
-  return "Facility review recorded · Check dates";
+  return gaps.length+missing.length;
+}
+
+export function clearanceSummary(...args:Parameters<typeof clearanceGaps>) {
+  const gaps=clearanceGaps(...args);
+  return gaps?"Review clearance · "+gaps+" outstanding":"Facility review recorded · Check dates";
 }

@@ -1,3 +1,4 @@
+import {alertOwner} from "../mobile-owner";
 import "server-only";
 import {revalidatePath} from "next/cache";
 import {value,team} from "@/lib/agency";
@@ -5,13 +6,13 @@ import {value,team} from "@/lib/agency";
 import {prisma} from "@/lib/prisma";
 import type {Prisma} from "@/generated/prisma/client";
 import {parsePacificTime} from "@/lib/shift-time";
-import {keys,timeline,valid,type Times} from "@/lib/time-sheet";
+import {keys,timeline,valid,correctionWarning,type Times} from "@/lib/time-sheet";
 
 function refresh(){
   for(const path of ["/worker","/worker/timecards","/admin","/admin/timecards"])revalidatePath(path);
 }
 
-async function check(tx:Prisma.TransactionClient,workerId:string,requestId:string,times:Times & {submittedAt?:Date}){
+async function check(tx:Prisma.TransactionClient,workerId:string,requestId:string,times:Times & {submittedAt?:Date},verified=false){
   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${workerId} FOR UPDATE`;
   const now=new Date();
   const rows=await tx.agencyResponse.findMany({
@@ -32,6 +33,8 @@ async function check(tx:Prisma.TransactionClient,workerId:string,requestId:strin
   if(last.recordedAt>now)return "A late punch cannot be in the future.";
   const end=last.kind==="OUT"?last.recordedAt:now;
   if(start>=row.request.endsAt||end<=row.request.startsAt)return "The time worked must overlap the selected shift.";
+  const warning=correctionWarning(events,row.request);
+  if(submitted&&warning&&!verified)return warning;
   for(const other of rows){
     if(other===row)continue;
     const log=timeline(other.punches,other.corrections);
@@ -59,23 +62,26 @@ export async function submitLateFor(workerId:string,requestId:string,form:FormDa
     const issue=await check(tx,workerId,requestId,times);
     if(issue)return issue;
     const result=await tx.latePunch.createMany({data:[{workerId,requestId,reason,...times}],skipDuplicates:true});
+    if(result.count)await alertOwner(tx,"Timecard correction submitted","Review the employee’s proposed punches.",requestId);
     return result.count?null:"A request for this shift is already pending.";
   });
   if(error)return {error};
   refresh();
+  return;
 }
 
-export async function reviewLateFor(owner:{id:string},id:string,approve:boolean){
+export async function reviewLateFor(owner:{id:string},id:string,approve:boolean,verified=false){
 
   if(typeof id!=="string"||!id||typeof approve!=="boolean")return {error:"Invalid decision."};
   const error=await prisma.$transaction(async tx=>{
     const row=await tx.latePunch.findFirst({where:{id,approved:null,assignment:{worker:team(false)}}});
     if(!row)return "This request has already changed.";
     if(approve){
-      const issue=await check(tx,row.workerId,row.requestId,row);
+      const issue=await check(tx,row.workerId,row.requestId,row,verified===true);
       if(issue)return issue;
     }
     const result=await tx.latePunch.updateMany({where:{id,approved:null},data:{approved:approve,reviewedAt:new Date(),reviewedBy:owner.id}});
+    if(result.count)await tx.notification.create({data:{userId:row.workerId,type:"GENERAL",title:approve?"Timecard correction approved":"Timecard correction declined",payload:{requestId:row.requestId}}});
     return result.count?null:"Already reviewed.";
   });
   refresh();

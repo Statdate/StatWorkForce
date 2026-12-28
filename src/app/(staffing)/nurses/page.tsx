@@ -1,3 +1,4 @@
+import { getPublicJobs } from "@/lib/data/public-jobs";
 import { RoleFields, StaffSpecialties } from "../../portal-ui";
 import { Signup } from "./signup";
 import Link from "next/link";
@@ -7,8 +8,9 @@ import styles from "../staffing.module.css";
 
 export const metadata: Metadata = { title: "For Nurses | Stat Workforce" };
 
-export default async function Nurses({searchParams}:{searchParams:Promise<{ref?:string}>}) {
-  const ref=(await searchParams).ref;
+export default async function Nurses({searchParams}:{searchParams:Promise<{ref?:string;job?:string}>}) {
+  const {ref,job}=await searchParams;
+  const opening=job?(await getPublicJobs()).find(j=>j.id===job):undefined;
   const referral=typeof ref==="string"&&/^[a-f0-9]{24}$/.test(ref)?ref:"";
   return (
     <section className={`${styles.shell} ${styles.interior} ${styles.inquiryLayout}`}>
@@ -25,7 +27,8 @@ export default async function Nurses({searchParams}:{searchParams:Promise<{ref?:
       </div>
       <div id="signup" className={styles.panel}>
         <h2>Sign up for work opportunities</h2>
-        <Signup referral={referral}><RoleFields single={false} /><StaffSpecialties /></Signup>
+        {job&&<p role="status">{opening?"Applying for "+opening.specialty+" "+opening.nurseType+" · "+opening.city+" "+opening.state+" · "+opening.weeks+" weeks":"This contract is no longer available. You can still submit a general application."}</p>}
+        <Signup key={opening?.id} job={opening?.id} referral={referral}><RoleFields single={false} /><StaffSpecialties /></Signup>
         <details id="inquiry" className="mt-6 border-t border-slate-200 pt-5">
           <summary className="text-sm font-semibold text-teal-900">Ask a question without signing up</summary>
           <InquiryForm type="NURSE" />

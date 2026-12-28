@@ -13,7 +13,9 @@ import { hashPassword, validateNewPassword } from "@/lib/password";
 import { authenticateUser } from "@/lib/auth";
 import {readPlan} from "@/lib/activation-skills";
 import {activateRecord,sendOpenSkills} from "@/lib/activate-staff";
-import { sendApplicationEmails, sendInvitation } from "@/lib/staff-mail";
+import { getPublicJobs } from "@/lib/data/public-jobs";
+import {enqueue,office} from "@/lib/workflow-mail";
+import { sendInvitation, dispatchWorkflowMail } from "@/lib/staff-mail";
 import { createSession } from "@/lib/session";
 
 const person=z.object({
@@ -42,17 +44,26 @@ export async function applyForWork(_:Outcome,form:FormData):Promise<Outcome>{
   const next=validateNewPassword(form);
   if(!next.password) return {error:next.error};
   const {email}=parsed.data;
+  const job=value(form,"job");
+  const opening=job?(await getPublicJobs()).find(j=>j.id===job):undefined;
+  if(job&&!opening)return {error:"This opening has closed. Return to Travel contracts or start a general application."};
+  if(job&&preference==="Registry")return {error:"Choose travel or both to apply for this contract."};
+  const summary=opening?["Travel application",opening.specialty+" "+opening.nurseType,opening.city,opening.state,opening.startsAt.toLocaleDateString("en-US",{timeZone:"America/Los_Angeles"}),opening.weeks+" weeks",opening.id].filter(Boolean).join(" · "):"";
   try {
     const passwordHash=await hashPassword(next.password);
     if(!await unavailable(email)){
       const referral=value(form,"referral");
       const {count}=await prisma.$transaction(async tx=>{
         const result=await tx.staffEnrollment.createMany({
-          data:[{...parsed.data,preference,notes,passwordHash,
+          data:[{...parsed.data,preference,notes:[summary,notes].filter(Boolean).join("\n"),passwordHash,
             travelAlerts: form.get("travelAlerts") === "yes",
             registryAlerts: form.get("registryAlerts") === "yes",
           }],skipDuplicates:true
         });
+        if(result.count){
+          await enqueue(tx,email,"Stat Workforce received your application",["Thank you for applying to Stat Workforce. Your application is ready for review.",summary,"If invited, you’ll receive a separate activation email.","Questions? Call (661) 235-3941."].filter(Boolean).join("\n\n"));
+          await enqueue(tx,office,"New Stat Workforce nursing application",["A nursing application is ready for review.",summary,"https://statworkforce.com/admin/staff"].filter(Boolean).join("\n\n"));
+        }
         if(result.count&&/^[a-f0-9]{24}$/.test(referral)){
           const referrer=await tx.user.findFirst({where:{...team(false),referralCode:referral},select:{id:true}});
           const application=referrer&&await tx.staffEnrollment.findUnique({where:{email},select:{id:true}});
@@ -60,7 +71,7 @@ export async function applyForWork(_:Outcome,form:FormData):Promise<Outcome>{
         }
         return result;
       });
-      if (count) after(() => sendApplicationEmails(email));
+      if (count) after(dispatchWorkflowMail);
     }
   } catch {return {error:"Couldn’t save your application. Try again or call (661) 235-3941."};}
   revalidatePath("/admin/staff");

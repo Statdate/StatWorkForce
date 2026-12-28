@@ -1,3 +1,5 @@
+import {contracts,scheduleContract} from "@/lib/data/contracts";
+import {expireOffers} from "@/lib/data/expire-offers";
 import {deadlineList,deadlineSelect} from "@/lib/staff-deadlines";
 import {checklist} from "@/lib/credential-tracker";
 import { responseWindow } from "@/lib/staff-openings";
@@ -22,6 +24,7 @@ export async function GET(){
   const u=await mobileOwner();
   if(!u)return json({error:"Sign in as agency owner."},401);
   const now=new Date();
+  await expireOffers(now);
   const [staff,rows,alerts,deadlines]=await Promise.all([
     roster(false),
     prisma.agencyRequest.findMany({
@@ -37,7 +40,7 @@ export async function GET(){
     id:c.id,name:checkName(c),key:c.key,version:c.updatedAt,completed:c.completedOn,expires:c.expires,facility:!!c.facilityId
   }))}));
   const requests=rows.map(r=>({
-    confirmedNames:r.responses.filter(a=>a.acceptedAt&&a.matchedAt&&!a.declinedAt).map(a=>a.worker.firstName+" "+a.worker.lastName),id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.unit,
+    confirmedNames:r.responses.filter(a=>a.acceptedAt&&a.matchedAt&&!a.declinedAt).map(a=>a.worker.firstName+" "+a.worker.lastName),id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.contractId?"Travel shift · "+r.unit:r.unit,
     role:r.nurseType,specialty:r.specialty,when:shift(r),weeks:r.weeks,weeklyHours:r.weeklyHours,
     notes:[...r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).flatMap(a=>{
       const w=staff.find(w=>w.id===a.workerId);
@@ -50,13 +53,13 @@ export async function GET(){
     })),
     candidates:staff.flatMap(w=>{
       const a=r.responses.find(x=>x.workerId===w.id);
-      if(!a?.matchedAt&&!fit(w,r,true))return [];
+      if(!a?.matchedAt&&(r.contractId||!fit(w,r,true)))return [];
       return [{worker:w.id,available:fit(w,r,!r.weeks&&!!a?.interestedAt),interested:!!a?.interestedAt,
         clearance:clearanceSummary(w,r,now),declined:!!a?.declinedAt,offer:a?.matchedAt??null,accepted:a?.acceptedAt??null,
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];
     }).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer)||Number(b.interested)-Number(a.interested)||Number(b.available)-Number(a.available))
   }));
-  return json({workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:ownerInterestPushEnabled()||process.env.EXPO_PUSH_ENABLED==="true"});
+  return json({contracts:await contracts(),workers,requests,alerts,today:localDate(now),options:{...catalog[1],...catalog[2]},cards:await timecards(),push:ownerInterestPushEnabled()||process.env.EXPO_PUSH_ENABLED==="true"});
 }
 const command=z.strictObject({id:z.string().min(1).max(100),version:z.string().length(64),action:z.enum(["review","match","release","retry","confirm"]),
   worker:z.string().max(100).optional(),confirmed:z.literal("yes").optional(),offer:z.iso.datetime().optional(),accepted:z.iso.datetime().optional(),coordinated:z.literal("yes").optional()});
@@ -64,6 +67,11 @@ export async function POST(req:Request){
   const owner=await mobileOwner();
   if(!owner)return json({error:"Sign in as agency owner."},401);
   const body=await req.json().catch(()=>null);
+  if(body?.action==="schedule"){
+    const result=await scheduleContract(body);
+    if(result.message)after(async()=>{await Promise.allSettled([dispatchShiftNotices(),processEmployeePushes()]);});
+    return json(result,result.error?409:200);
+  }
   if(body?.action==="check"){
     const input=z.strictObject({action:z.literal("check"),worker:z.string().min(1),key:z.string(),id:z.string().optional(),version:z.iso.datetime().optional(),date:z.iso.date().optional(),renew:z.iso.date().optional()}).safeParse(body);
     if(!input.success||![1,2].includes(categoryOf(input.data.key)))return json({error:"Check item and dates."},400);
@@ -88,7 +96,7 @@ export async function POST(req:Request){
   try{
     const message=await prisma.$transaction(tx=>changeRequest(tx,form),{isolationLevel:"Serializable"});
     for(const path of ["/admin","/admin/staff","/hospital","/worker","/jobs"])revalidatePath(path);
-    if(message.startsWith("Volunteer confirmed."))after(dispatchShiftNotices);
+    if(message.startsWith("Volunteer confirmed.")||message.startsWith("Match removed."))after(dispatchShiftNotices);
     if(message.startsWith("Match saved.")||message==="Email retry queued.")after(async()=>{await Promise.allSettled([dispatchShiftNotices(),processEmployeePushes()]);});
     return (message.startsWith("Request changed")||(body.action==="confirm"&&!message.startsWith("Volunteer confirmed.")))?json({error:message},409):json({message});
   }catch(e){

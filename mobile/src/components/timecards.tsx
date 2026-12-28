@@ -1,5 +1,5 @@
 import {historyWeeks} from "@/lib/work-queue";
-import {useState} from "react";
+import {useRef,useState} from "react";
 import {View} from "react-native";
 import {recordTime,workspace,type Timecard} from "@/lib/api";
 import {Card,Tag,Txt,Btn,Message,Field,palette} from "./employee-ui";
@@ -19,11 +19,11 @@ function Missing({card,send,busy}:{card:Timecard;send:(body:object)=>Promise<boo
   const active=keys.filter(k=>entries[k]);
   if(!open)return <Btn title="Request a time correction" secondary onPress={()=>toggle(true)}/>;
   return <>
-    <Txt bold>Correct clock in or out, or add missing punches. Leave existing lunches blank. Use Pacific time.</Txt>
+    <Txt bold>Correct clock in, clock out or both. Only add missing lunch punches. Use Pacific time and the next date after midnight.</Txt>
     {keys.map(k=>{
       const entry=entries[k];
       return <View key={k} style={{gap:5}}>
-        <Btn title={(entry?"Remove ":"Add ")+labels[k]} secondary onPress={()=>set({...entries,[k]:entry?undefined:{date:"",time:""}})}/>
+        <Btn title={(entry?"Undo ":(k==="clockIn"||k==="clockOut")?"Set ":"Add ")+labels[k]} secondary onPress={()=>set({...entries,[k]:entry?undefined:{date:"",time:""}})}/>
         {entry?<><ExpirationCalendar label={labels[k]+" date"} value={entry.date} onChange={date=>set({...entries,[k]:{...entry,date}})}/>
           <Field label={labels[k]+" · 24-hour time"} placeholder="13:45" maxLength={5} value={entry.time} onChangeText={time=>set({...entries,[k]:{...entry,time}})}/></>:null}
       </View>;
@@ -40,12 +40,15 @@ function Missing({card,send,busy}:{card:Timecard;send:(body:object)=>Promise<boo
 type Reload=()=>Promise<void>;
 function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initiallyOpen?:boolean;reload?:Reload;reviewReload?:Reload}){
   const [open,toggle]=useState(initiallyOpen),[busy,set]=useState(false),[msg,tell]=useState("");
+  const [verified,verify]=useState("");
+  const submitting=useRef(false);
   async function run(fn:()=>Promise<unknown>){
-    if(busy)return false;
+    if(busy||submitting.current)return false;
+    submitting.current=true;
     set(true);tell("");
     try{await fn();return true;}
     catch(e){tell(e instanceof Error?e.message:"Check your timecard before retrying.");return false;}
-    finally{await (reload??reviewReload)?.();set(false);}
+    finally{try{await (reload??reviewReload)?.();}finally{submitting.current=false;set(false);}}
   }
   const send=(body:object)=>run(()=>workspace(body));
   const expanded=open||!!pending(c)||!!(reload&&c.actions.length);
@@ -64,7 +67,9 @@ function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initi
       <Txt bold>Correction · {r.approved===null?"Pending":r.approved?"Approved":"Declined"}</Txt>
       <Txt muted>{r.submitted}</Txt><Txt>{r.reason}</Txt>
       {r.times.map(t=><Txt key={t}>{t}</Txt>)}
-      {reviewReload&&r.approved===null?<><Btn title="Approve late punches" disabled={busy} onPress={()=>void send({action:"reviewLate",id:r.id,approve:true})}/>
+      {r.warning?<Message text={r.warning}/>:null}
+      {reviewReload&&r.approved===null?<>{r.warning?<Btn title={verified===r.id?"Dates and hours checked · Undo":"I checked dates and hours with the employee"} secondary onPress={()=>verify(verified===r.id?"":r.id)}/>:null}
+        <Btn title="Approve late punches" disabled={busy||!!r.warning&&verified!==r.id} onPress={()=>void send({action:"reviewLate",id:r.id,approve:true,...(r.warning?{verified:verified===r.id}:{})})}/>
         <Btn secondary title="Decline late punches" disabled={busy} onPress={()=>void send({action:"reviewLate",id:r.id,approve:false})}/></>:null}
     </View>)}
     {reload&&!pending(c)&&c.corrections?<Missing card={c} send={send} busy={busy}/>:null}</>:null}

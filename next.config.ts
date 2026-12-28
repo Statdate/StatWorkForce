@@ -13,6 +13,7 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  deploymentId: process.env.RENDER_GIT_COMMIT || undefined,
   async headers() {
     return [
       { source: "/(.*)", headers: SECURITY_HEADERS },

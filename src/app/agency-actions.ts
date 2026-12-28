@@ -69,7 +69,7 @@ export async function submitRequest(form: FormData) {
           +prior.startsAt!==+slot.startsAt||+prior.endsAt!==+slot.endsAt||prior.weeks!==data.weeks||prior.weeklyHours!==data.weeklyHours;
         if(revised&&prior.responses.length)return "Staff have responded. Cancel and repost to change shift details.";
         const changed = await tx.agencyRequest.updateMany({
-          where: {id:edit, agencyListing:false, clientId: client.id, closedAt:null, startsAt:{gt:new Date()}, responses:{none:{matchedAt:{not:null}}}},
+          where: {id:edit, agencyListing:false, contractId:null, clientId: client.id, closedAt:null, startsAt:{gt:new Date()}, responses:{none:{matchedAt:{not:null}}}},
           data: {...data, reviewedAt: null},
         });
         if (!changed.count) return "This request has changed or received a response. Refresh to see its status.";
@@ -97,7 +97,7 @@ export async function cancelRequest(form: FormData) {
   const { client } = await clientUser();
   await save("/hospital", async tx => {
     const result = await tx.agencyRequest.updateMany({
-      where: { id: value(form,"id"), agencyListing:false, clientId: client.id, closedAt: null, startsAt: { gt: new Date() }, responses: { none: { matchedAt: { not: null } } } },
+      where: { id: value(form,"id"), agencyListing:false, contractId:null, clientId: client.id, closedAt: null, startsAt: { gt: new Date() }, responses: { none: { matchedAt: { not: null } } } },
       data: { closedAt: new Date() },
     });
     if(result.count)await alertOwner(tx,"Request cancelled",client.facilityName);
@@ -128,7 +128,7 @@ export async function availability(form: FormData) {
         const updated = await tx.agencyAvailability.updateMany({ where: { id: edit, workerId: user.id }, data: slot });
         if (!updated.count) return "Availability changed. Refresh and try again.";
       } else await tx.agencyAvailability.create({ data: { ...slot, workerId: user.id } });
-      await alertOwner(tx,"Availability updated",user.firstName+" "+user.lastName);
+      await alertOwner(tx,"Availability updated",user.firstName+" "+user.lastName,undefined,undefined,user.id);
       return null;
     }, { isolationLevel: "Serializable" });
     if (error) return { error };

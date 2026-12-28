@@ -27,7 +27,7 @@ export async function saveHours(input:unknown,workerId:string) {
       }) : [];
       if(added.length){
         const w=await tx.user.findUniqueOrThrow({where:{id:workerId},select:{firstName:true,lastName:true}});
-        await alertOwner(tx,"Availability posted",w.firstName+" "+w.lastName+" · "+added.length+" dates");
+        await alertOwner(tx,"Availability posted",w.firstName+" "+w.lastName+" · "+added.length+" dates",undefined,undefined,workerId);
       }
       return {added,skipped};
     },{isolationLevel:"Serializable"});

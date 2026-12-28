@@ -5,7 +5,7 @@ import { useState,useTransition,type ReactNode } from "react";
 import { NewPasswordFields,inputClass,submitClass } from "../../login/fields";
 import { applyForWork,type Outcome } from "../../enrollment";
 
-export function Signup({children,referral}:{children:ReactNode;referral?:string}){
+export function Signup({children,referral,job}:{children:ReactNode;referral?:string;job?:string}){
   const [state,set]=useState<Outcome>({});
   const [pending,run]=useTransition();
   if(state.message)return <div role="status" className="mt-5 space-y-4 rounded-xl bg-teal-50 p-5 text-sm leading-6 text-teal-950">
@@ -16,13 +16,14 @@ export function Signup({children,referral}:{children:ReactNode;referral?:string}
     const data=new FormData(e.currentTarget);
     run(async()=>set(await applyForWork({},data)));
   }}>
+    {job&&<input type="hidden" name="job" value={job}/>}
     <div className="grid gap-3 sm:grid-cols-2">
       <label>First name<input name="firstName" autoComplete="given-name" className={inputClass} maxLength={60} required /></label>
       <label>Last name<input name="lastName" autoComplete="family-name" className={inputClass} maxLength={60} required /></label>
     </div>
     <label className="block">Email<input type="email" name="email" autoComplete="username" className={inputClass} maxLength={254} required /></label>
     <div className="grid gap-3">{children}</div>
-    <label className="block">Work preference<select className={inputClass} name="preference" defaultValue="Both">
+    <label className="block">Work preference<select className={inputClass} name="preference" defaultValue={job?"Travel":"Both"}>
       <option value="Both">Registry & travel</option><option value="Registry">Registry shifts</option><option value="Travel">Travel contracts</option>
     </select></label>
     <label className="block">Experience & preferred location (optional)<textarea className={inputClass+" py-3 font-normal"} name="notes" rows={2} maxLength={600} placeholder="PACU, 3 years • Santa Clarita"/></label>

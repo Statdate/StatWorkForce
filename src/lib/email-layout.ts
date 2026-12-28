@@ -1,6 +1,7 @@
 const escapeHtml = (s:string) => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 const site = "https://statworkforce.com";
 const actions: Record<string,string> = {
+  "/admin/inquiries":"Review inquiries", "/worker/portal/assignments":"My assignments", "/worker/timecards":"Review timecard",
   "/login/recover-hospital":"Reset hospital password",
   "/admin":"Review staffing", "/hospital":"View hospital requests",
   "/hospital-intake":"Complete hospital profile",

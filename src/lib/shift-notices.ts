@@ -36,7 +36,7 @@ async function sendOne(id:string,deliver:Deliver){
   const users=c.portalHospital?.users;
   const hospitalEmail=c.staffingContactEmail?.trim()||(users?.length===1?users[0].email:null);
   const email=offer||confirmed?worker.email:interest||kind==="admin"?(process.env.AGENCY_ADMIN_EMAIL?.trim()||"anthony@statworkforce.com"):hospitalEmail;
-  const label=r.weeks?"travel assignment":"shift";
+  const label=r.contractId?"travel shift":r.weeks?"travel assignment":"shift";
   const volunteer=!r.weeks&&!r.agencyListing&&!!response.interestedAt&&!!response.acceptedAt;
   const name=(worker.firstName+" "+worker.lastName).replace(/\s+/g," ").trim();
   const headline=interest ? name+(r.weeks?" expressed interest in a travel assignment":" volunteered for a shift")
@@ -55,7 +55,7 @@ async function sendOne(id:string,deliver:Deliver){
     remaining?"This shift is underway. Coverage is for the remaining hours only.":"",
     interest?"Review the nurse and the request before confirming a match.":
       offer?"Sign in with your staff email. Only you can respond to this offer.":
-      "Stat Workforce will confirm final clearance and reporting instructions separately.",
+      r.weeks?"The first shift is confirmed. Check your assignments for additional scheduled dates.":"This shift is confirmed. Contact Stat Workforce for reporting instructions.",
     site+(offer||confirmed?"/worker?job="+encodeURIComponent(r.id):interest||kind==="admin"?"/admin?edit="+encodeURIComponent(r.id):"/hospital"),
     offer?"Wait for final confirmation from Stat Workforce before reporting.":""
   ].filter(Boolean).join("\n\n");

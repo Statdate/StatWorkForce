@@ -52,3 +52,15 @@ export function monday(date:Date){
   return addDays(day,-((new Date(day).getUTCDay()+6)%7));
 }
 export const stamp=(date:Date)=>date.toLocaleString("en-US",{timeZone:"America/Los_Angeles",timeZoneName:"short",hourCycle:"h23"});
+
+export function correctionWarning(events:Punch[], slot:{startsAt:Date;endsAt:Date}) {
+  const first=events[0], last=events.at(-1);
+  if(!first||!last)return "";
+  const span=+last.recordedAt- +first.recordedAt;
+  const hour=3600000;
+  if(span>16*hour||span>+slot.endsAt- +slot.startsAt+4*hour||
+    +first.recordedAt<+slot.startsAt-4*hour||+last.recordedAt>+slot.endsAt+4*hour){
+    return "Unusual correction · "+duration(span)+" between first and last punches. Check dates, overnight hours and meal breaks before approving.";
+  }
+  return "";
+}

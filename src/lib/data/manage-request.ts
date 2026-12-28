@@ -1,3 +1,7 @@
+import {clearanceGaps} from "@/lib/credential-tracker";
+import {expireOffers} from "./expire-offers";
+import {enqueue} from "../workflow-mail";
+import {shift} from "../shift-time";
 import "server-only";
 import { responseWindow } from "@/lib/staff-openings";
 import { createHash } from "node:crypto";
@@ -11,9 +15,10 @@ export function requestVersion(r:AgencyRequest & {responses:AgencyResponse[]}){
 }
 export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     const requestId=value(form,"id"),workerId=value(form,"worker"),action=value(form,"action"),demo=false;
+    await expireOffers(new Date(),tx,requestId);
     const request = await tx.agencyRequest.findFirst({
       where: { id: requestId, client: { isDemo: demo, archivedAt: null,status:{not:"INACTIVE"} }, closedAt: null, AND:action==="confirm"?responseWindow(new Date()):{startsAt:{gt:new Date()}} },
-      include: { responses: true },
+      include: { responses: true, client:{select:{facilityName:true,clearanceKeys:true}} },
     });
     if (!request) return "That request is no longer open.";
     if(requestVersion(request)!==value(form,"version"))return "Request changed. Review the updated shift before continuing.";
@@ -29,10 +34,20 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
         data:{attempts:0,nextAttemptAt:new Date()}});
       return retry.count?"Email retry queued.":"No failed emails to retry.";
     }
+    if(request.contractId&&action!=="release"&&action!=="retry")return "Manage this shift in Travel schedules.";
     if (action === "release" && response?.matchedAt) {
       if(value(form,"offer")!==response.matchedAt.toISOString() || value(form,"accepted")!==(response.acceptedAt?.toISOString()??""))
         return "The offer changed. Review the latest status before removing it.";
       if(response.acceptedAt&&value(form,"coordinated")!=="yes")return "Coordinate cancellation first.";
+      if(request.weeks&&await tx.agencyRequest.findFirst({where:{contractId:request.id,closedAt:null,responses:{some:{workerId,matchedAt:{not:null}}}}}))return "Remove this nurse’s additional travel shifts before cancelling the contract.";
+      if(request.contractId)await tx.agencyRequest.update({where:{id:request.id},data:{closedAt:reviewedAt}});
+      if(response.acceptedAt){
+        const nurse=await tx.user.findUniqueOrThrow({where:{id:workerId},select:{email:true}});
+        const details=request.client.facilityName+" · "+request.unit+"\n"+shift(request);
+        const title=request.weeks?"Travel assignment cancelled":"Shift cancelled";
+        if(nurse.email)await enqueue(tx,nurse.email,title+" | Stat Workforce",title+". Do not report for this assignment.\n\n"+details+"\n\nQuestions? Call (661) 235-3941.");
+        await tx.notification.create({data:{userId:workerId,type:"GENERAL",title,body:details,payload:{cancelled:true}}});
+      }
       await tx.shiftNotice.deleteMany({where:key});
       if (response.interestedAt && request.weeks) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
       else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });
@@ -46,6 +61,7 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
     await tx.shiftNotice.deleteMany({where:key});
     if(confirm){
+      if(clearanceGaps(worker,request,reviewedAt))return "Clearance incomplete. Review the nurse’s checklist and facility clearance before confirming.";
       await tx.agencyResponse.update({where:{requestId_workerId:key},data:{matchedAt:reviewedAt,acceptedAt:reviewedAt}});
       await tx.shiftNotice.createMany({data:["confirmation","hospital","admin"].map(kind=>({...key,kind}))});
       await tx.agencyRequest.update({where:{id:requestId},data:{reviewedAt}});

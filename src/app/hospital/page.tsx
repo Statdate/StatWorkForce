@@ -1,3 +1,6 @@
+import {contractDates} from "@/lib/contract-calendar";
+import {localDate} from "@/lib/shift-time";
+import {expireOffers} from "@/lib/data/expire-offers";
 import { RequestGroup } from "./request-group";
 import { StaffingRefresh } from "@/app/staffing-refresh";
 import { RefreshBoard } from "@/components/refresh-board";
@@ -16,6 +19,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   const { tab, notice, edit } = await searchParams;
 
   const now = new Date();
+  await expireOffers(now);
   const requests = await prisma.agencyRequest.findMany({
     where: { clientId: client.id, agencyListing:false }, orderBy: { createdAt: "desc" },
     include: { responses: {
@@ -24,9 +28,9 @@ export default async function HospitalPage({ searchParams }: PageProps) {
       orderBy:{acceptedAt:"asc"}
     }, _count: { select: { responses: { where: { matchedAt: { not: null } } } } } },
   });
-  const current = requests.find(r=>r.id===edit && !r.closedAt && r.startsAt>now && !r._count.responses);
+  const current = requests.find(r=>r.id===edit && !r.contractId && !r.closedAt && r.startsAt>now && !r._count.responses);
   const travel = current ? !!current.weeks : tab === "travel";
-  const active = (r:typeof requests[number])=>!r.closedAt && r.endsAt>now;
+  const active = (r:typeof requests[number])=>!r.closedAt && (r.weeks ? contractDates(r.startsAt,r.weeks).last>=localDate(now) : r.endsAt>now);
   const groups = [
     { past: false, items: requests.filter(active).sort((a,b)=>+a.startsAt-+b.startsAt) },
     { past: true, items: requests.filter(r=>!active(r)) },
@@ -64,9 +68,9 @@ export default async function HospitalPage({ searchParams }: PageProps) {
             {items.map(r => {
               const count = r._count.responses;
               const accepted=r.responses.length;
-              const status = r.closedAt ? "Cancelled" : r.endsAt <= now ? "Ended" : count ? accepted+" of "+r.quantity+" accepted"+(count>accepted?" · "+(count-accepted)+" pending":"") : r.reviewedAt ? "Under review" : "Submitted";
+              const status = r.closedAt ? "Cancelled" : !active(r) ? "Ended" : count ? accepted+" of "+r.quantity+" accepted"+(count>accepted?" · "+(count-accepted)+" pending":"") : r.reviewedAt ? "Under review" : "Submitted";
               return <article key={r.id} className={card + " space-y-3"}>
-                <div className={line}><b>{r.weeks ? "Travel" : "Registry"}</b><span className={active(r)?pill:"rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"}>{status}</span></div>
+                <div className={line}><b>{r.contractId?"Travel shift":r.weeks ? "Travel" : "Registry"}</b><span className={active(r)?pill:"rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"}>{status}</span></div>
                 <ShiftInfo item={r} />
                 {!r.closedAt && accepted>0 && <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-teal-950">
                   <p className="text-xs font-semibold uppercase tracking-wide">Assigned staff</p>
@@ -77,9 +81,9 @@ export default async function HospitalPage({ searchParams }: PageProps) {
                   </ul>
                 </div>}
                 {r.notes && <p className={small + " break-words"}>{r.notes}</p>}
-                {!r.closedAt && !count && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
+                {!r.contractId && !r.closedAt && !count && r.startsAt > now && <Link className={subtle} href={"/hospital?edit="+r.id}>Edit request</Link>}
                 {!r.closedAt && count>0 && r.startsAt > now && <p className={small}>Contact Stat Workforce to change the shift.</p>}
-                {!r.closedAt && !count && r.startsAt > now && <details><summary className={subtle}>Cancel request</summary>
+                {!r.contractId && !r.closedAt && !count && r.startsAt > now && <details><summary className={subtle}>Cancel request</summary>
                   <form action={cancelRequest} className="mt-3"><button className={button} name="id" value={r.id}>Confirm cancellation</button></form>
                 </details>}
               </article>;

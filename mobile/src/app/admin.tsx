@@ -1,4 +1,5 @@
 import {requestQueue,volunteers} from "@/lib/work-queue";
+import {TravelSchedule} from "@/components/travel-schedule";
 import {WorkerTasks} from "@/components/tasks";
 import {Portal} from "@/components/portal";
 import {Timecards} from "@/components/timecards";
@@ -53,7 +54,7 @@ function VolunteerList({request,busy,approve}:{request:StaffingRequest;busy:bool
         <Txt bold size={17}>{v.name}</Txt>
         <Txt muted>{eligible?.clearance??"Check active status, specialty or schedule conflict."}</Txt>
         {eligible?review===v.worker?<View style={{gap:6}}>
-          <Txt>Confirm {v.name} for {request.started?"remaining hours at ":""}{request.facility} · {request.when}? This notifies the nurse and hospital. Verify clearance separately.</Txt>
+          <Txt>Confirm {v.name} for {request.started?"remaining hours at ":""}{request.facility} · {request.when}? This notifies the nurse and hospital. Clearance must be complete.</Txt>
           <Btn title={request.started?"Confirm remaining hours":"Confirm assignment"} disabled={busy} onPress={()=>{choose("");approve(v.worker);}}/>
           <Btn title="Cancel" secondary disabled={busy} onPress={()=>choose("")}/>
         </View>:<Btn title="Approve" disabled={busy} onPress={()=>choose(v.worker)}/>:null}
@@ -94,10 +95,14 @@ export default function Admin(){
       const data=content.data;
       // Previous releases only sent requestId. Resolve it against the owner board.
       const id=typeof data?.requestId==="string"?data.requestId.trim():"";
-      if(!id&&data?.admin!==true)return;
+      if(!data||(!id&&data.admin!==true))return;
       if(lastTap.current===identifier)return;
       lastTap.current=identifier;
-      openAlert(id);
+      if(data.destination==="Timecards"||data.destination==="Workers"){
+        const worker=typeof data.workerId==="string"?data.workerId:"";
+        markAlert(true);tell("");setMode("all");search("");
+        select(data.destination==="Workers"?worker:id);show(data.destination);void load();
+      }else openAlert(id);
     };
     const sub=Notifications.addNotificationResponseReceivedListener(open);
     const incoming=Notifications.addNotificationReceivedListener(notification=>{
@@ -107,7 +112,7 @@ export default function Admin(){
     const last=Notifications.getLastNotificationResponse();
     if(last)open(last);
     return ()=>{sub.remove();incoming.remove();};
-  },[openAlert]);
+  },[openAlert,load]);
   useEffect(()=>{
     if(Platform.OS==="web"||opening||!board||!lastTap.current)return;
     // Leave the tap pending if the biometric lock interrupts navigation.
@@ -124,7 +129,7 @@ export default function Admin(){
   }
   const detail=board?.requests.find(r=>r.id===selected);
   const urgent=board?.requests.find(r=>r.started&&volunteers(r).length>0);
-  const workers=board?.workers.filter(w=>[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
+  const workers=board?.workers.filter(w=>fromAlert&&selected&&tab==="Workers"&&!query.trim()?w.id===selected:[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
   const {requests,reviewCount,volunteerShifts}=requestQueue(board?.requests??[],mode,query);
   return <CompactUI.Provider value={compact}><SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
     <View style={{paddingHorizontal:12,paddingVertical:6,gap:5}}>
@@ -141,7 +146,7 @@ export default function Admin(){
     <Screen key={tab+(tab==="Requests"?selected:"")} refresh={tab==="Settings"?undefined:load}>
       {tab==="Settings"?<AdminPreferences compact={compact} resize={resize}/>:null}
       {!board&&tab!=="Settings"?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
-      {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Staffing requests ({requests.length})</Txt>
+      {board&&tab==="Requests"&&!selected?<>{board.contracts?.map(c=><TravelSchedule key={c.id+c.worker} contract={c} load={load}/>)}<Txt bold size={22}>Staffing requests ({requests.length})</Txt>
         <Field label="Find a request" placeholder="Hospital, unit or nurse" value={query} onChangeText={search}/>
         <View style={[s.row,{flexWrap:"wrap"}]}>
           <Btn title="All" secondary={mode!=="all"} onPress={()=>setMode("all")}/>
@@ -182,7 +187,8 @@ export default function Admin(){
       {board&&tab==="Workers"?<>
         <Btn secondary title="Employee requests & documents" onPress={()=>{markAlert(false);show("Portal");}}/>
         <Btn title={"Shift timecards · "+board.cards.filter(c=>c.corrections?.some(v=>v.approved===null)).length+" pending"} secondary onPress={()=>{markAlert(false);show("Timecards");}}/>
-        <Field label="Find workers" placeholder="Name, specialty or phone" value={query} onChangeText={search}/>
+        <Field label="Find workers" placeholder="Name, specialty or phone" value={query} onChangeText={value=>{markAlert(false);select("");search(value);}}/>
+        {fromAlert&&selected?<Btn secondary title="Show all workers" onPress={()=>{markAlert(false);select("");search("");}}/>:null}
         <Txt muted>{workers.length} active workers</Txt>
         {workers.map(w=><Card key={w.id}>
           <Txt bold size={19}>{w.name} · {w.role}</Txt><Txt muted>{w.specialties.join(" · ")}</Txt><Call worker={w}/>
@@ -202,7 +208,7 @@ export default function Admin(){
           const id=a.payload?.requestId;
           const portal=a.payload?.portalId||/expense request|employee help request/i.test(a.title);
           const destination=portal?"Portal":/time ?card|punch|timesheet/i.test(a.title)?"Timecards":
-            /credential|license|employee|worker|application|staff profile/i.test(a.title)?"Workers":"Requests";
+            /availability|credential|license|employee|worker|application|staff profile/i.test(a.title)?"Workers":"Requests";
           const content=<Card>
             <Txt bold>{a.title}</Txt>{a.body?<Txt>{a.body}</Txt>:null}
             <Txt muted size={13}>{new Date(a.sentAt).toLocaleString()}</Txt>
@@ -212,7 +218,7 @@ export default function Admin(){
             accessibilityLabel={[a.title,a.body,"View details"].filter(Boolean).join(". ")}
             onPress={()=>{
               if(id&&!portal&&destination!=="Timecards")return openAlert(id);
-              markAlert(true);select(destination==="Timecards"?id||"":a.payload?.portalId||"");search("");tell("");setMode("all");show(destination);void load();
+              markAlert(true);select(destination==="Workers"?a.payload?.workerId||"":destination==="Timecards"?id||"":a.payload?.portalId||"");search("");tell("");setMode("all");show(destination);void load();
             }} style={({pressed})=>({opacity:pressed?0.65:1})}>
             {content}
           </Pressable>;

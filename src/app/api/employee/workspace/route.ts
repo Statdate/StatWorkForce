@@ -14,7 +14,7 @@ const time=z.string().max(20).optional();
 const command=z.discriminatedUnion("action",[
   z.strictObject({action:z.literal("specialties"),original:z.array(id).max(100),selected:z.array(id).min(1).max(100)}),
   z.strictObject({action:z.literal("late"),requestId:id,reason:z.string().trim().min(1).max(600),clockIn:time,mealStart:time,mealEnd:time,clockOut:time}),
-  z.strictObject({action:z.literal("reviewLate"),id,approve:z.boolean()}),
+  z.strictObject({action:z.literal("reviewLate"),id,approve:z.boolean(),verified:z.boolean().optional()}),
   z.strictObject({action:z.literal("onboarding"),worker:id}),
   z.strictObject({action:z.literal("deadlines"),worker:id,due:z.iso.date().nullable(),items:z.array(z.strictObject({id:z.string().max(300),due:z.string().max(10)})).min(1).max(500)})
 ]);
@@ -40,7 +40,7 @@ export async function POST(req:Request){
     const owner=await mobileOwner();
     if(!owner)return json({error:"Owner sign-in required."},401);
     if(body.action==="reviewLate"){
-      const result=await reviewLateFor(owner,body.id,body.approve);
+      const result=await reviewLateFor(owner,body.id,body.approve,body.verified);
       return result?json(result,409):json({message:body.approve?"Approved.":"Declined."});
     }
     if(body.action==="deadlines"){

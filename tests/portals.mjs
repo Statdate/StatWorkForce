@@ -78,6 +78,14 @@ test("public searches only show travel contracts, including old per diem searche
       assert.equal(await p.locator('select[name=kind]').count(),0);
       await fits(p);
     }
+    await open(p,"/jobs?specialty=ICU&state=NY");
+    await p.getByRole("link",{name:"Clear filters"}).first().click();
+    await p.waitForURL("**/jobs");
+    assert.equal(await p.locator("select[name=specialty]").first().inputValue(),"");
+    assert.equal(await p.locator("select[name=state]").first().inputValue(),"");
+    await p.locator('a[href*="job='+travel.id+'"]').first().click();
+    await p.waitForURL("**/nurses?job="+travel.id+"#signup");
+    assert.equal(await p.locator('input[name="job"]').first().inputValue(),travel.id);
     await open(p,"/per-diem");
     assert.equal(new URL(p.url()).pathname,"/nurses");
   }finally{
@@ -517,7 +525,10 @@ test("staff-visible registry request, admin review, provisional match, release a
   assert.equal((await action(latest,{action:"match",worker:jamie.id,confirmed:"yes"})).status,409);
   await processShiftNotices(capture);assert.equal(deliveries.length,2);
   await open(nurse,link);await button(nurse,"Accept offer").click();
-  await see(nurse,"Offer accepted.");assert.equal(await button(nurse,"Accept offer").count(),0);
+  await see(nurse,"Clearance incomplete.");
+  const restoreFirst=await prepareClearance(original.id);
+  await open(nurse,link);await button(nurse,"Accept offer").click();
+  await see(nurse,"Offer accepted.");await restoreFirst();assert.equal(await button(nurse,"Accept offer").count(),0);
   await processShiftNotices(async(...args)=>args[0]===email?"connection":capture(...args));
   assert.equal(deliveries.length,3);
   assert.equal(deliveries[2].to,"coordinator@example.invalid");
@@ -665,7 +676,10 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await open(client,"/hospital");
   const coverage=client.locator("article").filter({hasText:"Night coverage"});
   assert.equal(await coverage.getByText(/Jamie Example/).count(),0);
-  await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Volunteer confirmed.");
+  await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Clearance incomplete.");
+  const restoreNight=await prepareClearance(null);
+  await open(agency,"/admin");
+  await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Volunteer confirmed.");await restoreNight();
   await open(client,"/hospital");
   await see(coverage,"Jamie Example, RN");
   await open(p,"/worker");await see(p,"Confirmed · Clock in at shift start");
@@ -1615,8 +1629,30 @@ test("employee mobile API: private requests, profile, competencies and simulated
     state=await get();assert.ok(state.jobs.some(j=>j.id===privateJob.id));
     const stale=await post({action:"offer",id:privateJob.id,offer:new Date(0).toISOString(),decision:"accept"});
     assert.match((await stale.json()).message,/no longer/);
+    const restoreMobile=await prepareClearance(privateJob.id);
     assert.equal((await post({action:"offer",id:privateJob.id,offer:match.matchedAt.toISOString(),decision:"accept"})).status,200);
+    await restoreMobile();
     assert.ok((await db.agencyResponse.findUniqueOrThrow({where:{requestId_workerId:{requestId:privateJob.id,workerId:staff.id}}})).acceptedAt);
+    await db.agencyRequest.update({where:{id:privateJob.id},data:{weeks:4,weeklyHours:36}});
+    const ownerLogin=await fetch(api+"/token",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password:currentOwnerPassword})});
+    const auth={authorization:"Bearer "+(await ownerLogin.json()).token,"content-type":"application/json"};
+    const board=async()=>await (await fetch(api+"/admin",{headers:auth})).json();
+    const contract=(await board()).contracts.find(c=>c.id===privateJob.id);
+    assert.equal(contract.worker,staff.id);
+    const schedule=()=>fetch(api+"/admin",{method:"POST",headers:auth,body:JSON.stringify({action:"schedule",id:privateJob.id,worker:staff.id,
+      date:new Date(+base.startsAt+7*86400000).toISOString().slice(0,10),start:"19:00",end:"07:00",count:2})});
+    assert.equal((await schedule()).status,200);
+    assert.equal((await schedule()).status,409);
+    const dates=(await board()).contracts.find(c=>c.id===privateJob.id).dates;
+    assert.equal(dates.length,2);
+    const upcoming=await get();
+    assert.ok(dates.every(d=>upcoming.jobs.some(j=>j.id===d.id&&j.response.matchedAt)));
+    const {expireOffers}=createRequire(import.meta.url)("tsx/cjs/api").require("../src/lib/data/expire-offers.ts",import.meta.url);
+    const later=new Date(+base.startsAt+30*86400000);
+    await expireOffers(later,db,dates[0].id);
+    await expireOffers(later,db,privateJob.id);
+    assert.equal(await db.agencyResponse.count({where:{requestId:dates[0].id,matchedAt:{not:null}}}),0);
+    assert.equal(await db.agencyResponse.count({where:{requestId:privateJob.id,acceptedAt:{not:null},matchedAt:{not:null}}}),1);
     const assessment=state.skills.items.find(a=>!a.submittedAt&&!a.closedAt);
     if(assessment){
       assert.equal((await post({action:"skills",id:assessment.id,version:assessment.version,ratings:assessment.ratings.map(()=>-1),attest:true})).status,409);
@@ -1625,6 +1661,7 @@ test("employee mobile API: private requests, profile, competencies and simulated
       assert.equal((await post({action:"skills",id:assessment.id,version:assessment.version,ratings:assessment.ratings,attest:false})).status,409);
     }
   }finally{
+    await db.agencyRequest.deleteMany({where:{contractId:privateJob.id}});
     await db.agencyRequest.deleteMany({where:{id:{in:[privateJob.id,publicJob.id]}}});
     await db.agencyHospital.delete({where:{id:facility.id}});
     await db.user.update({where:{id:staff.id},data:{phone:staff.phone,pushRegistry:staff.pushRegistry,pushTravel:staff.pushTravel,expoPushToken:null}});
@@ -1687,8 +1724,9 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
     assert.ok((await notice.getAttribute("href")).includes("edit="+late.id));
     await notice.click();
     await agency.waitForURL("**/admin?edit="+late.id+"#request-"+late.id);
+    const restoreLate=await prepareClearance(late.id);
     await button(agency.locator("article").filter({hasText:"Remaining coverage"}),"Confirm remaining hours").click();
-    await see(agency,"Volunteer confirmed.");
+    await see(agency,"Volunteer confirmed.");await restoreLate();
     await open(staffPage,"/worker");
     await button(staffPage.locator("article").filter({hasText:"Remaining coverage"}),"Clock in").waitFor();
     await staffPage.close();
@@ -1937,4 +1975,52 @@ test("ten mobile staff and owner cycles on disposable timecards and portal recor
       assert.equal((await get(summary,staff)).requests.find(r=>r.id===decision.id).status,"RESOLVED");
     });
   }finally{await db.$disconnect();}
+});
+
+async function prepareClearance(requestId){
+  const {prisma:db}=createRequire(import.meta.url)("tsx/cjs/api").require("../src/lib/prisma.ts",import.meta.url);
+  const {id:workerId,credentialChecklist}=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
+  const {clientId,client}=await db.agencyRequest.findFirstOrThrow({where:requestId?{id:requestId}:{unit:"Night coverage"},include:{client:true}});
+  const scope=randomUUID();
+  const checks=await db.agencyCheck.findMany({where:{workerId,active:true}});
+  const files=await db.credential.findMany({where:{userId:workerId,deletedAt:null}});
+  const existingChecks={id:{in:checks.map(c=>c.id)}},existingFiles={id:{in:files.map(f=>f.id)}};
+  await db.user.update({where:{id:workerId},data:{credentialChecklist:["RN_LICENSE"]}});
+  await db.agencyCheck.updateMany({where:existingChecks,data:{active:false}});
+  await db.credential.updateMany({where:existingFiles,data:{deletedAt:new Date()}});
+  const fixture=await db.credential.create({data:{userId:workerId,type:"RN_LICENSE",reviewStatus:"verified",credentialNumber:"fixture",expirationDate:new Date(Date.now()+86400000*730)}});
+  await db.agencyCheck.createMany({data:[...new Set(["CLEARANCE",...client.clearanceKeys])].map(key=>({key,workerId,scope,facilityId:clientId,updatedBy:"fixture",completedOn:new Date(Date.now()-86400000)}))});
+  return async()=>{
+    await db.agencyCheck.deleteMany({where:{workerId,scope}});
+    await db.credential.delete({where:{id:fixture.id}});
+    await db.agencyCheck.updateMany({where:existingChecks,data:{active:true}});
+    await db.credential.updateMany({where:existingFiles,data:{deletedAt:null}});
+    await db.user.update({where:{id:workerId},data:{credentialChecklist}});
+  };
+}
+
+test("Audit regression for long corrections, weekly travel windows and mail retries",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {plannedDates}=load("../src/lib/contract-calendar.ts",import.meta.url);
+  const {correctionWarning}=load("../src/lib/time-sheet.ts",import.meta.url);
+  const first=new Date("2027-03-08T16:00:00Z");
+  const slots=plannedDates(first,3,"2027-03-15","19:00","07:00",2,first);
+  assert.equal(slots.length,2);
+  assert.equal(slots[0].startsAt.toISOString(),"2027-03-16T02:00:00.000Z");
+  assert.equal(plannedDates(first,3,"2027-03-15","19:00","07:00",3,first),null);
+  const punches=h=>[0,h].map(n=>({recordedAt:new Date(+slots[0].startsAt+n*3600000)}));
+  assert.equal(correctionWarning(punches(12),slots[0]),"");
+  assert.match(correctionWarning(punches(84),slots[0]),/84:00/);
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {enqueue,drainMail}=load("../src/lib/workflow-mail.ts",import.meta.url);
+  const recipient=randomUUID()+"@example.invalid";
+  const {id}=await enqueue(db,recipient,"Test","Test");
+  await drainMail(async to=>to===recipient?"failed":"accepted");
+  assert.equal((await db.workflowMail.findUniqueOrThrow({where:{id}})).attempts,1);
+  await db.workflowMail.update({where:{id},data:{nextAttemptAt:new Date(0)}});
+  let sent=0;
+  const send=async to=>{if(to===recipient)sent++;return "accepted";};
+  await Promise.all([drainMail(send),drainMail(send)]);
+  assert.equal(sent,1);
+  assert.equal(await db.workflowMail.count({where:{id}}),0);
 });

@@ -1,7 +1,7 @@
 // Hospital openings are staff-only. Keep agencyListing reserved for
 // agency-published jobs, including the public travel search.
 export function hospitalShifts(worker:{nurseType:string;specialties:string[]}) {
-  return {agencyListing:false,nurseType:worker.nurseType,specialty:{in:worker.specialties},
+  return {contractId:null,agencyListing:false,nurseType:worker.nurseType,specialty:{in:worker.specialties},
     client:{portalHospitalId:{not:null}}};
 }
 
@@ -9,6 +9,6 @@ export function hospitalShifts(worker:{nurseType:string;specialties:string[]}) {
 export function responseWindow(now:Date) {
   return {OR:[
     {startsAt:{gt:now}},
-    {agencyListing:false,weeks:null,endsAt:{gt:now},client:{portalHospitalId:{not:null}}}
+    {contractId:null,agencyListing:false,weeks:null,endsAt:{gt:now},client:{portalHospitalId:{not:null}}}
   ]};
 }

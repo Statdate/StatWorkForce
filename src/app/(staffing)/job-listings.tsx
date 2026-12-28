@@ -25,7 +25,7 @@ export async function JobListings({ title, description, filters }: {
       <h1>{title}</h1>
       {description && <p className={styles.jobsIntro}>{description}</p>}
       <div className={styles.careerSearch}>
-        <JobSearchForm filters={filters} />
+        <JobSearchForm key={JSON.stringify(filters)} filters={filters} />
         {filtered && <Link className={styles.clearFilters} href="/jobs">Clear filters</Link>}
       </div>
       {noMatches && (
@@ -55,7 +55,7 @@ export async function JobListings({ title, description, filters }: {
                 <small>Starts {startDate.format(job.startsAt)}</small>
               </div>
               <div className={styles.jobActions}>
-                <Link className={styles.primary} href={signup}>Apply</Link>
+                <Link className={styles.primary} href={`/nurses?job=${encodeURIComponent(job.id)}#signup`}>Apply</Link>
                 <Link className={styles.secondary} href={`/login/staff?job=${encodeURIComponent(job.id)}`}>Sign in</Link>
               </div>
             </article>

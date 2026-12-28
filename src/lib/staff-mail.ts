@@ -1,3 +1,4 @@
+import {drainMail} from "./workflow-mail";
 import "server-only";
 import { skillMail } from "./skill-mail";
 import { requestItems } from "./check-mail";
@@ -33,22 +34,9 @@ async function deliver(email:string, subject:string, text:string, html=brandedEm
   }
 }
 
-export async function sendApplicationEmails(email: string) {
-  const [receipt, notification] = await Promise.all([
-    deliver(email, "Stat Workforce received your application", [
-      "Thank you for applying to Stat Workforce. Your application is ready for our team to review.",
-      "If we invite you to the staff portal, you’ll receive a separate email with activation instructions.",
-      "Questions? Reply to this email or call (661) 235-3941.",
-    ].join("\n\n")),
-    deliver(user, "New Stat Workforce nursing application", [
-      "A new nursing application is ready for review.",
-      "Sign in to the Stat Workforce staff administration page to review it.",
-      "https://statworkforce.com/admin/staff",
-    ].join("\n\n")),
-  ]);
-  if (receipt !== "accepted" || notification !== "accepted") {
-    console.error("Staff application email delivery", { receipt, notification });
-  }
+export async function dispatchWorkflowMail(){
+  if(!mailReady())return;
+  try{await drainMail(deliver);}catch{console.error("Workflow mail sweep interrupted. Will retry.");}
 }
 
 export async function sendInvitation(email:string, link:string, mode:"migrate"|"confirm"|"setup") {
@@ -72,6 +60,7 @@ export function testStaffMail(reference:string){
 }
 
 export async function dispatchShiftNotices(){
+  await dispatchWorkflowMail();
   if(!mailReady())return;
   try{await processShiftNotices(deliver);}
   catch{console.error("Shift notification processing failed. Pending notices will retry.");}

@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
  * would parse Expo's per-ticket errors (DeviceNotRegistered, etc.) and clear
  * the stored token — noted in README as a follow-up.
  */
-export async function sendPushToUser(userId: string, title: string, body: string, data?:{admin:true;requestId:string|null}, expectedToken?:string|null) {
+export async function sendPushToUser(userId: string, title: string, body: string, data?:{admin:true;requestId:string|null;workerId?:string|null;destination?:"Workers"|"Timecards"|"Requests"}, expectedToken?:string|null) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { expoPushToken: true },

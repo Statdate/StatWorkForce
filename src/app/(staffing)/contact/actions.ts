@@ -1,5 +1,8 @@
 "use server";
 
+import {enqueue,office} from "@/lib/workflow-mail";
+import {dispatchWorkflowMail} from "@/lib/staff-mail";
+import {after} from "next/server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -30,7 +33,11 @@ export async function submitInquiry(type: InquiryType, _state: InquiryState, for
   if (!inquiry.success) return { error: "Check your name, email, and message and try again.", values };
 
   try {
-    await prisma.staffingInquiry.create({ data: inquiry.data });
+    await prisma.$transaction(async tx=>{
+      await tx.staffingInquiry.create({ data: inquiry.data });
+      await enqueue(tx,office,"New Stat Workforce website inquiry","A new "+inquiry.data.type.toLowerCase()+" inquiry is ready to review.\n\nhttps://statworkforce.com/admin/inquiries");
+    });
+    after(dispatchWorkflowMail);
   } catch {
     return { error: "We couldn’t save your message. Please try again or call (661) 235-3941.", values };
   }
