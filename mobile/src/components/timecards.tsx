@@ -1,4 +1,5 @@
-import {useState} from "react";
+import {historyWeeks} from "@/lib/work-queue";
+import {useRef,useState} from "react";
 import {View} from "react-native";
 import {recordTime,workspace,type Timecard} from "@/lib/api";
 import {Card,Tag,Txt,Btn,Message,Field,palette} from "./employee-ui";
@@ -16,7 +17,7 @@ function Missing({card,send,busy}:{card:Timecard;send:(body:object)=>Promise<boo
   const [open,toggle]=useState(false),[reason,explain]=useState("");
   const [entries,set]=useState<Partial<Record<Key,{date:string;time:string}>>>({});
   const active=keys.filter(k=>entries[k]);
-  if(!open)return <Btn title="Correct or add punches" secondary onPress={()=>toggle(true)}/>;
+  if(!open)return <Btn title="Request a time correction" secondary onPress={()=>toggle(true)}/>;
   return <>
     <Txt bold>Correct clock in, clock out or both. Only add missing lunch punches. Use Pacific time and the next date after midnight.</Txt>
     {keys.map(k=>{
@@ -40,28 +41,30 @@ type Reload=()=>Promise<void>;
 function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initiallyOpen?:boolean;reload?:Reload;reviewReload?:Reload}){
   const [open,toggle]=useState(initiallyOpen),[busy,set]=useState(false),[msg,tell]=useState("");
   const [verified,verify]=useState("");
+  const submitting=useRef(false);
   async function run(fn:()=>Promise<unknown>){
-    if(busy)return false;
+    if(busy||submitting.current)return false;
+    submitting.current=true;
     set(true);tell("");
     try{await fn();return true;}
     catch(e){tell(e instanceof Error?e.message:"Check your timecard before retrying.");return false;}
-    finally{await (reload??reviewReload)?.();set(false);}
+    finally{try{await (reload??reviewReload)?.();}finally{submitting.current=false;set(false);}}
   }
   const send=(body:object)=>run(()=>workspace(body));
   const expanded=open||!!pending(c)||!!(reload&&c.actions.length);
   return <Card>
-    <Tag text={pending(c)?"Late punch pending":c.state} tone={pending(c)||c.state==="No punches"?"warn":"good"}/>
+    <Tag text={pending(c)?"Correction pending":c.state} tone={pending(c)||c.state==="No punches"?"warn":"good"}/>
     {!reload?<Txt bold>{c.name}</Txt>:null}
     <Txt bold>{c.facility} · {c.unit}</Txt><Txt muted size={13}>{c.when}</Txt>
     {c.ms!=null?<Txt bold>{total([c])} worked</Txt>:null}
     {!pending(c)&&!(reload&&c.actions.length)?<Btn secondary title={open?"Hide details":"View timecard"} onPress={()=>toggle(!open)}/>:null}
     {expanded?<>{c.punches.map((p,i)=><View key={i} style={{borderTopWidth:1,borderColor:palette.line,paddingTop:6}}>
-      <Txt bold>{p.label}{p.late?" · Approved late entry":""}</Txt><Txt muted>{p.time}</Txt>
+      <Txt bold>{p.label}{p.late?" · Approved correction":""}</Txt><Txt muted>{p.time}</Txt>{p.originalTime?<Txt muted size={13}>Original · {p.originalTime}</Txt>:null}
     </View>)}
     {reload?c.actions.map(a=><Btn key={a.kind} title={a.label} secondary={a.kind==="OUT"} disabled={busy}
       onPress={()=>void run(()=>recordTime(c.requestId,a.kind,c.punches.length+1))}/>):null}
     {c.corrections?.map(r=><View key={r.id} style={{gap:6}}>
-      <Txt bold>Late entry · {r.approved===null?"Pending":r.approved?"Approved":"Declined"}</Txt>
+      <Txt bold>Correction · {r.approved===null?"Pending":r.approved?"Approved":"Declined"}</Txt>
       <Txt muted>{r.submitted}</Txt><Txt>{r.reason}</Txt>
       {r.times.map(t=><Txt key={t}>{t}</Txt>)}
       {r.warning?<Message text={r.warning}/>:null}
@@ -75,9 +78,10 @@ function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initi
 }
 export function Timecards({cards,reload,reviewReload,focusId}:{cards:Timecard[];focusId?:string;reload?:Reload;reviewReload?:Reload}){
   const [history,setHistory]=useState(false),[week,choose]=useState("");
-  const weeks=Array.from(new Set(cards.map(c=>c.week??"").filter(Boolean))).sort().reverse();
+
   const past=(c:Timecard)=>["Completed","No punches"].includes(c.state)&&!pending(c);
   const ended=cards.filter(past),show=cards.filter(c=>!past(c)).sort((a,b)=>Number(pending(b))-Number(pending(a)));
+  const weeks=historyWeeks(ended);
   const selected=weeks.includes(week)?week:weeks[0];
   const render=(c:Timecard)=><ShiftCard key={c.requestId+":"+c.workerId} c={c} reload={reload} reviewReload={reviewReload}/>;
   const focused=focusId?cards.filter(c=>c.requestId===focusId):[];
