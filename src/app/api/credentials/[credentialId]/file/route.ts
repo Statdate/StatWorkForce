@@ -26,12 +26,14 @@ export async function GET(
   return new Response(new Uint8Array(file.data), {
     headers: {
       ...CORS_HEADERS,
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
       "Content-Type": file.mimeType,
       // inline so PDFs/images open in the browser tab; the filename still
       // applies if the user chooses to save.
       "Content-Disposition": `inline; filename="${file.fileName.replace(/[^a-zA-Z0-9._ -]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(file.fileName).replaceAll("'","%27")}`,
       "Cache-Control": "private, no-store",
-      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
     },
   });
 }

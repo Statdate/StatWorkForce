@@ -1,3 +1,4 @@
+import {duplicateTag,newFileId,seal,unseal} from "@/lib/file-vault";
 import { revalidatePath } from "next/cache";
 import { getApiUser, isAgencyAdmin } from "@/lib/dal";
 import { team } from "@/lib/agency-scope";
@@ -19,7 +20,7 @@ export async function GET(request:Request,{params}:Context) {
   });
   if(!file)return fail("File unavailable.",404);
   const ext=file.mime==="application/pdf"?"pdf":file.mime.split("/")[1];
-  return new Response(new Uint8Array(file.data),{headers:{
+  return new Response(unseal("staff",workerId,id,file.mime,file.data),{headers:{
     "Content-Type":file.mime,"Cache-Control":"private, no-store",
     "Content-Disposition":(ext==="heic"?"attachment":"inline")+'; filename="staff-document.'+ext+'"',
     "Content-Security-Policy":"sandbox; default-src 'none'; frame-ancestors 'none'",
@@ -70,8 +71,10 @@ export async function POST(request:Request,{params}:Context) {
       if(!mime)return fail("Choose a PDF, JPEG, PNG, WebP or HEIC image.");
       const saved=await prisma.$transaction(async tx=>{
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${workerId} FOR UPDATE`;
-        if(await tx.staffDocument.findFirst({where:{workerId,removedAt:null,data},select:{id:true}}))return false;
-        await tx.staffDocument.create({data:{workerId,checkId,label,mime,data,uploadedBy:owner.id},select:{id:true}});
+        const [duplicate]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "StaffDocument" WHERE "workerId"=${workerId} AND "removedAt" IS NULL AND substring(data from 9 for 32)=${duplicateTag(workerId,data)} LIMIT 1`;
+        if(duplicate)return false;
+        const fileId=newFileId();
+        await tx.staffDocument.create({data:{id:fileId,workerId,checkId,label,mime,data:seal("staff",workerId,fileId,mime,data),uploadedBy:owner.id},select:{id:true}});
         return true;
       });
       if(!saved)return fail("This file is already in the private folder.",409);

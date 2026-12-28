@@ -1,4 +1,6 @@
+import {newFileId,seal,unseal} from "@/lib/file-vault";
 import "server-only";
+import {detectFile} from "@/app/actions/credentials";
 import { guardCredential } from "./credential-guard";
 import { prisma } from "@/lib/prisma";
 import { isStaff } from "@/lib/agency";
@@ -144,7 +146,7 @@ const CREDENTIAL_FILE_MIME_TYPES = new Set([
 type CredentialFileInput = { name: string; mimeType: string; data: Uint8Array<ArrayBuffer> };
 
 function validateCredentialFile(file: CredentialFileInput) {
-  if (!CREDENTIAL_FILE_MIME_TYPES.has(file.mimeType)) {
+  if (!CREDENTIAL_FILE_MIME_TYPES.has(file.mimeType)||detectFile(file.data)!==(file.mimeType==="image/heif"?"image/heic":file.mimeType)) {
     throw new Error("Unsupported file type — upload a PDF or an image (JPEG, PNG, WebP, HEIC).");
   }
   if (file.data.byteLength === 0) {
@@ -197,8 +199,9 @@ export async function addCredentialForUser(userId: string, input: NewCredentialI
   return prisma.$transaction(async tx=>{
     const error=await guardCredential(tx,userId,{type,customName},undefined,input.file?.data);
     if(error)throw new Error(error);
+    const id=newFileId();
     return tx.credential.create({
-    data: {
+    data: {id,
       userId,
       type,
       customName,
@@ -209,7 +212,7 @@ export async function addCredentialForUser(userId: string, input: NewCredentialI
         ? {
             fileName: input.file.name,
             fileMimeType: input.file.mimeType,
-            fileData: input.file.data,
+            fileData: seal("credential",userId,id,input.file.mimeType,input.file.data),
             fileUploadedAt: new Date(),
           }
         : {}),
@@ -246,7 +249,7 @@ export async function saveCredentialFileForUser(
       reviewStatus:"pending",reviewedBy:null,reviewedAt:null,
       fileName: file.name,
       fileMimeType: file.mimeType,
-      fileData: file.data,
+      fileData: seal("credential",userId,credentialId,file.mimeType,file.data),
       fileUploadedAt: new Date(),
     },
     });
@@ -265,7 +268,7 @@ export async function getCredentialFileForUser(userId: string, credentialId: str
   return {
     fileName: credential.fileName ?? "credential",
     mimeType: credential.fileMimeType,
-    data: credential.fileData,
+    data: unseal("credential",userId,credentialId,credential.fileMimeType,credential.fileData),
   };
 }
 
@@ -300,7 +303,7 @@ export async function getCredentialFileForViewer(viewer: CurrentUser, credential
   return {
     fileName: credential.fileName ?? "credential",
     mimeType: credential.fileMimeType,
-    data: credential.fileData,
+    data: unseal("credential",owner.id,credentialId,credential.fileMimeType,credential.fileData),
   };
 }
 

@@ -1,3 +1,4 @@
+import {newFileId,seal,unseal} from "@/lib/file-vault";
 import {mobileOwner} from "@/lib/mobile-owner";
 import {getEmployee} from "@/lib/data/employee";
 import {shift} from "@/lib/shift-time";
@@ -27,13 +28,13 @@ export async function GET(request:Request){
   const params=new URL(request.url).searchParams;
   const doc=params.get("document"),receipt=params.get("receipt");
   if(doc){
-    const row=await prisma.employeePortalDocument.findFirst({where:{id:doc,...(admin?{}:{archivedAt:null}),...scope(user.id,admin)},select:{data:true,documentDate:true}});
-    return row?download(row.data,"application/pdf","stat-workforce-"+row.documentDate.toISOString().slice(0,10)+".pdf"):error("Document unavailable.",404);
+    const row=await prisma.employeePortalDocument.findFirst({where:{id:doc,...(admin?{}:{archivedAt:null}),...scope(user.id,admin)},select:{workerId:true,data:true,documentDate:true}});
+    return row?download(unseal("document",row.workerId,doc,"application/pdf",row.data),"application/pdf","stat-workforce-"+row.documentDate.toISOString().slice(0,10)+".pdf"):error("Document unavailable.",404);
   }
   if(receipt){
-    const row=await prisma.employeePortalRequest.findFirst({where:{id:receipt,...scope(user.id,admin)},select:{receipt:true,receiptMime:true}});
+    const row=await prisma.employeePortalRequest.findFirst({where:{id:receipt,...scope(user.id,admin)},select:{workerId:true,receipt:true,receiptMime:true}});
     const ext:Record<string,string>={"application/pdf":"pdf","image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/heic":"heic"};
-    return row?.receipt&&row.receiptMime&&ext[row.receiptMime]?download(row.receipt,row.receiptMime,"receipt."+ext[row.receiptMime]):error("Receipt unavailable.",404);
+    return row?.receipt&&row.receiptMime&&ext[row.receiptMime]?download(unseal("receipt",row.workerId,receipt,row.receiptMime,row.receipt),row.receiptMime,"receipt."+ext[row.receiptMime]):error("Receipt unavailable.",404);
   }
   if(params.get("summary")==="1"&&request.headers.has("authorization")){
     const where=admin?{worker:team(false)}:{workerId:user.id};
@@ -89,16 +90,17 @@ export async function POST(request:Request){
       const reimbursement=kind==="REIMBURSEMENT";
       if(!reimbursement&&kind!=="SUPPORT")return error("Choose a request type.");
       if(!(reimbursement?expenseCategories:supportCategories).some(c=>c===category))return error("Choose a category.");
+      const requestId=newFileId();
       let amountCents:number|null=null,expenseDate:Date|null=null,assignmentId:string|null=null,receipt:Uint8Array<ArrayBuffer>|null=null,receiptMime:string|null=null;
       if(reimbursement){
         amountCents=expenseCents(v("amount"));expenseDate=dateFromInput(v("date"));assignmentId=v("assignment");
         if(!amountCents||!expenseDate||expenseDate>new Date()||!assignmentId)return error("Check amount, date and assignment.");
         if(!await prisma.agencyResponse.findFirst({where:{workerId:user.id,requestId:assignmentId,acceptedAt:{not:null},matchedAt:{not:null},declinedAt:null},select:{workerId:true}}))return error("Choose one of your accepted assignments.");
         const file=await attachment(f,false);if(!file)return error("Attach a valid PDF or image receipt up to 10 MB.");
-        receipt=file.bytes;receiptMime=file.mime;
+        receipt=seal("receipt",user.id,requestId,file.mime,file.bytes);receiptMime=file.mime;
       }
       await prisma.$transaction(async tx=>{
-        const [created]=await tx.employeePortalRequest.createManyAndReturn({skipDuplicates:true,select:{id:true},data:[{workerId:user.id,submissionKey,kind,category,subject,details,assignmentId,amountCents,expenseDate,receipt,receiptMime}]});
+        const [created]=await tx.employeePortalRequest.createManyAndReturn({skipDuplicates:true,select:{id:true},data:[{id:requestId,workerId:user.id,submissionKey,kind,category,subject,details,assignmentId,amountCents,expenseDate,receipt,receiptMime}]});
         if(created){
           const portalId=created.id;
           const email=ownerEmail();
@@ -135,7 +137,8 @@ export async function POST(request:Request){
       if(!await prisma.user.findFirst({where:{...team(false),id:workerId},select:{id:true}}))return error("Choose active agency staff.");
       const file=await attachment(f,true);if(!file)return error("Select a valid PDF up to 10 MB.");
       await prisma.$transaction(async tx=>{
-        const doc=await tx.employeePortalDocument.create({data:{workerId,kind,title,documentDate,data:file.bytes,publishedBy:user.id},select:{id:true}});
+        const id=newFileId();
+        const doc=await tx.employeePortalDocument.create({data:{id,workerId,kind,title,documentDate,data:seal("document",workerId,id,"application/pdf",file.bytes),publishedBy:user.id},select:{id:true}});
         await tx.notification.create({data:{userId:workerId,type:"GENERAL",payload:{portalId:doc.id,kind},title:"New employee document",body:"A document is available in your employee portal."}});
       });
     }else if(admin&&op==="archive"){

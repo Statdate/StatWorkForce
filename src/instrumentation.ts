@@ -2,6 +2,10 @@
 // and retry transient delivery failures without blocking a hospital submission.
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    if(process.env.NEXT_PHASE!=="phase-production-build"){
+      const {protectFiles}=await import("./lib/secure-files");
+      await protectFiles();
+    }
     const {processEmployeePushes}=await import("./lib/employee-push");
     async function pushes(){
       try { await processEmployeePushes(); }

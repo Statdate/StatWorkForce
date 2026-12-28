@@ -1,3 +1,4 @@
+import {duplicateTag} from "@/lib/file-vault";
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { CREDENTIAL_TYPE_LABELS } from "@/lib/credential-types";
@@ -25,7 +26,12 @@ export async function guardCredential(tx:Prisma.TransactionClient,userId:string,
     if(records.some(row=>credentialKey(row)===key))
       return "This credential is already listed. Edit or replace the existing document.";
   }
-  if(fileData && await tx.credential.findFirst({where:{...where,fileData},select:{id:true}}))
-    return "This file is already attached to another credential. Edit that entry instead.";
+  if(fileData){
+    const tag=duplicateTag(userId,fileData);
+    const [duplicate]=await tx.$queryRaw<{id:string}[]>`
+      SELECT id FROM "Credential" WHERE "userId"=${userId} AND "deletedAt" IS NULL
+        AND id<>${exceptId??""} AND substring("fileData" from 9 for 32)=${tag} LIMIT 1`;
+    if(duplicate)return "This file is already attached to another credential. Edit that entry instead.";
+  }
   return null;
 }

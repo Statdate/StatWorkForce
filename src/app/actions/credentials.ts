@@ -1,3 +1,4 @@
+import {newFileId,seal,unseal} from "@/lib/file-vault";
 import "server-only";
 import { guardCredential } from "@/lib/data/credential-guard";
 import { z } from "zod";
@@ -36,9 +37,9 @@ export async function changeCredentialForUser(user: Pick<CurrentUser,"id"|"accou
   if (op === "restore") {
     return prisma.$transaction(async tx=>{
       const deleted={...where,deletedAt:{not:null}};
-      const row=await tx.credential.findFirst({where:deleted,select:{type:true,customName:true,fileData:true}});
+      const row=await tx.credential.findFirst({where:deleted,select:{type:true,customName:true,fileMimeType:true,fileData:true}});
       if(!row)return conflict;
-      const error=await guardCredential(tx,userId,row,id,row.fileData);
+      const error=await guardCredential(tx,userId,row,id,row.fileData?unseal("credential",userId,id,row.fileMimeType,row.fileData):null);
       if(error)return error;
       const result=await tx.credential.updateMany({where:deleted,data:{...resetReview,deletedAt:null}});
       return result.count?null:conflict;
@@ -71,8 +72,10 @@ export async function changeCredentialForUser(user: Pick<CurrentUser,"id"|"accou
   return prisma.$transaction(async tx => {
     const error = await guardCredential(tx,userId,data,op==="edit"?id:undefined,attachment.fileData);
     if(error)return error;
+    const recordId=op==="create"?newFileId():id;
+    if(attachment.fileData)data.fileData=seal("credential",userId,recordId,attachment.fileMimeType!,attachment.fileData);
     if(op==="create"){
-      await tx.credential.create({data:{...data,userId},select:{id:true}});
+      await tx.credential.create({data:{...data,userId,id:recordId},select:{id:true}});
       return null;
     }
     const previous=await tx.credential.findFirst({where,select:{expirationDate:true,type:true}});

@@ -65,6 +65,8 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/sw-browser" --ignore-scripts --no-save playwright-core@1.56.1
           export NODE_PATH="$RUNNER_TEMP/sw-browser/node_modules"
+          export STAFF_FILE_KEY_V1="$(openssl rand -hex 32)"
+          node tests/file-protection.mjs
           npm start -- --hostname 127.0.0.1 --port 3271 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT

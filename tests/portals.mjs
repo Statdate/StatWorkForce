@@ -1204,6 +1204,8 @@ test("agency owner uploads credentials and keeps screening documents private",as
   await upload("invalid");await submit();await see(agency,"could not be recognized");
   await upload(doc);await submit();await see(agency,"Credential saved.");
   const c=await db.credential.findFirstOrThrow({where:{userId:worker.id,type:"CCRN",deletedAt:null}});
+  assert.equal(Buffer.from(c.fileData).subarray(0,8).toString(),"SWF-V001");
+  assert.ok(!Buffer.from(c.fileData).includes(doc));
   assert.equal(c.reviewStatus,"pending");assert.ok(c.fileUploadedBy&&c.fileUploadedBy!==worker.id);
   const readFileAs=(page,path)=>page.evaluate(async path=>{
     const response=await fetch(path);
@@ -1228,6 +1230,8 @@ test("agency owner uploads credentials and keeps screening documents private",as
   await privateForm();await see(agency,"Saved privately.");
   const file=await db.staffDocument.findFirstOrThrow({where:{workerId:worker.id,checkId:check.id}});
   assert.equal(file.uploadedBy,c.fileUploadedBy);
+  assert.equal(Buffer.from(file.data).subarray(0,8).toString(),"SWF-V001");
+  assert.ok(!Buffer.from(file.data).includes(secret));
   const checkNow=await db.agencyCheck.findUniqueOrThrow({where:{id:check.id}});
   assert.equal(+checkNow.updatedAt,+check.updatedAt);
   const path=url+endpoint+"?file="+file.id;
@@ -1903,6 +1907,8 @@ test("employee portal requests, private publication and authorization",async()=>
     const data=Buffer.from("%PDF-1.4\n%%EOF\n");
     assert.equal(await post(agency,{action:"publish",workerId:worker.id,kind:"PAY_STATEMENT",title,date:day(0),file:data.toString()}),200);
     const doc=await db.employeePortalDocument.findFirstOrThrow({where:{workerId:worker.id,title}});
+    assert.equal(Buffer.from(doc.data).subarray(0,8).toString(),"SWF-V001");
+    assert.ok(!Buffer.from(doc.data).includes(data));
     await open(p,"/worker/portal/pay");await see(p,title);
     const result=await readDocument(doc.id);assert.equal(result.status,200);assert.deepEqual(Buffer.from(result.bytes),data);
     assert.equal((await anonymous.request.get(api+"?document="+doc.id)).status(),401);
