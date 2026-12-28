@@ -1,3 +1,4 @@
+import {TravelSchedule} from "@/components/travel-schedule";
 import {WorkerTasks} from "@/components/tasks";
 import {Portal} from "@/components/portal";
 import {Timecards} from "@/components/timecards";
@@ -55,7 +56,7 @@ function VolunteerList({request,busy,approve}:{request:StaffingRequest;busy:bool
         <Txt bold size={17}>{v.name}</Txt>
         <Txt muted>{eligible?.clearance??"Check active status, specialty or schedule conflict."}</Txt>
         {eligible?review===v.worker?<View style={{gap:6}}>
-          <Txt>Confirm {v.name} for {request.started?"remaining hours at ":""}{request.facility} · {request.when}? This notifies the nurse and hospital. Verify clearance separately.</Txt>
+          <Txt>Confirm {v.name} for {request.started?"remaining hours at ":""}{request.facility} · {request.when}? This notifies the nurse and hospital. Clearance must be complete.</Txt>
           <Btn title={request.started?"Confirm remaining hours":"Confirm assignment"} disabled={busy} onPress={()=>{choose("");approve(v.worker);}}/>
           <Btn title="Cancel" secondary disabled={busy} onPress={()=>choose("")}/>
         </View>:<Btn title="Approve" disabled={busy} onPress={()=>choose(v.worker)}/>:null}
@@ -142,7 +143,7 @@ export default function Admin(){
     <Screen key={tab+(tab==="Requests"?selected:"")} refresh={tab==="Settings"?undefined:load}>
       {tab==="Settings"?<AdminPreferences compact={compact} resize={resize}/>:null}
       {!board&&tab!=="Settings"?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
-      {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Staffing requests ({requests.length})</Txt>
+      {board&&tab==="Requests"&&!selected?<>{board.contracts?.map(c=><TravelSchedule key={c.id+c.worker} contract={c} load={load}/>)}<Txt bold size={22}>Staffing requests ({requests.length})</Txt>
         <View style={s.row}><Btn title="All requests" secondary={pending} onPress={()=>filterPending(false)}/>
           <Btn title={"Needs review ("+board.requests.filter(r=>!r.reviewed||volunteers(r).length>0).length+")"} secondary={!pending} onPress={()=>filterPending(true)}/></View>
         {!requests.length?<Txt muted>{pending?"All caught up.":"No upcoming requests."}</Txt>:null}

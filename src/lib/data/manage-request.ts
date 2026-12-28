@@ -1,3 +1,4 @@
+import {clearanceGaps} from "@/lib/credential-tracker";
 import {expireOffers} from "./expire-offers";
 import {enqueue} from "../workflow-mail";
 import {shift} from "../shift-time";
@@ -33,10 +34,13 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
         data:{attempts:0,nextAttemptAt:new Date()}});
       return retry.count?"Email retry queued.":"No failed emails to retry.";
     }
+    if(request.contractId&&action!=="release"&&action!=="retry")return "Manage this shift in Travel schedules.";
     if (action === "release" && response?.matchedAt) {
       if(value(form,"offer")!==response.matchedAt.toISOString() || value(form,"accepted")!==(response.acceptedAt?.toISOString()??""))
         return "The offer changed. Review the latest status before removing it.";
       if(response.acceptedAt&&value(form,"coordinated")!=="yes")return "Coordinate cancellation first.";
+      if(request.weeks&&await tx.agencyRequest.findFirst({where:{contractId:request.id,closedAt:null,responses:{some:{workerId,matchedAt:{not:null}}}}}))return "Remove this nurse’s additional travel shifts before cancelling the contract.";
+      if(request.contractId)await tx.agencyRequest.update({where:{id:request.id},data:{closedAt:reviewedAt}});
       if(response.acceptedAt){
         const nurse=await tx.user.findUniqueOrThrow({where:{id:workerId},select:{email:true}});
         const details=request.client.facilityName+" · "+request.unit+"\n"+shift(request);
@@ -57,6 +61,7 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
     await tx.shiftNotice.deleteMany({where:key});
     if(confirm){
+      if(clearanceGaps(worker,request,reviewedAt))return "Clearance incomplete. Review the nurse’s checklist and facility clearance before confirming.";
       await tx.agencyResponse.update({where:{requestId_workerId:key},data:{matchedAt:reviewedAt,acceptedAt:reviewedAt}});
       await tx.shiftNotice.createMany({data:["confirmation","hospital","admin"].map(kind=>({...key,kind}))});
       await tx.agencyRequest.update({where:{id:requestId},data:{reviewedAt}});

@@ -6,6 +6,7 @@ import { Alerts } from "./alerts";
 
 const sections = [
   ["/admin", "Overview", "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+  ["/admin/contracts","Travel schedules","M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4"],
   ["/admin/timecards", "Timecards", "M12 7v5l3 2M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0"],
   ["/admin/openings", "Publish openings", "M12 4v16M4 12h16"],
   ["/admin/hospitals", "Hospital CRM", "M5 21V3h14v18M2 21h20M12 6v6M9 9h6M10 21v-5h4v5"],

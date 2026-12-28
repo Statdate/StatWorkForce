@@ -1,3 +1,4 @@
+import {clearanceGaps} from "@/lib/credential-tracker";
 import {expireOffers} from "./expire-offers";
 import { responseWindow } from "@/lib/staff-openings";
 import { after } from "next/server";
@@ -13,7 +14,7 @@ export async function respondForUser(user: CurrentUser, form: FormData) {
   return prisma.$transaction(async tx => {
     await expireOffers(new Date(),tx,requestId);
     const request = await tx.agencyRequest.findFirst({
-      where: { id: requestId, OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, AND:responseWindow(new Date()) },
+      where: { id: requestId, contractId:null, OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, AND:responseWindow(new Date()) },
       include: { responses: true, client:{select:{facilityName:true}} },
     });
     if (!request) return "That assignment is no longer open.";
@@ -50,6 +51,13 @@ export async function decideOfferForUser(user:CurrentUser,form:FormData){
     if(!Number.isFinite(+matchedAt))return stale;
     const now=new Date();
     const key={requestId,workerId};
+    if(decision==="accept"){
+      const offer=await tx.agencyResponse.findFirst({where:{...key,matchedAt,acceptedAt:null,declinedAt:null,worker:team(demo),
+        request:{closedAt:null,startsAt:{gt:now},client:{isDemo:demo,archivedAt:null,status:{not:"INACTIVE"}}}},
+        select:{worker:{select:rosterSelect(now)},request:{include:{client:{select:{clearanceKeys:true}}}}}});
+      if(!offer)return stale;
+      if(clearanceGaps(offer.worker,offer.request,now))return "Clearance incomplete. Contact Stat Workforce to review your checklist before accepting.";
+    }
     const changed=await tx.agencyResponse.updateMany({
       where:{...key,matchedAt,acceptedAt:null,declinedAt:null,worker:team(demo),
         request:{closedAt:null,startsAt:{gt:now},client:{isDemo:demo,archivedAt:null,status:{not:"INACTIVE"}}}},
@@ -57,6 +65,7 @@ export async function decideOfferForUser(user:CurrentUser,form:FormData){
     });
     if(!changed.count)return stale;
     await tx.shiftNotice.deleteMany({where:{...key,kind:"offer",sentAt:null}});
+    if(decision==="decline")await tx.agencyRequest.updateMany({where:{id:requestId,contractId:{not:null}},data:{closedAt:now}});
     if(!demo)await alertOwner(tx,decision==="accept"?"Offer accepted":"Offer declined",user.firstName+" "+user.lastName,requestId);
     if(decision==="decline")return "Offer declined. Stat Workforce can now offer it to another nurse.";
     if(!demo)await tx.shiftNotice.createMany({data:["admin","hospital"].map(kind=>({...key,kind}))});

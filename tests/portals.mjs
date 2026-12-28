@@ -517,7 +517,10 @@ test("staff-visible registry request, admin review, provisional match, release a
   assert.equal((await action(latest,{action:"match",worker:jamie.id,confirmed:"yes"})).status,409);
   await processShiftNotices(capture);assert.equal(deliveries.length,2);
   await open(nurse,link);await button(nurse,"Accept offer").click();
-  await see(nurse,"Offer accepted.");assert.equal(await button(nurse,"Accept offer").count(),0);
+  await see(nurse,"Clearance incomplete.");
+  const restoreFirst=await prepareClearance(original.id);
+  await open(nurse,link);await button(nurse,"Accept offer").click();
+  await see(nurse,"Offer accepted.");await restoreFirst();assert.equal(await button(nurse,"Accept offer").count(),0);
   await processShiftNotices(async(...args)=>args[0]===email?"connection":capture(...args));
   assert.equal(deliveries.length,3);
   assert.equal(deliveries[2].to,"coordinator@example.invalid");
@@ -665,7 +668,10 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   await open(client,"/hospital");
   const coverage=client.locator("article").filter({hasText:"Night coverage"});
   assert.equal(await coverage.getByText(/Jamie Example/).count(),0);
-  await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Volunteer confirmed.");
+  await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Clearance incomplete.");
+  const restoreNight=await prepareClearance(null);
+  await open(agency,"/admin");
+  await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Volunteer confirmed.");await restoreNight();
   await open(client,"/hospital");
   await see(coverage,"Jamie Example, RN");
   await open(p,"/worker");await see(p,"Confirmed · Clock in at shift start");
@@ -1615,7 +1621,9 @@ test("employee mobile API: private requests, profile, competencies and simulated
     state=await get();assert.ok(state.jobs.some(j=>j.id===privateJob.id));
     const stale=await post({action:"offer",id:privateJob.id,offer:new Date(0).toISOString(),decision:"accept"});
     assert.match((await stale.json()).message,/no longer/);
+    const restoreMobile=await prepareClearance(privateJob.id);
     assert.equal((await post({action:"offer",id:privateJob.id,offer:match.matchedAt.toISOString(),decision:"accept"})).status,200);
+    await restoreMobile();
     assert.ok((await db.agencyResponse.findUniqueOrThrow({where:{requestId_workerId:{requestId:privateJob.id,workerId:staff.id}}})).acceptedAt);
     const assessment=state.skills.items.find(a=>!a.submittedAt&&!a.closedAt);
     if(assessment){
@@ -1687,8 +1695,9 @@ test("accepted shift clock is scoped, sequential, server-timed and append only",
     assert.ok((await notice.getAttribute("href")).includes("edit="+late.id));
     await notice.click();
     await agency.waitForURL("**/admin?edit="+late.id+"#request-"+late.id);
+    const restoreLate=await prepareClearance(late.id);
     await button(agency.locator("article").filter({hasText:"Remaining coverage"}),"Confirm remaining hours").click();
-    await see(agency,"Volunteer confirmed.");
+    await see(agency,"Volunteer confirmed.");await restoreLate();
     await open(staffPage,"/worker");
     await button(staffPage.locator("article").filter({hasText:"Remaining coverage"}),"Clock in").waitFor();
     await staffPage.close();
@@ -1871,4 +1880,52 @@ test("employee portal requests, private publication and authorization",async()=>
     assert.equal(await post(agency,{action:"archive",id:doc.id}),200);
     assert.equal((await readDocument(doc.id)).status,404);
   }finally{await p.close();await anonymous.close();await db.$disconnect();}
+});
+
+async function prepareClearance(requestId){
+  const {prisma:db}=createRequire(import.meta.url)("tsx/cjs/api").require("../src/lib/prisma.ts",import.meta.url);
+  const {id:workerId,credentialChecklist}=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
+  const {clientId,client}=await db.agencyRequest.findFirstOrThrow({where:requestId?{id:requestId}:{unit:"Night coverage"},include:{client:true}});
+  const scope=randomUUID();
+  const checks=await db.agencyCheck.findMany({where:{workerId,active:true}});
+  const files=await db.credential.findMany({where:{userId:workerId,deletedAt:null}});
+  const existingChecks={id:{in:checks.map(c=>c.id)}},existingFiles={id:{in:files.map(f=>f.id)}};
+  await db.user.update({where:{id:workerId},data:{credentialChecklist:["RN_LICENSE"]}});
+  await db.agencyCheck.updateMany({where:existingChecks,data:{active:false}});
+  await db.credential.updateMany({where:existingFiles,data:{deletedAt:new Date()}});
+  const fixture=await db.credential.create({data:{userId:workerId,type:"RN_LICENSE",reviewStatus:"verified",credentialNumber:"fixture",expirationDate:new Date(Date.now()+86400000*730)}});
+  await db.agencyCheck.createMany({data:[...new Set(["CLEARANCE",...client.clearanceKeys])].map(key=>({key,workerId,scope,facilityId:clientId,updatedBy:"fixture",completedOn:new Date(Date.now()-86400000)}))});
+  return async()=>{
+    await db.agencyCheck.deleteMany({where:{workerId,scope}});
+    await db.credential.delete({where:{id:fixture.id}});
+    await db.agencyCheck.updateMany({where:existingChecks,data:{active:true}});
+    await db.credential.updateMany({where:existingFiles,data:{deletedAt:null}});
+    await db.user.update({where:{id:workerId},data:{credentialChecklist}});
+  };
+}
+
+test("Audit regression for long corrections, weekly travel windows and mail retries",async()=>{
+  const {require:load}=createRequire(import.meta.url)("tsx/cjs/api");
+  const {plannedDates}=load("../src/lib/contract-calendar.ts",import.meta.url);
+  const {correctionWarning}=load("../src/lib/time-sheet.ts",import.meta.url);
+  const first=new Date("2027-03-08T16:00:00Z");
+  const slots=plannedDates(first,3,"2027-03-15","19:00","07:00",2,first);
+  assert.equal(slots.length,2);
+  assert.equal(slots[0].startsAt.toISOString(),"2027-03-16T02:00:00.000Z");
+  assert.equal(plannedDates(first,3,"2027-03-15","19:00","07:00",3,first),null);
+  const punches=h=>[0,h].map(n=>({recordedAt:new Date(+slots[0].startsAt+n*3600000)}));
+  assert.equal(correctionWarning(punches(12),slots[0]),"");
+  assert.match(correctionWarning(punches(84),slots[0]),/84:00/);
+  const {prisma:db}=load("../src/lib/prisma.ts",import.meta.url);
+  const {enqueue,drainMail}=load("../src/lib/workflow-mail.ts",import.meta.url);
+  const recipient=randomUUID()+"@example.invalid";
+  const {id}=await enqueue(db,recipient,"Test","Test");
+  await drainMail(async to=>to===recipient?"failed":"accepted");
+  assert.equal((await db.workflowMail.findUniqueOrThrow({where:{id}})).attempts,1);
+  await db.workflowMail.update({where:{id},data:{nextAttemptAt:new Date(0)}});
+  let sent=0;
+  const send=async to=>{if(to===recipient)sent++;return "accepted";};
+  await Promise.all([drainMail(send),drainMail(send)]);
+  assert.equal(sent,1);
+  assert.equal(await db.workflowMail.count({where:{id}}),0);
 });

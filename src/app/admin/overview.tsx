@@ -1,3 +1,4 @@
+import {MailStatus} from "./mail-status";
 import {expireOffers} from "@/lib/data/expire-offers";
 import { requestVersion } from "@/lib/data/manage-request";
 import Link from "next/link";
@@ -52,6 +53,7 @@ export async function Overview({ query }: { query: Query }) {
   const date=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",weekday:"short",month:"short",day:"numeric",year:"numeric"});
   return <AgencyShell name={user.firstName} current="/admin">
     <Intro title="Hospital requests" subtitle="Upcoming shifts and contracts · Pacific time" notice={query.notice} />
+    <MailStatus/>
     <nav aria-label="Request filters" className="mb-4 flex flex-wrap items-center gap-1">
       {metrics.map(({id,count,label})=>
         <Link key={id} href={board(id)} scroll={false} aria-current={tab===id?"page":undefined}
@@ -132,7 +134,7 @@ export async function Overview({ query }: { query: Query }) {
                 {volunteers>0 && (r.weeks||!remaining) && <span className="block break-words text-sm font-semibold text-teal-800">
                   {interested.map(a=>a.worker.firstName+" "+a.worker.lastName).join(", ")}
                 </span>}
-                <span className="block text-sm text-slate-600">{r.specialty} {r.nurseType}{r.unit.toLowerCase()!==r.specialty.toLowerCase()?" · "+r.unit:""}{r.weeks?" · Travel":""}</span>
+                <span className="block text-sm text-slate-600">{r.specialty} {r.nurseType}{r.unit.toLowerCase()!==r.specialty.toLowerCase()?" · "+r.unit:""}{r.weeks||r.contractId?" · Travel":""}</span>
               </span>
               <span className="col-span-3 row-start-2 flex flex-wrap gap-x-2 text-sm sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:block">
                 <span className="font-semibold">{date.format(r.startsAt)}</span>
@@ -170,10 +172,10 @@ export async function Overview({ query }: { query: Query }) {
               {candidates.filter(c=>c.answer?.matchedAt).map(nurseDetails)}
               {(r.weeks||!remaining)&&interested.filter(a=>!candidates.some(c=>c.n.id===a.workerId&&c.fits)).map(a=>
                 <p key={a.workerId} className={small}>{a.worker.firstName} {a.worker.lastName} · Review eligibility or scheduling conflict</p>)}
-              {!r.agencyListing && remaining>0 && <p className="text-sm font-medium text-teal-900">
+              {!r.contractId&&!r.agencyListing && remaining>0 && <p className="text-sm font-medium text-teal-900">
                 {r.weeks?"Visible in Travel jobs. Confirm the schedule before sending an offer.":"Visible to matching staff. Confirm a volunteer or send a direct offer."}
               </p>}
-              {remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt && (r.weeks || !c.answer?.interestedAt || c.answer.declinedAt)).map(c=>({
+              {!r.contractId&&remaining>0 && <NursePicker key={r.id} choices={candidates.filter(c=>c.fits && !c.answer?.matchedAt && (r.weeks || !c.answer?.interestedAt || c.answer.declinedAt)).map(c=>({
                 id:c.n.id, name:c.n.firstName+" "+c.n.lastName+", "+c.n.nurseType,
                 interested:!!c.answer?.interestedAt&&!!r.weeks, available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
               }))}/>}

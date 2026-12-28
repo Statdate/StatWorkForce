@@ -460,7 +460,8 @@ export const updateHours=(data:{remove:Hours}|{dates:string[];start:string;end:s
 export type Worker={tasks?:Task[];checks:{id:string;name:string;key:string;version:string;completed:string|null;expires:string|null;facility:boolean}[];id:string;name:string;phone:string|null;role:string;specialties:string[];hours:string[]};
 export type Candidate={worker:string;available:boolean;interested:boolean;clearance:string;declined:boolean;offer:string|null;accepted:string|null;retry:boolean};
 export type StaffingRequest={confirmedNames?:string[];started?:boolean;shiftNotes?:string|null;volunteers?:{worker:string;name:string}[];id:string;version:string;facility:string;city:string|null;unit:string;role:string;specialty:string;when:string;weeks:number|null;weeklyHours:number|null;notes:string|null;listing:boolean;reviewed:boolean;quantity:number;remaining:number;candidates:Candidate[]};
-export type Board={today:string;options:Record<string,string>;cards:Timecard[];workers:Worker[];requests:StaffingRequest[];push:boolean;alerts:{id:string;title:string;body:string|null;sentAt:string;payload:{requestId?:string;portalId?:string;workerId?:string}|null}[]};
+export type Contract={id:string;worker:string;name:string;facility:string;unit:string;first:string;start:string;last:string;weeks:number;hours:number|null;dates:{id:string;when:string;status:string}[]};
+export type Board={contracts?:Contract[];today:string;options:Record<string,string>;cards:Timecard[];workers:Worker[];requests:StaffingRequest[];push:boolean;alerts:{id:string;title:string;body:string|null;sentAt:string;payload:{requestId?:string;portalId?:string;workerId?:string}|null}[]};
 export const getBoard=()=>request<Board>("/api/employee/admin");
 export const manageShift=(body:object)=>request<{message:string}>("/api/employee/admin",{method:"POST",body:JSON.stringify(body)});
 
