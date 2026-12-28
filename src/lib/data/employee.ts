@@ -25,12 +25,12 @@ export async function employeeJobs(id:string){
   const rows=await prisma.agencyRequest.findMany({
     where:{closedAt:null,AND:[responseWindow(now),{OR:[{startsAt:{gt:now}},{responses:{none:{workerId:id,matchedAt:{not:null}}}}]}],client:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}},
       OR:[hospitalShifts(worker),{agencyListing:true,client:{status:{in:["APPROVED","ACTIVE_CLIENT"]}}},{responses:{some:{workerId:id,matchedAt:{not:null}}}}]},
-    orderBy:{startsAt:"asc"},select:{id:true,agencyListing:true,specialty:true,nurseType:true,unit:true,startsAt:true,endsAt:true,weeks:true,weeklyHours:true,quantity:true,
+    orderBy:{startsAt:"asc"},select:{id:true,contractId:true,agencyListing:true,specialty:true,nurseType:true,unit:true,startsAt:true,endsAt:true,weeks:true,weeklyHours:true,quantity:true,
       client:{select:{facilityName:true,city:true,state:true}},responses:{where:{workerId:id},select:{interestedAt:true,matchedAt:true,acceptedAt:true}},
       _count:{select:{responses:{where:{matchedAt:{not:null}}}}}},
   });
   return rows.filter(r=>r.responses[0]?.matchedAt || (r.responses[0]?.interestedAt || r.quantity>r._count.responses))
-    .map(({quantity,_count,responses,...r})=>({...r,remaining:Math.max(0,quantity-_count.responses),response:responses[0]??null}));
+    .map(({quantity,_count,responses,...r})=>({...r,unit:r.contractId?"Travel shift · "+r.unit:r.unit,remaining:Math.max(0,quantity-_count.responses),response:responses[0]??null}));
 }
 export async function employeeSkills(id:string){
   await upgradeUnstartedSkills(id);

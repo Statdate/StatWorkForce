@@ -160,11 +160,11 @@ export async function Overview({ query }: { query: Query }) {
                   </form>}
                 </div>;
               })}
-              <p className="pb-2 pt-1 text-xs text-teal-900">Approval confirms the shift and notifies the nurse and hospital. Check clearance separately.</p>
+              <p className="pb-2 pt-1 text-xs text-teal-900">Approval confirms the shift and notifies the nurse and hospital. Complete clearance before confirmation.</p>
             </div>}
             {expanded && <div className="space-y-3 px-4 pb-5 pt-3 sm:px-5">
             <div className={line}>
-              <span className={pill}>{r.weeks ? "Travel · "+r.weeks+" weeks · "+r.weeklyHours+" h/week" : "Registry"} · {accepted} accepted · {waiting} pending · {remaining} open</span>
+              <span className={pill}>{r.contractId?"Private travel shift":r.weeks ? "Travel · "+r.weeks+" weeks · "+r.weeklyHours+" h/week" : "Registry"} · {accepted} accepted · {waiting} pending · {remaining} open</span>
               {!r.reviewedAt && <form action={manageRequest}>{fields}<button className={subtle} name="action" value="review">Mark reviewed</button></form>}
             </div>
             {r.notes && <details><summary className="text-sm font-semibold text-teal-800">Shift notes</summary><p className={small + " whitespace-pre-wrap"}>{r.notes}</p></details>}
@@ -180,7 +180,7 @@ export async function Overview({ query }: { query: Query }) {
                 interested:!!c.answer?.interestedAt&&!!r.weeks, available:c.available, declined:!!c.answer?.declinedAt, details:nurseDetails(c),
               }))}/>}
             </div>
-            <p className="text-xs leading-5 text-slate-600">Confirmed matches notify the hospital. Confirm clearance separately.</p>
+            <p className="text-xs leading-5 text-slate-600">Confirmed matches notify the hospital. Complete clearance before confirmation.</p>
             </div>}
           </article>;
         })}

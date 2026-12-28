@@ -78,6 +78,14 @@ test("public searches only show travel contracts, including old per diem searche
       assert.equal(await p.locator('select[name=kind]').count(),0);
       await fits(p);
     }
+    await open(p,"/jobs?specialty=ICU&state=NY");
+    await p.getByRole("link",{name:"Clear filters"}).first().click();
+    await p.waitForURL("**/jobs");
+    assert.equal(await p.locator("select[name=specialty]").first().inputValue(),"");
+    assert.equal(await p.locator("select[name=state]").first().inputValue(),"");
+    await p.locator('a[href*="job='+travel.id+'"]').first().click();
+    await p.waitForURL("**/nurses?job="+travel.id+"#signup");
+    assert.equal(await p.locator('input[name="job"]').first().inputValue(),travel.id);
     await open(p,"/per-diem");
     assert.equal(new URL(p.url()).pathname,"/nurses");
   }finally{
@@ -1625,6 +1633,26 @@ test("employee mobile API: private requests, profile, competencies and simulated
     assert.equal((await post({action:"offer",id:privateJob.id,offer:match.matchedAt.toISOString(),decision:"accept"})).status,200);
     await restoreMobile();
     assert.ok((await db.agencyResponse.findUniqueOrThrow({where:{requestId_workerId:{requestId:privateJob.id,workerId:staff.id}}})).acceptedAt);
+    await db.agencyRequest.update({where:{id:privateJob.id},data:{weeks:4,weeklyHours:36}});
+    const ownerLogin=await fetch(api+"/token",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password:currentOwnerPassword})});
+    const auth={authorization:"Bearer "+(await ownerLogin.json()).token,"content-type":"application/json"};
+    const board=async()=>await (await fetch(api+"/admin",{headers:auth})).json();
+    const contract=(await board()).contracts.find(c=>c.id===privateJob.id);
+    assert.equal(contract.worker,staff.id);
+    const schedule=()=>fetch(api+"/admin",{method:"POST",headers:auth,body:JSON.stringify({action:"schedule",id:privateJob.id,worker:staff.id,
+      date:new Date(+base.startsAt+7*86400000).toISOString().slice(0,10),start:"19:00",end:"07:00",count:2})});
+    assert.equal((await schedule()).status,200);
+    assert.equal((await schedule()).status,409);
+    const dates=(await board()).contracts.find(c=>c.id===privateJob.id).dates;
+    assert.equal(dates.length,2);
+    const upcoming=await get();
+    assert.ok(dates.every(d=>upcoming.jobs.some(j=>j.id===d.id&&j.response.matchedAt)));
+    const {expireOffers}=createRequire(import.meta.url)("tsx/cjs/api").require("../src/lib/data/expire-offers.ts",import.meta.url);
+    const later=new Date(+base.startsAt+30*86400000);
+    await expireOffers(later,db,dates[0].id);
+    await expireOffers(later,db,privateJob.id);
+    assert.equal(await db.agencyResponse.count({where:{requestId:dates[0].id,matchedAt:{not:null}}}),0);
+    assert.equal(await db.agencyResponse.count({where:{requestId:privateJob.id,acceptedAt:{not:null},matchedAt:{not:null}}}),1);
     const assessment=state.skills.items.find(a=>!a.submittedAt&&!a.closedAt);
     if(assessment){
       assert.equal((await post({action:"skills",id:assessment.id,version:assessment.version,ratings:assessment.ratings.map(()=>-1),attest:true})).status,409);
@@ -1633,6 +1661,7 @@ test("employee mobile API: private requests, profile, competencies and simulated
       assert.equal((await post({action:"skills",id:assessment.id,version:assessment.version,ratings:assessment.ratings,attest:false})).status,409);
     }
   }finally{
+    await db.agencyRequest.deleteMany({where:{contractId:privateJob.id}});
     await db.agencyRequest.deleteMany({where:{id:{in:[privateJob.id,publicJob.id]}}});
     await db.agencyHospital.delete({where:{id:facility.id}});
     await db.user.update({where:{id:staff.id},data:{phone:staff.phone,pushRegistry:staff.pushRegistry,pushTravel:staff.pushTravel,expoPushToken:null}});

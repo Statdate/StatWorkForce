@@ -40,7 +40,7 @@ export async function GET(){
     id:c.id,name:checkName(c),key:c.key,version:c.updatedAt,completed:c.completedOn,expires:c.expires,facility:!!c.facilityId
   }))}));
   const requests=rows.map(r=>({
-    confirmedNames:r.responses.filter(a=>a.acceptedAt&&a.matchedAt&&!a.declinedAt).map(a=>a.worker.firstName+" "+a.worker.lastName),id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.unit,
+    confirmedNames:r.responses.filter(a=>a.acceptedAt&&a.matchedAt&&!a.declinedAt).map(a=>a.worker.firstName+" "+a.worker.lastName),id:r.id,version:requestVersion(r),facility:r.client.facilityName,city:r.client.city,unit:r.contractId?"Travel shift · "+r.unit:r.unit,
     role:r.nurseType,specialty:r.specialty,when:shift(r),weeks:r.weeks,weeklyHours:r.weeklyHours,
     notes:[...r.responses.filter(a=>a.interestedAt&&!a.matchedAt&&!a.declinedAt).flatMap(a=>{
       const w=staff.find(w=>w.id===a.workerId);
@@ -53,7 +53,7 @@ export async function GET(){
     })),
     candidates:staff.flatMap(w=>{
       const a=r.responses.find(x=>x.workerId===w.id);
-      if(!a?.matchedAt&&!fit(w,r,true))return [];
+      if(!a?.matchedAt&&(r.contractId||!fit(w,r,true)))return [];
       return [{worker:w.id,available:fit(w,r,!r.weeks&&!!a?.interestedAt),interested:!!a?.interestedAt,
         clearance:clearanceSummary(w,r,now),declined:!!a?.declinedAt,offer:a?.matchedAt??null,accepted:a?.acceptedAt??null,
         retry:a?.notices.some(m=>!m.sentAt&&!m.nextAttemptAt)??false}];

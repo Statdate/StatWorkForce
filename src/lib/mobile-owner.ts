@@ -28,6 +28,6 @@ export async function alertOwner(tx:Prisma.TransactionClient,title:string,body:s
     // Only deliver committed events, without staffing details on the lock screen.
     const event=await prisma.notification.findUnique({where:{id:row.id},select:{user:{select:identity}}});
     if(event && isOwner(event.user) && ownerAlertsOn(event.user,!!interestTitle) && event.user.expoPushToken===user.expoPushToken)
-      await sendPushToUser(user.id,interestTitle??"Stat Workforce","Open Stat Workforce to review.",{admin:true,requestId:requestId??null},event.user.expoPushToken);
+      await sendPushToUser(user.id,interestTitle??"Stat Workforce","Open Stat Workforce to review.",{admin:true,requestId:requestId??null,workerId:workerId??null,destination:/time ?card|punch/i.test(title)?"Timecards":workerId?"Workers":"Requests"},event.user.expoPushToken);
   });
 }

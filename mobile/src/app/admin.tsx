@@ -100,7 +100,11 @@ export default function Admin(){
       if(!id&&data?.admin!==true)return;
       if(lastTap.current===identifier)return;
       lastTap.current=identifier;
-      openAlert(id);
+      if(data.destination==="Timecards"||data.destination==="Workers"){
+        const worker=typeof data.workerId==="string"?data.workerId:"";
+        markAlert(true);tell("");filterPending(false);search("");
+        select(data.destination==="Workers"?worker:id);show(data.destination);void load();
+      }else openAlert(id);
     };
     const sub=Notifications.addNotificationResponseReceivedListener(open);
     const incoming=Notifications.addNotificationReceivedListener(notification=>{
@@ -110,7 +114,7 @@ export default function Admin(){
     const last=Notifications.getLastNotificationResponse();
     if(last)open(last);
     return ()=>{sub.remove();incoming.remove();};
-  },[openAlert]);
+  },[openAlert,load]);
   useEffect(()=>{
     if(Platform.OS==="web"||opening||!board||!lastTap.current)return;
     // Leave the tap pending if the biometric lock interrupts navigation.

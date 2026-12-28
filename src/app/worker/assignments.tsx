@@ -1,3 +1,4 @@
+import {contractDates} from "@/lib/contract-calendar";
 import {expireOffers} from "@/lib/data/expire-offers";
 import {deadlineList,deadlineSelect,dueLabel,dueStyle} from "@/lib/staff-deadlines";
 import { revalidatePath } from "next/cache";
@@ -51,10 +52,10 @@ function ShiftClock({cards}: {cards: Awaited<ReturnType<typeof timecards>>}) {
 
 async function AssignmentHistory({workerId}:{workerId:string}){
   const now=new Date();
-  const history=await prisma.agencyResponse.findMany({where:{workerId,OR:[{acceptedAt:{not:null},request:{OR:[{endsAt:{lt:now}},{closedAt:{not:null}}]}},{declinedAt:{not:null}}],request:{client:{isDemo:false}}},orderBy:{request:{startsAt:"desc"}},take:100,select:{acceptedAt:true,declinedAt:true,request:{select:{id:true,startsAt:true,endsAt:true,weeks:true,unit:true,specialty:true,client:{select:{facilityName:true,city:true,state:true}}}}}});
+  const history=await prisma.agencyResponse.findMany({where:{workerId,OR:[{acceptedAt:{not:null},request:{OR:[{endsAt:{lt:now}},{closedAt:{not:null}}]}},{declinedAt:{not:null}}],request:{client:{isDemo:false}}},orderBy:{request:{startsAt:"desc"}},take:100,select:{acceptedAt:true,declinedAt:true,request:{select:{id:true,startsAt:true,endsAt:true,contractId:true,closedAt:true,weeks:true,unit:true,specialty:true,client:{select:{facilityName:true,city:true,state:true}}}}}});
   return <section className={card+" space-y-3"}><h2 className={heading}>Assignment history</h2><p className={small}>Previous offers and accepted assignments. Review recorded hours separately.</p>
     {!history.length&&<p className={small}>No previous assignments to display.</p>}
-    {history.map(({request:r,declinedAt,acceptedAt})=><div key={r.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-slate-200 pt-3 text-sm"><div><p className="font-semibold">{r.client.facilityName} · {r.specialty}</p><p className={small}>{shift(r)} · {r.unit}</p><span className="text-xs font-semibold text-teal-800">{declinedAt?"Offer declined":"Previously accepted"}</span></div>{acceptedAt&&!declinedAt&&<Link className={subtle} href={"/worker/timecards?shift="+r.id}>Review timecard</Link>}</div>)}
+    {history.map(({request:r,declinedAt,acceptedAt})=><div key={r.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-slate-200 pt-3 text-sm"><div><p className="font-semibold">{r.client.facilityName} · {r.specialty}</p><p className={small}>{shift(r)} · {r.unit}</p><span className="text-xs font-semibold text-teal-800">{declinedAt?"Offer declined":r.closedAt?"Cancelled":r.weeks&&contractDates(r.startsAt,r.weeks).last>=localDate(now)?"Travel contract through "+contractDates(r.startsAt,r.weeks).last:r.contractId?"Travel shift":"Previously accepted"}</span></div>{acceptedAt&&!declinedAt&&<Link className={subtle} href={"/worker/timecards?shift="+r.id}>Review timecard</Link>}</div>)}
     <Link className={subtle} href="/worker/portal/resources#documents">View published contract documents</Link>
   </section>;
 }
@@ -75,7 +76,7 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
   const requests = await prisma.agencyRequest.findMany({
       where: { OR:[{agencyListing:true},hospitalShifts(profile),{responses:{some:{workerId:user.id,OR:[{matchedAt:{not:null}},{interestedAt:{not:null}}]}}}], AND:[responseWindow(now),{OR:[{startsAt:{gt:now}},{responses:{none:{workerId:user.id,matchedAt:{not:null}}}}]}], closedAt: null, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-      select: { id: true, agencyListing:true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: {select:{...clientSummary.select,state:true}},
+      select: { id: true, contractId:true, agencyListing:true, specialty: true, nurseType: true, unit: true, startsAt: true, endsAt: true, weeks: true, weeklyHours: true, quantity: true, client: {select:{...clientSummary.select,state:true}},
         responses: { where: { workerId: user.id }, select: { interestedAt:true, matchedAt: true, acceptedAt:true } },
         _count: { select: { responses: { where: { matchedAt: { not: null } } } } },
       },
@@ -93,7 +94,7 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
     const open = r.quantity - r._count.responses;
     const reason = signupIssue(profile,r);
     return {
-      id: r.id, role: r.specialty + " " + r.nurseType, unit: r.unit, travel,
+      id: r.id, role: r.specialty + " " + r.nurseType, unit: r.contractId?"Travel shift · "+r.unit:r.unit, travel,
       facility: r.client.facilityName, city: r.client.city || "",state:r.client.state,
       date: (r.startsAt<=now?"In progress · Remaining hours only · ":"")+dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
