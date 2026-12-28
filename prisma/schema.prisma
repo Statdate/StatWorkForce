@@ -634,7 +634,20 @@ model AgencyAvailability {
   @@index([workerId, endsAt])
 }
 
+model WorkflowMail {
+  id String @id @default(cuid())
+  recipient String
+  subject String
+  body String
+  attempts Int @default(0)
+  nextAttemptAt DateTime? @default(now())
+  createdAt DateTime @default(now())
+  @@index([nextAttemptAt])
+}
+
 model AgencyRequest {
+  contractId String?
+  @@index([contractId])
   agencyListing Boolean @default(false)
   employeePushes EmployeePush[]
   alerts       JobAlert[]

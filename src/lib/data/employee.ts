@@ -1,3 +1,4 @@
+import {expireOffers} from "@/lib/data/expire-offers";
 import "server-only";
 import { getApiUser } from "@/lib/dal";
 import { hospitalShifts, responseWindow } from "@/lib/staff-openings";
@@ -19,6 +20,7 @@ export async function employeeProfile(id:string){
 }
 export async function employeeJobs(id:string){
   const now=new Date();
+  await expireOffers(now);
   const worker=await prisma.user.findUniqueOrThrow({where:{id},select:{nurseType:true,specialties:true}});
   const rows=await prisma.agencyRequest.findMany({
     where:{closedAt:null,AND:[responseWindow(now),{OR:[{startsAt:{gt:now}},{responses:{none:{workerId:id,matchedAt:{not:null}}}}]}],client:{isDemo:false,archivedAt:null,status:{not:"INACTIVE"}},

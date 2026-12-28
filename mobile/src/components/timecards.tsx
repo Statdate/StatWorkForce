@@ -16,18 +16,18 @@ function Missing({card,send,busy}:{card:Timecard;send:(body:object)=>Promise<boo
   const [open,toggle]=useState(false),[reason,explain]=useState("");
   const [entries,set]=useState<Partial<Record<Key,{date:string;time:string}>>>({});
   const active=keys.filter(k=>entries[k]);
-  if(!open)return <Btn title="Report missed punches" secondary onPress={()=>toggle(true)}/>;
+  if(!open)return <Btn title="Correct or add punches" secondary onPress={()=>toggle(true)}/>;
   return <>
-    <Txt bold>Missing punches only · Pacific time</Txt>
+    <Txt bold>Correct clock in, clock out or both. Only add missing lunch punches. Use Pacific time and the next date after midnight.</Txt>
     {keys.map(k=>{
       const entry=entries[k];
       return <View key={k} style={{gap:5}}>
-        <Btn title={(entry?"Remove ":"Add ")+labels[k]} secondary onPress={()=>set({...entries,[k]:entry?undefined:{date:"",time:""}})}/>
+        <Btn title={(entry?"Undo ":(k==="clockIn"||k==="clockOut")?"Set ":"Add ")+labels[k]} secondary onPress={()=>set({...entries,[k]:entry?undefined:{date:"",time:""}})}/>
         {entry?<><ExpirationCalendar label={labels[k]+" date"} value={entry.date} onChange={date=>set({...entries,[k]:{...entry,date}})}/>
           <Field label={labels[k]+" · 24-hour time"} placeholder="13:45" maxLength={5} value={entry.time} onChangeText={time=>set({...entries,[k]:{...entry,time}})}/></>:null}
       </View>;
     })}
-    <Field label="Reason for late punch" multiline maxLength={600} value={reason} onChangeText={explain}/>
+    <Field label="Reason for correction" multiline maxLength={600} value={reason} onChangeText={explain}/>
     <Btn title="Submit for review" disabled={busy||!reason.trim()||!active.length||active.some(k=>!entries[k]?.date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(entries[k]!.time))}
       onPress={async()=>{
         const times=Object.fromEntries(active.map(k=>[k,entries[k]!.date+"T"+entries[k]!.time]));
@@ -39,6 +39,7 @@ function Missing({card,send,busy}:{card:Timecard;send:(body:object)=>Promise<boo
 type Reload=()=>Promise<void>;
 function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initiallyOpen?:boolean;reload?:Reload;reviewReload?:Reload}){
   const [open,toggle]=useState(initiallyOpen),[busy,set]=useState(false),[msg,tell]=useState("");
+  const [verified,verify]=useState("");
   async function run(fn:()=>Promise<unknown>){
     if(busy)return false;
     set(true);tell("");
@@ -63,7 +64,9 @@ function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initi
       <Txt bold>Late entry · {r.approved===null?"Pending":r.approved?"Approved":"Declined"}</Txt>
       <Txt muted>{r.submitted}</Txt><Txt>{r.reason}</Txt>
       {r.times.map(t=><Txt key={t}>{t}</Txt>)}
-      {reviewReload&&r.approved===null?<><Btn title="Approve late punches" disabled={busy} onPress={()=>void send({action:"reviewLate",id:r.id,approve:true})}/>
+      {r.warning?<Message text={r.warning}/>:null}
+      {reviewReload&&r.approved===null?<>{r.warning?<Btn title={verified===r.id?"Dates and hours checked · Undo":"I checked dates and hours with the employee"} secondary onPress={()=>verify(verified===r.id?"":r.id)}/>:null}
+        <Btn title="Approve late punches" disabled={busy||!!r.warning&&verified!==r.id} onPress={()=>void send({action:"reviewLate",id:r.id,approve:true,...(r.warning?{verified:verified===r.id}:{})})}/>
         <Btn secondary title="Decline late punches" disabled={busy} onPress={()=>void send({action:"reviewLate",id:r.id,approve:false})}/></>:null}
     </View>)}
     {reload&&!pending(c)&&c.corrections?<Missing card={c} send={send} busy={busy}/>:null}</>:null}

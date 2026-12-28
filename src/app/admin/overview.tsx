@@ -1,3 +1,4 @@
+import {expireOffers} from "@/lib/data/expire-offers";
 import { requestVersion } from "@/lib/data/manage-request";
 import Link from "next/link";
 import { clearanceSummary } from "@/lib/credential-tracker";
@@ -14,6 +15,7 @@ import { Employee, work } from "./employee";
 export async function Overview({ query }: { query: Query }) {
   const user = await requireAgencyAdmin();
   const demo = false, now = new Date();
+  await expireOffers(now);
   const [rows, nurses, applicants] = await Promise.all([
     prisma.agencyRequest.findMany({
       where: { closedAt: null, endsAt: { gt: now }, client: { isDemo: demo, archivedAt: null, status: { not: "INACTIVE" } }, ...(query.client ? { clientId: query.client } : {}) },

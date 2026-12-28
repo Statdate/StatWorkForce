@@ -88,7 +88,7 @@ export default async function Timecards({searchParams}:{searchParams:Promise<{sh
         </article>
         <section className={card+" space-y-3 print:hidden"}>
           <h2 className="font-bold">Punch details and corrections</h2>
-          <p className={small}>Open a shift to correct clock times or add missing punches. Only approved entries affect totals.</p>
+          <p className={small}>Open a shift to correct clock times or add missing punches. Unusual hours require extra verification. Only approved entries affect totals.</p>
           {current.map(({card:c,events,corrections})=><details key={c.requestId} className="border-t border-slate-200 pt-3">
             <summary className="cursor-pointer text-sm font-semibold text-teal-900">{c.when} · {c.state}{corrections.some(x=>x.approved===null)?" · Pending review":""}</summary>
             {events.map((p,i)=><p className={small} key={i}>{labels[p.kind]} · {stamp(p.recordedAt)}{p.late?" · Approved correction":""}{p.originalTime&&" · Original "+stamp(p.originalTime)}</p>)}

@@ -19,7 +19,7 @@ const tabs = [
 ] as const;
 const group = (job: Listing) => job.activity ? "activity" : job.travel ? "travel" : "registry";
 
-export function AssignmentBoard({ listings,defaultTab }: { listings: Listing[];defaultTab?:"activity"|"travel" }) {
+export function AssignmentBoard({ listings,defaultTab,activeIds }: { listings: Listing[];activeIds:string[];defaultTab?:"activity"|"travel"|"registry" }) {
   const params = useSearchParams();
   const linked = params.get("job");
   const notice = params.get("notice");
@@ -54,7 +54,8 @@ export function AssignmentBoard({ listings,defaultTab }: { listings: Listing[];d
       </button>)}
     </div>
     {notice && <p role="status" className="bg-teal-50 px-4 py-3 text-sm font-medium text-teal-950">{notice}</p>}
-    {linked && !target && <p role="status" className="bg-amber-50 px-4 py-3 text-sm text-amber-950">That opening is no longer available. Check the current listings below.</p>}
+    {linked&&!target&&activeIds.includes(linked)&&<p role="status" className="bg-teal-50 p-4">This assignment has started. <a className="underline" href={"/worker/timecards?shift="+encodeURIComponent(linked)}>View timecard</a></p>}
+    {linked && !target && !activeIds.includes(linked) && <p role="status" className="bg-amber-50 px-4 py-3 text-sm text-amber-950">That opening is no longer available. For confirmed work, check the time clock above or <a className="underline" href={"/worker/timecards?shift="+encodeURIComponent(linked)}>open the shift timecard</a>.</p>}
     {tabs.map(t => <div key={t.id} id={"panel-" + t.id} role="tabpanel" aria-labelledby={"tab-" + t.id} hidden={t.id !== tab.id}>
       {t.id === tab.id && <JobList jobs={jobs} empty={t.empty} linked={target?.id} />}
     </div>)}
@@ -134,7 +135,7 @@ function JobList({ jobs, empty, linked }: { jobs: Listing[]; empty: string; link
         </div>}
       </div>
     </div>
-    {jobs.length > 0 && <p className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">Wait for Stat Workforce to confirm your assignment before reporting. For travel, confirm the full schedule and pay package separately.</p>}
+    {jobs.length > 0 && <p className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">Report only for confirmed shifts. For travel, confirm the full schedule and pay package separately.</p>}
   </>;
 }
 

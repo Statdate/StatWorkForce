@@ -198,7 +198,7 @@ export default function Admin(){
           const id=a.payload?.requestId;
           const portal=a.payload?.portalId||/expense request|employee help request/i.test(a.title);
           const destination=portal?"Portal":/time ?card|punch|timesheet/i.test(a.title)?"Timecards":
-            /credential|license|employee|worker|application|staff profile/i.test(a.title)?"Workers":"Requests";
+            /availability|credential|license|employee|worker|application|staff profile/i.test(a.title)?"Workers":"Requests";
           const content=<Card>
             <Txt bold>{a.title}</Txt>{a.body?<Txt>{a.body}</Txt>:null}
             <Txt muted size={13}>{new Date(a.sentAt).toLocaleString()}</Txt>
@@ -208,7 +208,7 @@ export default function Admin(){
             accessibilityLabel={[a.title,a.body,"View details"].filter(Boolean).join(". ")}
             onPress={()=>{
               if(id&&!portal&&destination!=="Timecards")return openAlert(id);
-              markAlert(true);select(destination==="Timecards"?id||"":a.payload?.portalId||"");search("");tell("");filterPending(false);show(destination);void load();
+              markAlert(true);select(destination==="Workers"?a.payload?.workerId||"":destination==="Timecards"?id||"":a.payload?.portalId||"");search(destination==="Workers"?board.workers.find(w=>w.id===a.payload?.workerId)?.name||"":"");tell("");filterPending(false);show(destination);void load();
             }} style={({pressed})=>({opacity:pressed?0.65:1})}>
             {content}
           </Pressable>;

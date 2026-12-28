@@ -27,6 +27,7 @@ export function notificationTarget(n: Notice, agency = true) {
   }
   if (/time ?card|punch|time ?sheet|clock[- ]?(in|out)|meal break/i.test(text))
     return target("clock", "/worker/timecards" + (job ? "?shift=" + job : ""), job);
+  if (data.cancelled === true) return target("activity", "/worker/portal/assignments");
   if (job) return target("job", "/worker?job=" + job, job);
   if (/skill|competenc|assessment/i.test(text)) return target("skills", "/worker/skills");
   if (/credential|renew|license|document|checklist|screening|vaccin|titer|fit test|certification/i.test(text))

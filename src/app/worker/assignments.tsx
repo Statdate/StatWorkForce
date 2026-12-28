@@ -1,3 +1,4 @@
+import {expireOffers} from "@/lib/data/expire-offers";
 import {deadlineList,deadlineSelect,dueLabel,dueStyle} from "@/lib/staff-deadlines";
 import { revalidatePath } from "next/cache";
 import { punchForUser, timecards } from "@/lib/data/agency-clock";
@@ -11,7 +12,7 @@ import { localDate,shiftHours } from "@/lib/shift-time";
 import { SaveForm } from "../save-form";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { activeMatches, signupIssue, clientSummary, demoId, shift, staffUser,dateOnly } from "@/lib/agency";
+import { activeMatches, signupIssue, clientSummary, demoId, shift, staffUser } from "@/lib/agency";
 import { prisma } from "@/lib/prisma";
 import { availability, removeAvailability } from "../agency-actions";
 import { button, card, heading, Intro, line, type Query, small, StaffNav, subtle, Times } from "../portal-ui";
@@ -25,8 +26,7 @@ async function recordTime(requestId: string, sequence: number, kind: string) {
   revalidatePath("/admin/timecards");
 }
 
-async function ShiftClock({workerId}: {workerId: string}) {
-  const cards = await timecards(workerId);
+function ShiftClock({cards}: {cards: Awaited<ReturnType<typeof timecards>>}) {
   const active = cards.filter(c => c.actions.length);
   const completed = cards.find(c => c.state === "Completed");
   if (!active.length && !completed) return null;
@@ -54,7 +54,7 @@ async function AssignmentHistory({workerId}:{workerId:string}){
   const history=await prisma.agencyResponse.findMany({where:{workerId,OR:[{acceptedAt:{not:null},request:{OR:[{endsAt:{lt:now}},{closedAt:{not:null}}]}},{declinedAt:{not:null}}],request:{client:{isDemo:false}}},orderBy:{request:{startsAt:"desc"}},take:100,select:{acceptedAt:true,declinedAt:true,request:{select:{id:true,startsAt:true,endsAt:true,weeks:true,unit:true,specialty:true,client:{select:{facilityName:true,city:true,state:true}}}}}});
   return <section className={card+" space-y-3"}><h2 className={heading}>Assignment history</h2><p className={small}>Previous offers and accepted assignments. Review recorded hours separately.</p>
     {!history.length&&<p className={small}>No previous assignments to display.</p>}
-    {history.map(({request:r,declinedAt,acceptedAt})=><div key={r.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-slate-200 pt-3 text-sm"><div><p className="font-semibold">{r.client.facilityName} · {r.specialty}</p><p className={small}>{dateOnly(r.startsAt)} – {dateOnly(r.endsAt)} · {r.unit}</p><span className="text-xs font-semibold text-teal-800">{declinedAt?"Offer declined":"Previously accepted"}</span></div>{acceptedAt&&!declinedAt&&<Link className={subtle} href={"/worker/timecards?shift="+r.id}>Review timecard</Link>}</div>)}
+    {history.map(({request:r,declinedAt,acceptedAt})=><div key={r.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-slate-200 pt-3 text-sm"><div><p className="font-semibold">{r.client.facilityName} · {r.specialty}</p><p className={small}>{shift(r)} · {r.unit}</p><span className="text-xs font-semibold text-teal-800">{declinedAt?"Offer declined":"Previously accepted"}</span></div>{acceptedAt&&!declinedAt&&<Link className={subtle} href={"/worker/timecards?shift="+r.id}>Review timecard</Link>}</div>)}
     <Link className={subtle} href="/worker/portal/resources#documents">View published contract documents</Link>
   </section>;
 }
@@ -62,6 +62,8 @@ async function AssignmentHistory({workerId}:{workerId:string}){
 export async function Assignments({ query, view="home" }: { query: Query;view?:"home"|"jobs"|"assignments" }) {
   const user = await staffUser();
   const demo = user.hospitalId === demoId, now = new Date();
+  await expireOffers(now);
+  const cards=demo?[]:await timecards(user.id);
   const profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: {
       deadlines:deadlineSelect,responses: activeMatches(now),
       jobSubscriptions: { where: { email: user.email ?? "" }, select: { kind: true } },
@@ -96,7 +98,7 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
       date: (r.startsAt<=now?"In progress · Remaining hours only · ":"")+dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",
       offer:mine?.matchedAt && !mine.acceptedAt ? mine.matchedAt.toISOString() : null,
-      status: mine?.acceptedAt ? (!travel && mine.matchedAt ? "Confirmed · Clock in at shift start":"Accepted · awaiting final confirmation") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
+      status: mine?.acceptedAt ? (!travel && mine.matchedAt ? "Confirmed · Clock in at shift start":"Confirmed · Review contract schedule") : mine?.matchedAt ? "Response needed" : mine && !open ? "Fully matched" :
         mine ? travel ? "Interest sent" : "Volunteered" : open + " open",
       activity: !!mine, matched: !!mine?.matchedAt,
       reason,
@@ -119,8 +121,8 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
     </div>
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(19rem,1fr)]">
       <div className="min-w-0 space-y-4">
-        {!demo && <ShiftClock workerId={user.id} />}
-        <AssignmentBoard listings={listings} defaultTab={view==="assignments"?"activity":view==="jobs"?"travel":undefined}/>
+        {!demo && <ShiftClock cards={cards} />}
+        <AssignmentBoard listings={listings} activeIds={cards.map(c=>c.requestId)} defaultTab={view==="assignments"?"activity":view==="jobs"?(listings.some(j=>!j.activity&&!j.travel)?"registry":"travel"):undefined}/>
         {view==="assignments"&&<AssignmentHistory workerId={user.id}/> }
       </div>
       <aside className="min-w-0 space-y-5">

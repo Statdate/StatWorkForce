@@ -1,3 +1,6 @@
+import {expireOffers} from "./expire-offers";
+import {enqueue} from "../workflow-mail";
+import {shift} from "../shift-time";
 import "server-only";
 import { responseWindow } from "@/lib/staff-openings";
 import { createHash } from "node:crypto";
@@ -11,9 +14,10 @@ export function requestVersion(r:AgencyRequest & {responses:AgencyResponse[]}){
 }
 export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     const requestId=value(form,"id"),workerId=value(form,"worker"),action=value(form,"action"),demo=false;
+    await expireOffers(new Date(),tx,requestId);
     const request = await tx.agencyRequest.findFirst({
       where: { id: requestId, client: { isDemo: demo, archivedAt: null,status:{not:"INACTIVE"} }, closedAt: null, AND:action==="confirm"?responseWindow(new Date()):{startsAt:{gt:new Date()}} },
-      include: { responses: true },
+      include: { responses: true, client:{select:{facilityName:true,clearanceKeys:true}} },
     });
     if (!request) return "That request is no longer open.";
     if(requestVersion(request)!==value(form,"version"))return "Request changed. Review the updated shift before continuing.";
@@ -33,6 +37,13 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
       if(value(form,"offer")!==response.matchedAt.toISOString() || value(form,"accepted")!==(response.acceptedAt?.toISOString()??""))
         return "The offer changed. Review the latest status before removing it.";
       if(response.acceptedAt&&value(form,"coordinated")!=="yes")return "Coordinate cancellation first.";
+      if(response.acceptedAt){
+        const nurse=await tx.user.findUniqueOrThrow({where:{id:workerId},select:{email:true}});
+        const details=request.client.facilityName+" · "+request.unit+"\n"+shift(request);
+        const title=request.weeks?"Travel assignment cancelled":"Shift cancelled";
+        if(nurse.email)await enqueue(tx,nurse.email,title+" | Stat Workforce",title+". Do not report for this assignment.\n\n"+details+"\n\nQuestions? Call (661) 235-3941.");
+        await tx.notification.create({data:{userId:workerId,type:"GENERAL",title,body:details,payload:{cancelled:true}}});
+      }
       await tx.shiftNotice.deleteMany({where:key});
       if (response.interestedAt && request.weeks) await tx.agencyResponse.update({ where: { requestId_workerId: key }, data: { matchedAt: null, acceptedAt:null, declinedAt:null } });
       else await tx.agencyResponse.delete({ where: { requestId_workerId: key } });

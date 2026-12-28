@@ -55,8 +55,8 @@ async function sendOne(id:string,deliver:Deliver){
     remaining?"This shift is underway. Coverage is for the remaining hours only.":"",
     interest?"Review the nurse and the request before confirming a match.":
       offer?"Sign in with your staff email. Only you can respond to this offer.":
-      "Stat Workforce will confirm final clearance and reporting instructions separately.",
-    site+(offer||confirmed?"/worker?job="+encodeURIComponent(r.id):interest||kind==="admin"?"/admin?edit="+encodeURIComponent(r.id):"/hospital"),
+      r.weeks?"The first shift is confirmed. Check your assignments for additional scheduled dates.":"This shift is confirmed. Contact Stat Workforce for reporting instructions.",
+    site+(confirmed&&started?"/worker/timecards?shift="+encodeURIComponent(r.id):offer||confirmed?"/worker?job="+encodeURIComponent(r.id):interest||kind==="admin"?"/admin?edit="+encodeURIComponent(r.id):"/hospital"),
     offer?"Wait for final confirmation from Stat Workforce before reporting.":""
   ].filter(Boolean).join("\n\n");
   const sent=email && await deliver(email,subject,text).catch(()=>"failed")==="accepted";

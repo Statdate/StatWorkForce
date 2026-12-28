@@ -128,7 +128,7 @@ export async function availability(form: FormData) {
         const updated = await tx.agencyAvailability.updateMany({ where: { id: edit, workerId: user.id }, data: slot });
         if (!updated.count) return "Availability changed. Refresh and try again.";
       } else await tx.agencyAvailability.create({ data: { ...slot, workerId: user.id } });
-      await alertOwner(tx,"Availability updated",user.firstName+" "+user.lastName);
+      await alertOwner(tx,"Availability updated",user.firstName+" "+user.lastName,undefined,undefined,user.id);
       return null;
     }, { isolationLevel: "Serializable" });
     if (error) return { error };

@@ -1,3 +1,4 @@
+import {expireOffers} from "@/lib/data/expire-offers";
 import { RequestGroup } from "./request-group";
 import { StaffingRefresh } from "@/app/staffing-refresh";
 import { RefreshBoard } from "@/components/refresh-board";
@@ -16,6 +17,7 @@ export default async function HospitalPage({ searchParams }: PageProps) {
   const { tab, notice, edit } = await searchParams;
 
   const now = new Date();
+  await expireOffers(now);
   const requests = await prisma.agencyRequest.findMany({
     where: { clientId: client.id, agencyListing:false }, orderBy: { createdAt: "desc" },
     include: { responses: {

@@ -1,3 +1,4 @@
+import {expireOffers} from "./expire-offers";
 import { responseWindow } from "@/lib/staff-openings";
 import { after } from "next/server";
 import { dispatchShiftNotices } from "@/lib/staff-mail";
@@ -10,6 +11,7 @@ import {demoId,signupIssue,rosterSelect,team,value} from "@/lib/agency";
 export async function respondForUser(user: CurrentUser, form: FormData) {
   const requestId = value(form,"id"), workerId = user.id;
   return prisma.$transaction(async tx => {
+    await expireOffers(new Date(),tx,requestId);
     const request = await tx.agencyRequest.findFirst({
       where: { id: requestId, OR:[{agencyListing:true},{client:{portalHospitalId:{not:null}}}], client: { isDemo: user.hospitalId === demoId, archivedAt: null, status: { not: "INACTIVE" } }, closedAt: null, AND:responseWindow(new Date()) },
       include: { responses: true, client:{select:{facilityName:true}} },
@@ -58,6 +60,6 @@ export async function decideOfferForUser(user:CurrentUser,form:FormData){
     if(!demo)await alertOwner(tx,decision==="accept"?"Offer accepted":"Offer declined",user.firstName+" "+user.lastName,requestId);
     if(decision==="decline")return "Offer declined. Stat Workforce can now offer it to another nurse.";
     if(!demo)await tx.shiftNotice.createMany({data:["admin","hospital"].map(kind=>({...key,kind}))});
-    return "Offer accepted. Wait for final confirmation before reporting.";
+    return "Offer accepted. Your scheduled shift is confirmed. Contact Stat Workforce for reporting instructions.";
   }, {isolationLevel:"Serializable"});
 }

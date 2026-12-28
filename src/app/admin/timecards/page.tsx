@@ -15,7 +15,7 @@ export default async function Timecards({searchParams}:{searchParams:Promise<{we
   const selected=week&&weeks.includes(week)?week:"";
   const visible=rows.filter(r=>!selected||selected===r.week);
   const workers=Map.groupBy(visible,r=>r.card.workerId);
-  const pending=rows.filter(r=>r.corrections.some(c=>c.approved===null));
+  const pending=visible.filter(r=>r.corrections.some(c=>c.approved===null));
   const total=(items:typeof rows)=>duration(items.reduce((sum,r)=>sum+(r.ms??0),0));
   return <AgencyShell name={owner.firstName} current="/admin/timecards">
     <StaffingRefresh/>

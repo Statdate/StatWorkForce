@@ -1,3 +1,4 @@
+import {expireOffers} from "@/lib/data/expire-offers";
 import { responseWindow } from "@/lib/staff-openings";
 import { createHash } from "node:crypto";
 import { getApiUser, isAgencyAdmin } from "@/lib/dal";
@@ -9,6 +10,7 @@ export async function GET() {
   if (!user || !isAgencyAdmin(user)) return new Response(null, { status: 403 });
   const hospitalId=staffId;
   const now = new Date();
+  await expireOffers(now);
   const [requests, availability, documents, staff] = await Promise.all([
     prisma.agencyRequest.findMany({
     where: { client: { archivedAt: null, isDemo:false, status:{ not:"INACTIVE" } }, AND:responseWindow(now), closedAt: null },

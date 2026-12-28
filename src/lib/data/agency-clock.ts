@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { team,shift } from "@/lib/agency";
-import { next,timeline,worked,monday,added,stamp } from "../time-sheet";
+import { next,timeline,worked,monday,added,stamp,correctionWarning } from "../time-sheet";
 import { z } from "zod";
 
 const command=z.strictObject({requestId:z.string().min(1).max(100),sequence:z.number().int().positive(),kind:z.enum(["IN","MEAL_START","MEAL_END","OUT"])});
@@ -22,7 +22,7 @@ export async function sheetRows(workerId?:string){
     const last=events.at(-1)?.kind;
     const state=last==="OUT"?"Completed":last==="MEAL_START"?"At lunch":last?"Clocked in":r.request.endsAt>now?"Scheduled":"No punches";
     return {events,ms:worked(events),week:monday(r.request.startsAt),scheduled:r.request.startsAt,
-      clientId:r.request.clientId,corrections:r.corrections,card:{requestId:r.requestId,workerId:r.workerId,name:r.worker.firstName+" "+r.worker.lastName,
+      clientId:r.request.clientId,corrections:r.corrections.map(c=>({...c,warning:c.approved===null?correctionWarning(timeline(r.punches,[...r.corrections,{...c,approved:true}]),r.request):""})),card:{requestId:r.requestId,workerId:r.workerId,name:r.worker.firstName+" "+r.worker.lastName,
       facility:r.request.client.facilityName,unit:r.request.unit,when:shift(r.request),state,
       actions:workerId&&state!=="No punches"?next(last).map(kind=>({kind,label:label[kind]})):[],
       punches:events.map(p=>({late:p.late,label:label[p.kind],time:p.recordedAt.toLocaleString("en-US",{timeZone:"America/Los_Angeles",timeZoneName:"short",hourCycle:"h23"})}))}};
@@ -30,7 +30,7 @@ export async function sheetRows(workerId?:string){
 }
 export async function timecards(workerId?:string){
   return (await sheetRows(workerId)).map(r=>({...r.card,week:r.week,ms:r.ms,
-    corrections:r.corrections.map(c=>({id:c.id,reason:c.reason,approved:c.approved,submitted:stamp(c.submittedAt),
+    corrections:r.corrections.map(c=>({id:c.id,warning:c.warning,reason:c.reason,approved:c.approved,submitted:stamp(c.submittedAt),
       times:added(c).map(p=>label[p.kind]+" · "+stamp(p.recordedAt))}))
   }));
 }

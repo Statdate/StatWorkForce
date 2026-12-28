@@ -1,3 +1,4 @@
+import {expireOffers} from "@/lib/data/expire-offers";
 import {deadlineList,deadlineSelect} from "@/lib/staff-deadlines";
 import {checklist} from "@/lib/credential-tracker";
 import { responseWindow } from "@/lib/staff-openings";
@@ -22,6 +23,7 @@ export async function GET(){
   const u=await mobileOwner();
   if(!u)return json({error:"Sign in as agency owner."},401);
   const now=new Date();
+  await expireOffers(now);
   const [staff,rows,alerts,deadlines]=await Promise.all([
     roster(false),
     prisma.agencyRequest.findMany({
@@ -88,7 +90,7 @@ export async function POST(req:Request){
   try{
     const message=await prisma.$transaction(tx=>changeRequest(tx,form),{isolationLevel:"Serializable"});
     for(const path of ["/admin","/admin/staff","/hospital","/worker","/jobs"])revalidatePath(path);
-    if(message.startsWith("Volunteer confirmed."))after(dispatchShiftNotices);
+    if(message.startsWith("Volunteer confirmed.")||message.startsWith("Match removed."))after(dispatchShiftNotices);
     if(message.startsWith("Match saved.")||message==="Email retry queued.")after(async()=>{await Promise.allSettled([dispatchShiftNotices(),processEmployeePushes()]);});
     return (message.startsWith("Request changed")||(body.action==="confirm"&&!message.startsWith("Volunteer confirmed.")))?json({error:message},409):json({message});
   }catch(e){
