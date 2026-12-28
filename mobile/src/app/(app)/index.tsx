@@ -18,6 +18,7 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
   const {data,busy,error,load}=useEmployee(true);
   const [hours,setHours]=useState(screenFromAlert==="availability");
   const [tab,setTab]=useState<string>(screenFromAlert==="travel"||screenFromAlert==="activity"?screenFromAlert:"registry"),[message,setMessage]=useState(''),[saving,setSaving]=useState(false);
+  const [declining,confirmDecline]=useState("");
   const submitting=useRef(false),previousTab=useRef(tab);
   if(!data)return <Loading error={error} load={load}/>;
   function clearAlert(){router.setParams({job:"",portal:"",noticeId:"",record:"",screenFromAlert:""});}
@@ -32,7 +33,7 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
   const offers=data.jobs.filter(j=>j.response?.matchedAt&&!j.response?.acceptedAt);
   const visible=job?data.jobs.filter(j=>j.id===job):data.jobs.filter(j=>tab==='activity'?activity(j):!activity(j)&&(tab==='travel'?!!j.weeks:!j.weeks));
   if(!job&&tab==="activity")visible.sort(offerFirst);
-  async function act(body:object){if(submitting.current)return;submitting.current=true;setSaving(true);setMessage('');try{const r=await employeeAction(body);setMessage(r.message??'Saved.');await load();}catch(e){setMessage(e instanceof Error?e.message:'Try again.');}finally{submitting.current=false;setSaving(false);}}
+  async function act(body:object){if(submitting.current)return;submitting.current=true;confirmDecline('');setSaving(true);setMessage('');try{const r=await employeeAction(body);setMessage(r.message??'Saved.');await load();}catch(e){setMessage(e instanceof Error?e.message:'Try again.');}finally{submitting.current=false;setSaving(false);}}
   const card=data.cards.find(c=>c.requestId===job);
   const active=data.cards.filter(c=>!["Completed","No punches"].includes(c.state));
   function goBack(){setHours(false);clearAlert();}
@@ -67,13 +68,16 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
       const shiftCard=accepted?data.cards.find(c=>c.requestId===j.id):undefined;
       const eligible=data.profile.nurseType===j.nurseType&&data.profile.specialties.includes(j.specialty);
       return <Card key={j.id}>
-        <View style={s.row}><Tag text={j.weeks?'Travel contract':'Registry shift'}/><Tag text={accepted?(shiftCard?.state??'Accepted · Awaiting instructions'):offer?'Offer pending':interested?(j.weeks?'Interest sent':'Volunteered · awaiting approval'):j.remaining+' open'} tone={accepted?'good':offer?'warn':'neutral'}/></View>
+        <View style={s.row}><Tag text={j.contractId?'Travel shift':j.weeks?'Travel contract':'Registry shift'}/><Tag text={accepted?(shiftCard?.state??'Confirmed'):offer?'Offer pending':interested?(j.weeks?'Interest sent':'Volunteered · awaiting approval'):j.remaining+' open'} tone={accepted?'good':offer?'warn':'neutral'}/></View>
         <Txt size={21} bold>{j.specialty} {j.nurseType}</Txt><Txt muted>{j.client.facilityName}{j.client.city?' · '+j.client.city:''}</Txt>
         <View style={{borderTopWidth:1,borderColor:palette.line,paddingTop:10,gap:3}}>
           <Txt bold>{day(j.startsAt)} · {time(j.startsAt)} – {day(j.startsAt)!==day(j.endsAt)?day(j.endsAt)+" ":""}{time(j.endsAt)}</Txt><Txt muted>{j.weeks?j.weeks+' weeks · '+(j.weeklyHours??'TBD')+' hrs/week · First shift shown':j.unit}</Txt>
         </View>
         {!j.weeks&&!offer&&!accepted?<Txt muted size={13}>Volunteer only if you can work this shift. Admin approval confirms your assignment. Wait for clearance before reporting.</Txt>:null}
-        {offer?<><Btn disabled={saving} title="Accept offer" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'accept'})}/><Btn disabled={saving} secondary title="Decline offer" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'decline'})}/><Txt muted size={12}>Wait for Stat Workforce to confirm clearance before reporting.</Txt></>:accepted?shiftCard?<Btn secondary title="View timecard" onPress={()=>router.setParams({job:j.id})}/>:<Txt muted>Wait for final reporting instructions from Stat Workforce.</Txt>:interested?<Btn disabled={saving} secondary title={j.weeks?"Withdraw interest":"Withdraw volunteer request"} onPress={()=>act({action:'interest',id:j.id,withdraw:true})}/>:<Btn disabled={saving||!eligible} title={eligible?(j.weeks?'Submit interest':'Volunteer for shift'):'Contact Stat Workforce about specialty'} onPress={()=>act({action:'interest',id:j.id,withdraw:false})}/>}
+        {offer?<><Btn disabled={saving} title="Accept offer" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'accept'})}/>{declining===j.id+j.response!.matchedAt?<><Txt>{j.contractId?"Decline this date only? Your other travel shifts will stay scheduled.":"Decline this offer and release your spot?"}</Txt>
+          <Btn secondary disabled={saving} title="Go back" onPress={()=>confirmDecline("")}/>
+          <Btn disabled={saving} title="Confirm decline" onPress={()=>act({action:'offer',id:j.id,offer:j.response!.matchedAt,decision:'decline'})}/></>:<Btn disabled={saving} secondary title="Decline offer" onPress={()=>confirmDecline(j.id+j.response!.matchedAt)}/>}
+          <Txt muted size={12}>Acceptance requires completed clearance. Check your schedule before accepting.</Txt></>:accepted?shiftCard?<Btn secondary title="View timecard" onPress={()=>router.setParams({job:j.id})}/>:<Txt muted>Wait for final reporting instructions from Stat Workforce.</Txt>:interested?<Btn disabled={saving} secondary title={j.weeks?"Withdraw interest":"Withdraw volunteer request"} onPress={()=>act({action:'interest',id:j.id,withdraw:true})}/>:<Btn disabled={saving||!eligible} title={eligible?(j.weeks?'Submit interest':'Volunteer for shift'):'Contact Stat Workforce about specialty'} onPress={()=>act({action:'interest',id:j.id,withdraw:false})}/>}
       </Card>;
     })}
   </Screen>;

@@ -677,6 +677,8 @@ test("single 24-hour entry, duplicate protection and calendar visibility",async(
   const coverage=client.locator("article").filter({hasText:"Night coverage"});
   assert.equal(await coverage.getByText(/Jamie Example/).count(),0);
   await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Clearance incomplete.");
+  const noticeDb=createRequire(import.meta.url)("tsx/cjs/api").require("../src/lib/prisma.ts",import.meta.url).prisma;
+  assert.ok(await noticeDb.shiftNotice.findFirst({where:{kind:"interest",response:{request:{unit:"Night coverage"}}}}));
   const restoreNight=await prepareClearance(null);
   await open(agency,"/admin");
   await button(volunteerCard,"Approve Jamie Example").click();await see(agency,"Volunteer confirmed.");await restoreNight();
@@ -1634,6 +1636,12 @@ test("employee mobile API: private requests, profile, competencies and simulated
     const stale=await post({action:"offer",id:privateJob.id,offer:new Date(0).toISOString(),decision:"accept"});
     assert.match((await stale.json()).message,/no longer/);
     const restoreMobile=await prepareClearance(privateJob.id);
+    await db.agencyResponse.create({data:{requestId:publicJob.id,workerId:staff.id,matchedAt:new Date(),acceptedAt:new Date()}});
+    const blocked=await post({action:"offer",id:privateJob.id,offer:match.matchedAt.toISOString(),decision:"accept"});
+    assert.match((await blocked.json()).message,/Schedule conflict/);
+    assert.equal(await db.agencyResponse.count({where:{requestId:privateJob.id,acceptedAt:{not:null}}}),0);
+    await db.agencyResponse.deleteMany({where:{requestId:publicJob.id,workerId:staff.id}});
+
     assert.equal((await post({action:"offer",id:privateJob.id,offer:match.matchedAt.toISOString(),decision:"accept"})).status,200);
     await restoreMobile();
     assert.ok((await db.agencyResponse.findUniqueOrThrow({where:{requestId_workerId:{requestId:privateJob.id,workerId:staff.id}}})).acceptedAt);
@@ -1652,6 +1660,15 @@ test("employee mobile API: private requests, profile, competencies and simulated
     const upcoming=await get();
     assert.ok(dates.every(d=>upcoming.jobs.some(j=>j.id===d.id&&j.response.matchedAt)));
     const {expireOffers}=createRequire(import.meta.url)("tsx/cjs/api").require("../src/lib/data/expire-offers.ts",import.meta.url);
+    const extra=upcoming.jobs.find(j=>j.id===dates[1].id);
+    assert.equal(extra.contractId,privateJob.id);
+    const declineDate=await post({action:"offer",id:extra.id,offer:extra.response.matchedAt,decision:"decline"});
+    assert.match((await declineDate.json()).message,/other travel shifts are unchanged/);
+    const declinedBoard=await board();
+    assert.ok(declinedBoard.alerts.some(a=>a.title==="Travel shift declined"&&a.payload.requestId===extra.id));
+    const afterDecline=declinedBoard.contracts.find(c=>c.id===privateJob.id);
+    assert.equal(afterDecline.dates.find(d=>d.id===extra.id).status,"Declined");
+    assert.equal(afterDecline.dates.find(d=>d.id===dates[0].id).status,"Pending");
     const later=new Date(+base.startsAt+30*86400000);
     await expireOffers(later,db,dates[0].id);
     await expireOffers(later,db,privateJob.id);

@@ -14,7 +14,7 @@ export async function contracts(){
     select:{worker:{select:{id:true,firstName:true,lastName:true}},request:{select:{id:true,unit:true,weeks:true,weeklyHours:true,startsAt:true,endsAt:true,client:{select:{facilityName:true}}}}}
   });
   const children=rows.length?await prisma.agencyRequest.findMany({
-    where:{contractId:{in:rows.map(r=>r.request.id)},closedAt:null},
+    where:{contractId:{in:rows.map(r=>r.request.id)},OR:[{closedAt:null},{responses:{some:{declinedAt:{not:null}}}}]},
     select:{id:true,contractId:true,startsAt:true,endsAt:true,responses:{select:{workerId:true,acceptedAt:true,matchedAt:true,declinedAt:true}}},
     orderBy:{startsAt:"asc"}
   }):[];
@@ -23,7 +23,7 @@ export async function contracts(){
     if(range.last<contractDates(now,1).start)return [];
     const dates=children.flatMap(c=>{
       const a=c.responses.find(a=>a.workerId===w.id);
-      return c.contractId===j.id&&a?[{id:c.id,when:shift(c),status:a.acceptedAt?"Confirmed":a.declinedAt?"Declined":a.matchedAt?"Pending":"Expired"}]:[];
+      return c.contractId===j.id&&a?[{id:c.id,when:shift(c),status:a.acceptedAt?"Confirmed":a.declinedAt?"Declined":a.matchedAt&&c.startsAt>now?"Pending":"Expired"}]:[];
     });
     return [{id:j.id,worker:w.id,name:w.firstName+" "+w.lastName,facility:j.client.facilityName,unit:j.unit,
       weeks:j.weeks!,hours:j.weeklyHours,first:shift(j),...range,dates}];

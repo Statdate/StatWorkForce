@@ -56,6 +56,8 @@ export async function decideOfferForUser(user:CurrentUser,form:FormData){
         request:{closedAt:null,startsAt:{gt:now},client:{isDemo:demo,archivedAt:null,status:{not:"INACTIVE"}}}},
         select:{worker:{select:rosterSelect(now)},request:{include:{client:{select:{clearanceKeys:true}}}}}});
       if(!offer)return stale;
+      const issue=signupIssue(offer.worker,offer.request);
+      if(issue)return issue;
       if(clearanceGaps(offer.worker,offer.request,now))return "Clearance incomplete. Contact Stat Workforce to review your checklist before accepting.";
     }
     const changed=await tx.agencyResponse.updateMany({
@@ -65,7 +67,12 @@ export async function decideOfferForUser(user:CurrentUser,form:FormData){
     });
     if(!changed.count)return stale;
     await tx.shiftNotice.deleteMany({where:{...key,kind:"offer",sentAt:null}});
-    if(decision==="decline")await tx.agencyRequest.updateMany({where:{id:requestId,contractId:{not:null}},data:{closedAt:now}});
+    const declinedTravel=decision==="decline"&&await tx.agencyRequest.updateMany({where:{id:requestId,contractId:{not:null}},data:{closedAt:now}});
+    if(declinedTravel&&declinedTravel.count){
+      const date=await tx.agencyRequest.findUniqueOrThrow({where:{id:requestId},select:{unit:true,startsAt:true,endsAt:true}});
+      if(!demo)await alertOwner(tx,"Travel shift declined",user.firstName+" "+user.lastName+" · "+date.unit+" · "+shift(date),requestId);
+      return "Offer declined. Your other travel shifts are unchanged.";
+    }
     if(!demo)await alertOwner(tx,decision==="accept"?"Offer accepted":"Offer declined",user.firstName+" "+user.lastName,requestId);
     if(decision==="decline")return "Offer declined. Stat Workforce can now offer it to another nurse.";
     if(!demo)await tx.shiftNotice.createMany({data:["admin","hospital"].map(kind=>({...key,kind}))});

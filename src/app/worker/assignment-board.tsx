@@ -7,7 +7,7 @@ import { RefreshBoard } from "@/components/refresh-board";
 import { decideOffer, respond } from "../agency-actions";
 
 export type Listing = {
-  id: string; role: string; unit: string; travel: boolean; facility: string; city: string; state: string;
+  id: string; role: string; unit: string; travel: boolean; contractShift:boolean; facility: string; city: string; state: string;
   date: string; hours: string; duration: string; status: string; reason: string;
   offer:string|null; activity: boolean; matched: boolean; available: boolean;
 };
@@ -150,7 +150,7 @@ function JobCard({ job, featured }: { job: Listing; featured: boolean }) {
     <p className="mt-1 text-sm text-slate-600">{job.facility}{job.city && " · " + job.city}</p>
     <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
       <div className="text-sm leading-5 tabular-nums">
-        <p className="font-semibold">{job.travel ? "Starts " : job.activity ? "Registry · " : ""}{job.date}</p>
+        <p className="font-semibold">{job.contractShift?"Travel shift · ":job.travel ? "Starts " : job.activity ? "Registry · " : ""}{job.date}</p>
         <p className="text-slate-700">{job.travel && "First shift · "}{job.hours}</p>
         {job.duration && <p className="mt-1 font-semibold text-teal-800">{job.duration}</p>}
         {job.available && <p className="mt-1 font-semibold text-teal-800">Fits your availability</p>}
@@ -159,7 +159,7 @@ function JobCard({ job, featured }: { job: Listing; featured: boolean }) {
       {job.offer && <form action={decideOffer} className="w-full border-t border-slate-200 pt-3">
         <input type="hidden" name="id" value={job.id}/>
         <input type="hidden" name="offer" value={job.offer}/>
-        <OfferButtons/>
+        <OfferButtons privateShift={job.contractShift}/>
       </form>}
       {!job.matched && (job.activity || !job.reason ? <form action={respond} className="max-sm:w-full">
         <input type="hidden" name="id" value={job.id}/>
@@ -178,11 +178,11 @@ function RespondButton({ activity, travel }: { activity: boolean; travel: boolea
   </button>;
 }
 
-function OfferButtons(){
+function OfferButtons({privateShift}:{privateShift:boolean}){
   const {pending}=useFormStatus();
   const [declining,setDeclining]=useState(false);
   return <fieldset disabled={pending} className="grid grid-cols-2 gap-2 text-sm font-semibold disabled:opacity-60">
-    {declining && <p className="col-span-2">Declining releases this offer to another nurse.</p>}
+    {declining && <p className="col-span-2">{privateShift?"Decline only this date? Your other travel shifts will stay scheduled.":"Declining releases this offer to another nurse."}</p>}
     {declining ? <button type="button" onClick={()=>setDeclining(false)} className="min-h-11 rounded-xl border">Go back</button> :
       <button name="decision" value="accept" className="min-h-11 rounded-xl bg-teal-800 text-white">Accept offer</button>}
     {declining ? <button key="confirm" name="decision" value="decline" className="min-h-11 rounded-xl bg-red-900 text-white">Confirm decline</button> :

@@ -127,6 +127,7 @@ export default function Admin(){
     catch(e){tell(e instanceof Error?e.message:"Review the latest status.");}
     finally{try{await load();}finally{submitting.current=false;busy(false);}}
   }
+  const contract=board?.contracts?.find(c=>c.dates.some(d=>d.id===selected));
   const detail=board?.requests.find(r=>r.id===selected);
   const urgent=board?.requests.find(r=>r.started&&volunteers(r).length>0);
   const workers=board?.workers.filter(w=>fromAlert&&selected&&tab==="Workers"&&!query.trim()?w.id===selected:[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
@@ -163,7 +164,7 @@ export default function Admin(){
           <Btn title="View request" secondary onPress={()=>{select(r.id);tell("");}}/>
         </Card>)}</>:null}
       {tab==="Requests"&&selected?<><Btn title={fromAlert?"‹ Alerts":"‹ All requests"} secondary onPress={()=>{if(fromAlert)show("Alerts");markAlert(false);select("");tell("");}}/>
-        {opening?<Txt muted>Opening request…</Txt>:error?<Btn title="Retry request" onPress={load}/>:!detail?<Message text="This request is no longer open. No action was taken."/>:<Card>
+        {opening?<Txt muted>Opening request…</Txt>:error?<Btn title="Retry request" onPress={load}/>:!detail&&contract?<TravelSchedule initiallyOpen contract={contract} load={load}/>:!detail?<Message text="This request is no longer open. No action was taken."/>:<Card>
           <Txt bold size={21}>{detail.facility}</Txt>{detail.confirmedNames?.length?<Txt bold>Confirmed · {detail.confirmedNames.join(", ")}</Txt>:null}<Txt>{[detail.city,detail.unit,detail.specialty,detail.role].filter(Boolean).join(" · ")}</Txt>
           <Txt bold>{detail.when}</Txt>
           {detail.weeks?<Txt>{detail.weeks} weeks · {detail.weeklyHours} hrs/week</Txt>:null}

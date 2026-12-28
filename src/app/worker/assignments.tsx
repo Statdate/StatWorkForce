@@ -94,7 +94,7 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
     const open = r.quantity - r._count.responses;
     const reason = signupIssue(profile,r);
     return {
-      id: r.id, role: r.specialty + " " + r.nurseType, unit: r.contractId?"Travel shift · "+r.unit:r.unit, travel,
+      id: r.id, role: r.specialty + " " + r.nurseType, unit:r.unit, travel, contractShift:!!r.contractId,
       facility: r.client.facilityName, city: r.client.city || "",state:r.client.state,
       date: (r.startsAt<=now?"In progress · Remaining hours only · ":"")+dates.format(r.startsAt), hours: shiftHours(r),
       duration: travel ? r.weeks + (r.weeks === 1 ? " week" : " weeks") + " · " + r.weeklyHours + " h/week" : "",

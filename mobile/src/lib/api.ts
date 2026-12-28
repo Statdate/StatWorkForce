@@ -428,7 +428,7 @@ export function reviewShiftPickup(assignmentId: string, decision: "APPROVED" | "
 export { TOKEN_KEY };
 
 export type EmployeeProfile={id:string;firstName:string;lastName:string;email:string;phone:string|null;nurseType:string;specialties:string[];serviceUnits:string[];pushRegistry:boolean;pushTravel:boolean};
-export type EmployeeJob={id:string;agencyListing:boolean;specialty:string;nurseType:string;unit:string;startsAt:string;endsAt:string;weeks:number|null;weeklyHours:number|null;remaining:number;client:{facilityName:string;city:string|null;state:string};response:{interestedAt:string|null;matchedAt:string|null;acceptedAt:string|null}|null};
+export type EmployeeJob={id:string;contractId?:string|null;agencyListing:boolean;specialty:string;nurseType:string;unit:string;startsAt:string;endsAt:string;weeks:number|null;weeklyHours:number|null;remaining:number;client:{facilityName:string;city:string|null;state:string};response:{interestedAt:string|null;matchedAt:string|null;acceptedAt:string|null}|null};
 export type SupplementalField={group:string;key:string;label:string;kind:"years"|"yesno"|"text"};
 export type MobileQuestionnaire={revision:number;ratings:number[];options:{value:number;label:string}[];categoryOrder:string[];supplementalFields:SupplementalField[];supplementalResponses:Record<string,string>};
 export type Assessment={id:string;title:string;sections:{title:string;items:string[]}[];ratings:number[];revision:number;questionnaireRevision?:number;questionnaire?:MobileQuestionnaire;version:string;submittedAt:string|null;approvedAt:string|null;closedAt:string|null;expires:string|null};

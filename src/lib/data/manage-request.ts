@@ -59,9 +59,9 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     const worker = await tx.user.findFirst({ where: { id: workerId, ...team(demo) }, select: rosterSelect(reviewedAt) });
     if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (!request.weeks&&!!response?.interestedAt))) return "Check availability, role, specialty and other matches.";
     if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
+    if(confirm&&clearanceGaps(worker,request,reviewedAt))return "Clearance incomplete. Review the nurse’s checklist and facility clearance before confirming.";
     await tx.shiftNotice.deleteMany({where:key});
     if(confirm){
-      if(clearanceGaps(worker,request,reviewedAt))return "Clearance incomplete. Review the nurse’s checklist and facility clearance before confirming.";
       await tx.agencyResponse.update({where:{requestId_workerId:key},data:{matchedAt:reviewedAt,acceptedAt:reviewedAt}});
       await tx.shiftNotice.createMany({data:["confirmation","hospital","admin"].map(kind=>({...key,kind}))});
       await tx.agencyRequest.update({where:{id:requestId},data:{reviewedAt}});

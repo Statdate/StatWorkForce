@@ -5,7 +5,7 @@ import { Btn, Txt, palette, s } from './employee-ui';
 
 export function expirationLabel(iso:string) {
   const [year,month,day]=iso.slice(0,10).split('-');
-  return iso ? month+'-'+day+'.'+year : 'MM-DD.YYYY';
+  return iso ? month+'-'+day+'-'+year : 'MM-DD-YYYY';
 }
 
 export function ExpirationCalendar({value,onChange,label="Expiration date"}:{label?:string;value:string;onChange:(iso:string)=>void}) {
