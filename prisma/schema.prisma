@@ -810,7 +810,21 @@ model StaffDocument {
   @@index([workerId,removedAt])
 }
 
+model LearningAttempt {
+  id String @id @default(cuid())
+  checkId String
+  check AgencyCheck @relation(fields:[checkId],references:[id],onDelete:Restrict)
+  revision Int
+  title String
+  correct Int
+  total Int
+  passed Boolean
+  completedAt DateTime @default(now())
+  @@index([checkId,completedAt])
+}
+
 model AgencyCheck {
+  learningAttempts LearningAttempt[]
   staffDocuments StaffDocument[]
   revision Int @default(1)
   signedAt DateTime?

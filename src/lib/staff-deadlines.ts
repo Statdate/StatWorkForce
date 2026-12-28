@@ -21,7 +21,7 @@ export function deadlineList(rows:Row[],assessments:Skill[],dates:{item:string;d
     // Keep the same key across an initial upload and a correction. A renewed record gets its own date.
     const id=r.check?"check:"+r.check.id+":"+(r.check.completedOn?.toISOString()??""):
       "doc:"+(r.key==="OTHER"?r.record?.id:r.key)+(r.record?.reviewStatus==="verified"?":"+r.record.expirationDate.toISOString():"");
-    return entry(id,r.name,categories[r.category],"/worker/credentials#onboarding");
+    return entry(id,r.name,categories[r.category],r.check&&!r.check.facilityId&&["PRIVACY_AWARENESS","HAND_HYGIENE_AWARENESS","HIPAA","HARASSMENT","BLOODBORNE","VIOLENCE","INFECTION","FIRE","OSHA"].includes(r.key)?"/worker/training":"/worker/credentials#onboarding");
   }
   const skillItems=assessments.filter(a=>!a.submittedAt).map(a=>entry("skill:"+a.id,specialties[a.specialty]??a.specialty,"Skills checklists","/worker/skills"));
   const items=[...new Map([...rows.flatMap(r=>rowItem(r)??[]),...skillItems].map(i=>[i.id,i])).values()];
