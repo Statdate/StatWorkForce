@@ -1946,6 +1946,21 @@ test("ten mobile staff and owner cycles on disposable timecards and portal recor
       const job=await db.agencyRequest.create({data:{clientId:facility.id,unit:"Fixture "+i,specialty:"PACU",nurseType:"RN",quantity:1,
         startsAt:new Date(date+"T15:00:00Z"),endsAt:new Date(date+"T23:00:00Z"),
         responses:{create:{workerId,matchedAt:new Date(),acceptedAt:new Date()}}}});
+      if(i===1){
+        const receipt="%PDF-1.4\nPrivate expense fixture\n%%EOF";
+        const submissionKey=randomUUID();
+        assert.equal(await portal(staff,{action:"request",kind:"REIMBURSEMENT",subject:"Fixture expense",details:"Test expense document",category:"Parking",amount:"12.00",date,assignment:job.id,submissionKey,file:new Blob([receipt],{type:"application/pdf"})}),200);
+        const record=await db.employeePortalRequest.findUniqueOrThrow({where:{submissionKey:workerId+":"+submissionKey}});
+        assert.ok(!Buffer.from(record.receipt).includes(receipt));
+        const link=api+"/portal?receipt="+record.id;
+        for(const headers of [staff,owner]){
+          const preview=await fetch(link,{headers});
+          assert.equal(preview.status,200);
+          assert.equal(await preview.text(),receipt);
+          assert.match(preview.headers.get("cache-control"),/no-store/);
+        }
+        assert.equal((await fetch(link)).status,401);
+      }
       const proposal={action:"late",requestId:job.id,clockIn:date+"T08:00",clockOut:date+"T16:30",
         mealStart:date+"T12:00",mealEnd:date+"T12:30",reason:"Test "+i};
       assert.equal(await workspace(staff,{...proposal,clockOut:date+"T07:00"}),409);

@@ -1,5 +1,6 @@
 import {router} from "expo-router";
-import {useCallback,useRef,useState} from "react";
+import {discardCache} from "@/lib/discard-cache";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {View,Text} from "react-native";
 import * as Picker from "expo-document-picker";
 import {portalSummary,savePortal,type PortalSummary,type Attachment,type Worker} from "@/lib/api";
@@ -19,6 +20,7 @@ function Choice({label,items,value,select}:{label:string;items:Values;value:stri
 export function Portal({workers,initialMode="Requests",focusId}:{workers?:Worker[];initialMode?:"Requests"|"Documents";focusId?:string}){
   const [data,set]=useState<PortalSummary>(),[msg,tell]=useState(""),[busy,wait]=useState(false);
   const [mode,change]=useState<string>(initialMode),[form,edit]=useState<Values>({}),[file,attach]=useState<Attachment>();
+  useEffect(()=>()=>discardCache(file?.uri),[file]);
   const [row,expand]=useState(""),[worker,pick]=useState("");
   const [error,fail]=useState("");
   const focus=useRef(focusId);
@@ -54,7 +56,11 @@ export function Portal({workers,initialMode="Requests",focusId}:{workers?:Worker
   async function choose(){
     try{
       const result=await Picker.getDocumentAsync({type:publish?"application/pdf":["application/pdf","image/*"],copyToCacheDirectory:true});
-      if(!result.canceled)attach(result.assets[0]);
+      if(!result.canceled){
+        const selected=result.assets[0];
+        if(selected.size&&selected.size>10*1024*1024){discardCache(selected.uri);tell("Choose a file up to 10 MB.");return;}
+        attach(selected);
+      }
     }catch{tell("Choose an available file.");}
   }
   const update=(key:string)=>(v:string)=>edit(prev=>({...prev,[key]:v}));

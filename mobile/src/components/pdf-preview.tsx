@@ -1,3 +1,4 @@
+import {discardCache} from "@/lib/discard-cache";
 import {useEffect,useState} from "react";
 import {File,Paths} from "expo-file-system";
 import {toByteArray} from "base64-js";
@@ -10,7 +11,7 @@ export default function PdfPreview({uri}:{uri:string}){
     const file=new File(Paths.cache,"staff-preview-"+Date.now()+".pdf");
     try{file.create();file.write(toByteArray(uri.split(",")[1]));setPath(file.uri);}
     catch{fail(true);}
-    return ()=>{if(file.exists)file.delete();};
+    return ()=>{discardCache(file.uri);};
   },[uri]);
   if(error)return <Message text="Could not display this PDF."/>;
   return path?<Pdf source={{uri:path,cache:false}} trustAllCerts={false} onError={()=>fail(true)} style={{flex:1,width:"100%"}}/>:null;

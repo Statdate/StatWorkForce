@@ -1,3 +1,4 @@
+import {discardCache} from "./discard-cache";
 import * as Picker from "expo-image-picker";
 import {ImageManipulator,SaveFormat} from "expo-image-manipulator";
 import {File as LocalFile,Paths} from "expo-file-system";
@@ -9,6 +10,7 @@ export async function photoPDF(){
   const selected=await Picker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,exif:false});
   if(selected.canceled)return null;
   const asset=selected.assets[0];
+  try{
   const context=ImageManipulator.manipulate(asset.uri);
   if(Math.max(asset.width,asset.height)>2400)context.resize(asset.width>asset.height?{width:2400}:{height:2400});
   const image=await context.renderAsync();
@@ -28,13 +30,8 @@ export async function photoPDF(){
     file.create();file.write(bytes);
     return {...info,uri:file.uri};
   }finally{
-    if(Platform.OS!=="web"&&jpeg.uri.startsWith(Paths.cache.uri)){
-      const tmp=new LocalFile(jpeg.uri);if(tmp.exists)tmp.delete();
-    }
+    discardCache(jpeg.uri);
   }
+  }finally{discardCache(asset.uri);}
 }
-export function discardConverted(uri:string){
-  if(Platform.OS!=="web"&&uri.startsWith(Paths.cache.uri)&&uri.includes("/staff-converted-")){
-    const tmp=new LocalFile(uri);if(tmp.exists)tmp.delete();
-  }
-}
+export const discardConverted=discardCache;

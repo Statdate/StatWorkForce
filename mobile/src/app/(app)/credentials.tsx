@@ -87,7 +87,7 @@ function CredentialForm({record,records,editExisting,close}:{records:EmployeeCre
     catch{E("Could not convert this image. Choose a smaller photo or a PDF.");}
     finally{B(false);}
   }
-  async function pick(){try{const result=await DocumentPicker.getDocumentAsync({type:'application/pdf',copyToCacheDirectory:true});if(!result.canceled){const a=result.assets[0];if(a.size&&a.size>10*1024*1024){E('Choose a file up to 10 MB.');return;}F(a);E('');}}catch{E('Could not select document.');}}
+  async function pick(){try{const result=await DocumentPicker.getDocumentAsync({type:'application/pdf',copyToCacheDirectory:true});if(!result.canceled){const a=result.assets[0];if(a.size&&a.size>10*1024*1024){discardConverted(a.uri);E('Choose a file up to 10 MB.');return;}F(a);E('');}}catch{E('Could not select document.');}}
   async function save(op='save'){
     if(busy||(!type&&op!=='delete')||(existing&&op!=='delete'))return;
     B(true);E('');try{const form=new FormData();form.set('op',op==='delete'?'delete':record?'edit':'create');if(record){form.set('id',record.id);form.set('version',record.updatedAt);}form.set('type',type);form.set('customName',name);form.set('issuingBody',issuer);form.set('credentialNumber',number);form.set('expirationDate',expires);
