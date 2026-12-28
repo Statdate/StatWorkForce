@@ -108,3 +108,34 @@ test("editing one or both endpoints preserves punches, meals and approval order"
   assert.equal(worked(timeline(raw,[{...edit,clockOut:null}])),12*3600000);
   assert.ok(!valid(timeline(raw,[{...edit,clockOut:at(22)}])));
 });
+
+import * as queue from "../mobile/src/lib/work-queue.ts";
+const {requestQueue, offerFirst, historyWeeks}=queue.default??queue;
+
+test("remaining hours and volunteer reviews come first without changing the server order",()=>{
+  const base={facility:"West Hospital",unit:"ICU",remaining:1,reviewed:true};
+  const volunteer={...base,volunteers:[{name:"Alex Smith",worker:"a"}]};
+  const rows=[base,{...base,reviewed:false},volunteer,{...volunteer,started:true},
+    {...volunteer,remaining:0},{...volunteer,weeks:13}];
+  const original=structuredClone(rows);
+  const all=requestQueue(rows,"all","");
+  assert.equal(all.volunteerShifts,2);
+  assert.equal(all.reviewCount,3);
+  assert.deepEqual(all.requests,[rows[3],rows[2],rows[1],rows[0],rows[4],rows[5]]);
+  assert.deepEqual(requestQueue(rows,"review","").requests,all.requests.slice(0,3));
+  assert.deepEqual(requestQueue(rows,"volunteers"," ICU  smith WEST ").requests,[rows[3],rows[2]]);
+  assert.deepEqual(requestQueue(rows,"all","pacu").requests,[]);
+  assert.deepEqual(rows,original);
+});
+
+test("unanswered offers precede accepted assignments and volunteer requests",()=>{
+  const interest={response:{interestedAt:"sent"}};
+  const accepted={response:{matchedAt:"sent",acceptedAt:"yes"}};
+  const first={id:1,response:{matchedAt:"sent"}},second={id:2,response:{matchedAt:"sent"}};
+  assert.deepEqual([interest,accepted,first,second].sort(offerFirst),[first,second,accepted,interest]);
+});
+
+test("history weeks are newest first, unique and exclude undated records",()=>{
+  assert.deepEqual(historyWeeks([{week:"2026-12-21"},{},{week:"2027-01-04"},{week:"2026-12-21"}]),["2027-01-04","2026-12-21"]);
+  assert.deepEqual(historyWeeks([]),[]);
+});

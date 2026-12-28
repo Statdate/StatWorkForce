@@ -1,3 +1,4 @@
+import {requestQueue,volunteers} from "@/lib/work-queue";
 import {WorkerTasks} from "@/components/tasks";
 import {Portal} from "@/components/portal";
 import {Timecards} from "@/components/timecards";
@@ -40,9 +41,6 @@ function Match({r,c,w,submit,busy}:{r:StaffingRequest;c:Candidate;w:Worker;submi
   </View>;
 }
 
-function volunteers(r:StaffingRequest){
-  return !r.weeks&&r.remaining>0?r.volunteers??[]:[];
-}
 function VolunteerList({request,busy,approve}:{request:StaffingRequest;busy:boolean;approve:(id:string)=>void}){
   const [review,choose]=useState("");
   const people=volunteers(request);
@@ -66,7 +64,7 @@ function VolunteerList({request,busy,approve}:{request:StaffingRequest;busy:bool
 
 export default function Admin(){
   const {signOut}=useAuth();
-  const [compact,setCompact]=useState(true),[pending,filterPending]=useState(false);
+  const [compact,setCompact]=useState(true),[mode,setMode]=useState<"all"|"review"|"volunteers">("all");
   useEffect(()=>{void getItem("admin_text").then(v=>setCompact(v!=="standard")).catch(()=>{});},[]);
   async function resize(value:boolean){
     await setItem("admin_text",value?"compact":"standard");
@@ -76,7 +74,7 @@ export default function Admin(){
   const [query,search]=useState(""),[message,tell]=useState(""),[error,fail]=useState(""),[saving,busy]=useState(false);
   const [fromAlert,markAlert]=useState(false),[opening,setOpening]=useState(false);
   const lastTap=useRef("");
-  const seq=useRef(0);
+  const seq=useRef(0),submitting=useRef(false);
   const load=useCallback(async()=>{
     const n=++seq.current;
     try{const fresh=await getBoard();if(n===seq.current){setBoard(fresh);fail("");}}
@@ -85,7 +83,7 @@ export default function Admin(){
   },[signOut]);
   useSync(load);
   const openAlert=useCallback((id?:string)=>{
-    tell("");search("");filterPending(false);
+    tell("");search("");setMode("all");
     markAlert(!!id);select(id||"");show(id?"Requests":"Alerts");
     setOpening(!!id);void load();
   },[load]);
@@ -117,16 +115,17 @@ export default function Admin(){
       Notifications.clearLastNotificationResponse();
   },[board,opening]);
   async function submit(r:StaffingRequest,body:object){
-    if(saving||error)return;
+    if(submitting.current||saving||error)return;
+    submitting.current=true;
     busy(true);tell("");
     try{tell((await manageShift({id:r.id,version:r.version,...body})).message);}
     catch(e){tell(e instanceof Error?e.message:"Review the latest status.");}
-    finally{await load();busy(false);}
+    finally{try{await load();}finally{submitting.current=false;busy(false);}}
   }
   const detail=board?.requests.find(r=>r.id===selected);
   const urgent=board?.requests.find(r=>r.started&&volunteers(r).length>0);
   const workers=board?.workers.filter(w=>[w.name,w.role,...w.specialties,w.phone].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[];
-  const requests=board?.requests.filter(r=>!pending||!r.reviewed||volunteers(r).length>0)??[];
+  const {requests,reviewCount,volunteerShifts}=requestQueue(board?.requests??[],mode,query);
   return <CompactUI.Provider value={compact}><SafeAreaView style={{flex:1,backgroundColor:palette.light}}>
     <View style={{paddingHorizontal:12,paddingVertical:6,gap:5}}>
       <View style={[s.row,{justifyContent:"space-between"}]}><Txt bold size={20}>Stat Workforce Admin</Txt><Btn title="Sign out" secondary onPress={signOut}/></View>
@@ -143,11 +142,16 @@ export default function Admin(){
       {tab==="Settings"?<AdminPreferences compact={compact} resize={resize}/>:null}
       {!board&&tab!=="Settings"?<Btn title={error?"Retry":"Loading…"} onPress={load}/>:null}
       {board&&tab==="Requests"&&!selected?<><Txt bold size={22}>Staffing requests ({requests.length})</Txt>
-        <View style={s.row}><Btn title="All requests" secondary={pending} onPress={()=>filterPending(false)}/>
-          <Btn title={"Needs review ("+board.requests.filter(r=>!r.reviewed||volunteers(r).length>0).length+")"} secondary={!pending} onPress={()=>filterPending(true)}/></View>
-        {!requests.length?<Txt muted>{pending?"All caught up.":"No upcoming requests."}</Txt>:null}
+        <Field label="Find a request" placeholder="Hospital, unit or nurse" value={query} onChangeText={search}/>
+        <View style={[s.row,{flexWrap:"wrap"}]}>
+          <Btn title="All" secondary={mode!=="all"} onPress={()=>setMode("all")}/>
+          <Btn title={"Needs review ("+reviewCount+")"} secondary={mode!=="review"} onPress={()=>setMode("review")}/>
+          <Btn title={"Shifts with volunteers ("+volunteerShifts+")"} secondary={mode!=="volunteers"} onPress={()=>setMode("volunteers")}/>
+        </View>
+        {query.trim()||mode!=="all"?<Btn secondary title="Clear filters" onPress={()=>{search("");setMode("all");}}/>:null}
+        {!requests.length?<Txt muted>{query.trim()?"No matching requests.":mode==="volunteers"?"No volunteers waiting for approval.":mode==="review"?"All caught up.":"No upcoming requests."}</Txt>:null}
         {requests.map(r=><Card key={r.id}>
-          <View style={s.row}><Tag text={r.listing?"Agency posting":"Hospital request"}/><Tag text={r.started?"Remaining hours":r.reviewed?"Reviewed":"Needs review"} tone={r.reviewed&&!r.started?"good":"warn"}/></View>
+          <View style={s.row}><Tag text={r.listing?"Agency posting":"Hospital request"}/><Tag text={r.started?"Remaining hours":volunteers(r).length?"Volunteer review":r.reviewed?"Reviewed":"Needs review"} tone={r.reviewed&&!r.started&&!volunteers(r).length?"good":"warn"}/></View>
           <Txt bold size={19}>{r.facility}</Txt>{r.confirmedNames?.length?<Txt bold>Confirmed · {r.confirmedNames.join(", ")}</Txt>:null}<Txt>{r.unit} · {r.role} · {r.weeks?r.weeks+" weeks":"Registry"}</Txt>
           <Txt>{r.when}</Txt><Txt muted>{r.remaining} open · {r.candidates.filter(c=>c.accepted).length} accepted · {r.candidates.filter(c=>c.offer&&!c.accepted).length} pending</Txt>
           <VolunteerList key={r.version} request={r} busy={saving||!!error} approve={worker=>void submit(r,{action:"confirm",worker})}/>
@@ -208,7 +212,7 @@ export default function Admin(){
             accessibilityLabel={[a.title,a.body,"View details"].filter(Boolean).join(". ")}
             onPress={()=>{
               if(id&&!portal&&destination!=="Timecards")return openAlert(id);
-              markAlert(true);select(destination==="Timecards"?id||"":a.payload?.portalId||"");search("");tell("");filterPending(false);show(destination);void load();
+              markAlert(true);select(destination==="Timecards"?id||"":a.payload?.portalId||"");search("");tell("");setMode("all");show(destination);void load();
             }} style={({pressed})=>({opacity:pressed?0.65:1})}>
             {content}
           </Pressable>;

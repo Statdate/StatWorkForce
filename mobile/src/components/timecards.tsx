@@ -1,3 +1,4 @@
+import {historyWeeks} from "@/lib/work-queue";
 import {useState} from "react";
 import {View} from "react-native";
 import {recordTime,workspace,type Timecard} from "@/lib/api";
@@ -72,9 +73,10 @@ function ShiftCard({c,reload,reviewReload,initiallyOpen=false}:{c:Timecard;initi
 }
 export function Timecards({cards,reload,reviewReload,focusId}:{cards:Timecard[];focusId?:string;reload?:Reload;reviewReload?:Reload}){
   const [history,setHistory]=useState(false),[week,choose]=useState("");
-  const weeks=Array.from(new Set(cards.map(c=>c.week??"").filter(Boolean))).sort().reverse();
+
   const past=(c:Timecard)=>["Completed","No punches"].includes(c.state)&&!pending(c);
   const ended=cards.filter(past),show=cards.filter(c=>!past(c)).sort((a,b)=>Number(pending(b))-Number(pending(a)));
+  const weeks=historyWeeks(ended);
   const selected=weeks.includes(week)?week:weeks[0];
   const render=(c:Timecard)=><ShiftCard key={c.requestId+":"+c.workerId} c={c} reload={reload} reviewReload={reviewReload}/>;
   const focused=focusId?cards.filter(c=>c.requestId===focusId):[];
