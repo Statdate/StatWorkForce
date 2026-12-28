@@ -30,7 +30,7 @@ export async function contracts(){
   });
 }
 const schema=z.object({id:z.string().min(1),worker:z.string().min(1),date:z.iso.date(),start:z.string(),end:z.string(),count:z.coerce.number().int().min(1).max(52)});
-export async function scheduleContract(input:unknown){
+export async function scheduleContract(input:unknown):Promise<{message:string;error?:never}|{error:string;message?:never}>{
   const parsed=schema.safeParse(input);
   if(!parsed.success)return {error:"Check the date, times and number of shifts."};
   const {id,worker:workerId,date,start,end,count}=parsed.data;
