@@ -498,3 +498,18 @@ export async function savePortal(values:Record<string,string>,file?:Attachment){
   const body=await response.json().catch(()=>null);
   if(!response.ok||!body?.ok)throw new ApiError(body?.error??"Refresh to confirm the change.",response.status);
 }
+
+export type OnboardingView={
+  version:string;eligible:boolean;admin:boolean;
+  orders:{id:string;label:string}[];
+  stages:{key:string;title:string;state:string;info:string;owner:string;due:string;done:boolean;dateAllowed:boolean;actions:{id:string;label:string}[]}[];
+  history:{step:string;action:string;at:string;by:string}[];
+};
+export function onboarding(worker:string,order:string,command?:object){
+  const query="order="+encodeURIComponent(order)+(worker?"&worker="+encodeURIComponent(worker):"");
+  return request<OnboardingView>("/api/employee/onboarding?"+query,command?
+    {method:"POST",headers:{"x-onboarding":"1"},body:JSON.stringify(command)}:{});
+}
+export type Applicant={id:string;firstName:string;lastName:string;email:string;specialty:string;additionalSpecialties:string[];nurseType:string;preference:string};
+export const applications=()=>request<{applications:Applicant[]}>("/api/employee/admin/applications");
+export const reviewApplication=(id:string,action:"invite"|"decline")=>request<{message:string}>("/api/employee/admin/applications",{method:"POST",body:JSON.stringify({id,action})});

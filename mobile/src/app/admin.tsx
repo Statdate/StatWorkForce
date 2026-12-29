@@ -1,3 +1,4 @@
+import {Onboarding,Applications} from "@/components/onboarding";
 import {requestQueue,volunteers} from "@/lib/work-queue";
 import {TravelSchedule} from "@/components/travel-schedule";
 import {WorkerTasks} from "@/components/tasks";
@@ -186,6 +187,7 @@ export default function Admin(){
         </Card>}
       </>:null}
       {board&&tab==="Workers"?<>
+        <Applications/>
         <Btn secondary title="Employee requests & documents" onPress={()=>{markAlert(false);show("Portal");}}/>
         <Btn title={"Shift timecards · "+board.cards.filter(c=>c.corrections?.some(v=>v.approved===null)).length+" pending"} secondary onPress={()=>{markAlert(false);show("Timecards");}}/>
         <Field label="Find workers" placeholder="Name, specialty or phone" value={query} onChangeText={value=>{markAlert(false);select("");search(value);}}/>
@@ -194,6 +196,7 @@ export default function Admin(){
         {workers.map(w=><Card key={w.id}>
           <Txt bold size={19}>{w.name} · {w.role}</Txt><Txt muted>{w.specialties.join(" · ")}</Txt><Call worker={w}/>
           {w.hours.length?<Btn secondary title={selected===w.id?"Hide hours":"Availability ("+w.hours.length+")"} onPress={()=>select(selected===w.id?"":w.id)}/>:<Txt muted>No upcoming hours</Txt>}
+          <Onboarding worker={w.id}/>
           <WorkerTasks worker={w} today={board.today} load={load}/>
           <ReviewChecks worker={w} board={board} load={load}/>
           {selected===w.id?w.hours.map(h=><Txt key={h}>{h}</Txt>):null}

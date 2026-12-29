@@ -1,7 +1,7 @@
 // Shared labels and strict, side-effect-free validation for the employee portal.
 export const supportCategories=["Assignments","Credentials and skills","Timekeeping","Pay and benefits","Technical support","Other"] as const;
 export const expenseCategories=["Travel","Parking","Lodging","Licensure and credentials","Other"] as const;
-export const documentKinds={PAY_STATEMENT:"Pay statement",TAX_FORM:"Tax form",CONTRACT:"Assignment agreement",FORM:"Employee form"} as const;
+export const documentKinds={PAY_STATEMENT:"Pay statement",TAX_FORM:"Tax form",CONTRACT:"Assignment agreement",OFFER:"Conditional offer",FORM:"Employee form"} as const;
 export const statusLabels:Record<string,string>={SUBMITTED:"Submitted",REVIEW:"Under review",APPROVED:"Approved",DECLINED:"Declined",PAID:"Payment recorded",RESOLVED:"Resolved"};
 export const workTypes=["Any","Registry / per diem","Travel"] as const;
 export const preferredShifts=["Any","Days","Evenings","Nights","Variable"] as const;

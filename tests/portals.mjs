@@ -2018,7 +2018,8 @@ test("ten mobile staff and owner cycles on disposable timecards and portal recor
 async function prepareClearance(requestId){
   const {prisma:db}=createRequire(import.meta.url)("tsx/cjs/api").require("../src/lib/prisma.ts",import.meta.url);
   const {id:workerId,credentialChecklist}=await db.user.findUniqueOrThrow({where:{email:staffAccess[0]}});
-  const {clientId,client}=await db.agencyRequest.findFirstOrThrow({where:requestId?{id:requestId}:{unit:"Night coverage"},include:{client:true}});
+  const order=await db.agencyRequest.findFirstOrThrow({where:requestId?{id:requestId}:{unit:"Night coverage"},include:{client:true}});
+  const {clientId,client}=order;
   const scope=randomUUID();
   const checks=await db.agencyCheck.findMany({where:{workerId,active:true}});
   const files=await db.credential.findMany({where:{userId:workerId,deletedAt:null}});
@@ -2028,7 +2029,13 @@ async function prepareClearance(requestId){
   await db.credential.updateMany({where:existingFiles,data:{deletedAt:new Date()}});
   const fixture=await db.credential.create({data:{userId:workerId,type:"RN_LICENSE",reviewStatus:"verified",credentialNumber:"fixture",expirationDate:new Date(Date.now()+86400000*730)}});
   await db.agencyCheck.createMany({data:[...new Set(["CLEARANCE",...client.clearanceKeys])].map(key=>({key,workerId,scope,facilityId:clientId,updatedBy:"fixture",completedOn:new Date(Date.now()-86400000)}))});
+  const {prepareReview}=await import("./pacu-onboarding.mjs");
+  const extra=await db.credential.create({data:{userId:workerId,type:"BLS",fileName:"test.pdf",reviewStatus:"verified",expirationDate:new Date(Date.now()+86400000*730)}});
+  const review=await prepareReview(db,workerId,order);
+  await review.finish();
   return async()=>{
+    await review.restore();
+    await db.credential.delete({where:{id:extra.id}});
     await db.agencyCheck.deleteMany({where:{workerId,scope}});
     await db.credential.delete({where:{id:fixture.id}});
     await db.agencyCheck.updateMany({where:existingChecks,data:{active:true}});

@@ -1,3 +1,4 @@
+import {OnboardingPanel} from "@/components/onboarding-panel";
 import {contractDates} from "@/lib/contract-calendar";
 import {expireOffers} from "@/lib/data/expire-offers";
 import {deadlineList,deadlineSelect,dueLabel,dueStyle} from "@/lib/staff-deadlines";
@@ -109,6 +110,7 @@ export async function Assignments({ query, view="home" }: { query: Query;view?:"
   return <DashboardShell roleLabel="Agency staff" userName={user.firstName} nav={<StaffNav active={view}/>}>
     <StaffingRefresh/>
     <Intro title={view==="assignments"?"My assignments":view==="jobs"?"Find jobs":"Available assignments"} subtitle={[user.firstName,profile.nurseType,...profile.specialties].join(" · ")} />
+    {view==="home"&&<OnboardingPanel key={user.id}/>}
     {view==="home"&&<section className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
       {[
         ["Jobs",listings.filter(l=>!l.activity).length,"/worker/portal/jobs","Open opportunities"],

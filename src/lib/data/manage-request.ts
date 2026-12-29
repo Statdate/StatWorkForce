@@ -1,3 +1,4 @@
+import {released} from "./onboarding";
 import {clearanceGaps} from "@/lib/credential-tracker";
 import {expireOffers} from "./expire-offers";
 import {enqueue} from "../workflow-mail";
@@ -60,6 +61,7 @@ export async function changeRequest(tx:Prisma.TransactionClient,form:FormData){
     if (!worker || !fit(worker, request, value(form,"confirmed")==="yes" || (!request.weeks&&!!response?.interestedAt))) return "Check availability, role, specialty and other matches.";
     if(!demo && !worker.email)return "Add a staff login email before sending an offer.";
     if(confirm&&clearanceGaps(worker,request,reviewedAt))return "Clearance incomplete. Review the nurse’s checklist and facility clearance before confirming.";
+    if(confirm&&!await released(tx,workerId,requestId,reviewedAt))return "Complete onboarding and release this assignment before confirming.";
     await tx.shiftNotice.deleteMany({where:key});
     if(confirm){
       await tx.agencyResponse.update({where:{requestId_workerId:key},data:{matchedAt:reviewedAt,acceptedAt:reviewedAt}});
