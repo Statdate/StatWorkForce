@@ -45,7 +45,7 @@ async function Tasks({id}:{id:string}){
   </div>;
 }
 async function Documents({id,pay}:{id:string;pay:boolean}){
-  const kinds=pay?["PAY_STATEMENT","TAX_FORM"]:["CONTRACT","FORM"];
+  const kinds=pay?["PAY_STATEMENT","TAX_FORM"]:["CONTRACT","FORM","OFFER"];
   const docs=await prisma.employeePortalDocument.findMany({where:{workerId:id,archivedAt:null,kind:{in:kinds}},select:documentSelect,orderBy:[{documentDate:"desc"},{publishedAt:"desc"}]});
   return <section id="documents" className={card+" space-y-3"}><h2 className={heading}>{pay?"Payroll documents":"My published documents"}</h2>{!docs.length&&<Empty>{pay?"No payroll documents have been published to your account. Contact the agency with payroll questions.":"No forms or agreements have been published to your account yet."}</Empty>}
     {docs.map(d=><article key={d.id} id={"portal-"+d.id} className="scroll-mt-20 target:ring-2 target:ring-teal-600 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-3"><div><h3 className="font-semibold">{d.title}</h3><p className={small}>{documentKinds[d.kind as keyof typeof documentKinds]??d.kind} · {dateOnly(d.documentDate)}</p></div><a className={subtle} href={"/api/employee/portal?document="+d.id}>Download PDF</a></article>)}

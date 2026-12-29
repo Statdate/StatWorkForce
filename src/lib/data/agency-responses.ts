@@ -1,3 +1,4 @@
+import {released} from "./onboarding";
 import {clearanceGaps} from "@/lib/credential-tracker";
 import {expireOffers} from "./expire-offers";
 import { responseWindow } from "@/lib/staff-openings";
@@ -59,6 +60,7 @@ export async function decideOfferForUser(user:CurrentUser,form:FormData){
       const issue=signupIssue(offer.worker,offer.request);
       if(issue)return issue;
       if(clearanceGaps(offer.worker,offer.request,now))return "Clearance incomplete. Contact Stat Workforce to review your checklist before accepting.";
+      if(!await released(tx,workerId,requestId,now))return "Onboarding incomplete. Contact Stat Workforce for assignment clearance.";
     }
     const changed=await tx.agencyResponse.updateMany({
       where:{...key,matchedAt,acceptedAt:null,declinedAt:null,worker:team(demo),

@@ -161,6 +161,7 @@ model JobType {
 // ---------------------------------------------------------------------------
 
 model User {
+  onboardingEvents OnboardingEvent[]
   staffDocuments StaffDocument[]
   portalRequests EmployeePortalRequest[]
   portalDocuments EmployeePortalDocument[]
@@ -980,4 +981,19 @@ model EmployeeReferral {
   createdAt DateTime @default(now())
   activatedAt DateTime?
   @@index([workerId, createdAt])
+}
+
+// Append-only review history. Empty scope denotes employment-wide steps.
+model OnboardingEvent {
+  id Int @id @default(autoincrement())
+  workerId String
+  worker User @relation(fields:[workerId],references:[id],onDelete:Restrict)
+  scope String @default("")
+  step String
+  action String
+  actorId String
+  due String?
+  reference String?
+  createdAt DateTime @default(now())
+  @@index([workerId,scope,id])
 }

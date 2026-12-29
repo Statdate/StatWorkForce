@@ -1,3 +1,4 @@
+import {OnboardingPanel} from "@/components/onboarding-panel";
 import {Deadlines} from "../deadlines";
 import {deadlineList,deadlineSelect,dueLabel,dueStyle} from "@/lib/staff-deadlines";
 import {CredentialBadges} from "@/app/credential-badges";
@@ -48,6 +49,7 @@ export default async function Profile({params,searchParams}:PageProps & {params:
       <p className="mt-3 text-sm text-slate-200">{n.email||"No email on file"} · {n.phone||"No phone on file"}</p>
     </header>
     {notice && <p role="status" className="mb-4 rounded-lg bg-teal-50 p-3">{notice}</p>}
+    <OnboardingPanel key={id} worker={id}/>
     <Deadlines worker={id} items={deadlines.items} today={today}/>
     <details className="mb-3 rounded-xl border border-slate-200 bg-white p-4">
       <summary className="cursor-pointer font-bold">Skills &amp; competencies · {n.assessments.length} assigned</summary>

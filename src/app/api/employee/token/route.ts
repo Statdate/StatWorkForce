@@ -14,7 +14,7 @@ export async function POST(request:Request) {
   const result=await authenticateUser(fields.data.email,fields.data.password,fields.data.email.toLowerCase()===ownerEmail()?"agency":"staff");
   if(!result.ok){
     if(result.reason==="locked")return corsJson({error:"Too many attempts. Try again later."},{status:429});
-    if(result.reason==="pending")return corsJson({error:"Your staff account must be activated before signing in."},{status:403});
+    if(result.reason==="pending")return corsJson({error:result.invited?"Check your invitation email to activate your account before signing in.":"Application received. Stat Workforce will email you after review."},{status:403});
     return corsJson({error:"Incorrect email or password."},{status:401});
   }
   const u=result.user;

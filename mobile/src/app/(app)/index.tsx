@@ -1,3 +1,4 @@
+import {Onboarding} from "@/components/onboarding";
 import {offerFirst} from "@/lib/work-queue";
 import {MyTasks} from "@/components/tasks";
 import {Portal} from "@/components/portal";
@@ -52,6 +53,7 @@ function WorkView({job,portal,screenFromAlert,record}:{job?:string;portal?:strin
     <Heading title={'Hi, '+data.profile.firstName} subtitle="Find your next assignment."/>
     <Btn title={active.length?"Time clock · "+active.length+" active":"Time clock & completed shifts"} secondary={!active.length} onPress={()=>{previousTab.current=tab;setTab("clock");}}/>
     {offers.length>0&&tab!=='activity'?<Card><Tag text="Response needed" tone="warn"/><Txt bold size={20}>{offers.length} new assignment {offers.length===1?'offer':'offers'}</Txt><Btn title="Review offers" onPress={()=>setTab('activity')}/></Card>:null}
+    <Onboarding/>
     <MyTasks tasks={data.tasks??[]} today={data.today??""}/>
     <Btn secondary title="Documents, expenses & help" onPress={()=>router.setParams({portal:"open",record:""})}/>
     <Btn title="Add availability" onPress={()=>setHours(true)}/>
